@@ -1051,49 +1051,163 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
   let offsetArrastre = { x: 0, y: 0 };
   let fondoPlanoImg = null;
 
+  let capaCallejeraActiva = null;
+  let marcadorUbicacionMapa = null;
+
   function inicializarMapaCallejero() {
     if (mapaLeaflet) {
-      setTimeout(() => mapaLeaflet.invalidateSize(), 150);
+      setTimeout(() => mapaLeaflet.invalidateSize(), 180);
       return;
     }
-    mapaLeaflet = L.map('mapaBaseCABA').setView([-34.6037, -58.3816], 15);
-    // Capa callejera limpia (Carto Voyager / OSM con crossOrigin para captura fiel del encuadre)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19,
-      subdomains: 'abcd',
-      crossOrigin: 'anonymous',
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    mapaLeaflet = L.map('mapaBaseCABA', { preferCanvas: true }).setView([-34.6037, -58.3816], 15);
+
+    const proveedores = [
+      {
+        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        opts: { maxZoom: 19, subdomains: 'abcd', crossOrigin: 'anonymous', attribution: '&copy; OpenStreetMap &copy; CARTO' }
+      },
+      {
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        opts: { maxZoom: 19, crossOrigin: 'anonymous', attribution: '&copy; OpenStreetMap' }
+      },
+      {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        opts: { maxZoom: 19, crossOrigin: 'anonymous', attribution: 'Esri Street Map' }
+      }
+    ];
+
+    let idxProv = 0;
+    function montarCapa(idx) {
+      if (capaCallejeraActiva) {
+        mapaLeaflet.removeLayer(capaCallejeraActiva);
+      }
+      const p = proveedores[idx];
+      capaCallejeraActiva = L.tileLayer(p.url, p.opts);
+      let erroresTile = 0;
+      capaCallejeraActiva.on('tileerror', () => {
+        erroresTile++;
+        if (erroresTile >= 4 && idxProv + 1 < proveedores.length) {
+          idxProv++;
+          montarCapa(idxProv);
+        }
+      });
+      capaCallejeraActiva.addTo(mapaLeaflet);
+    }
+
+    montarCapa(0);
+    setTimeout(() => mapaLeaflet.invalidateSize(), 200);
+  }
+
+  function colocarMarcadorMapa(lat, lng, titulo) {
+    if (!mapaLeaflet) return;
+    if (marcadorUbicacionMapa) mapaLeaflet.removeLayer(marcadorUbicacionMapa);
+    marcadorUbicacionMapa = L.circleMarker([lat, lng], {
+      radius: 8,
+      color: '#dc2626',
+      weight: 3,
+      fillColor: '#ef4444',
+      fillOpacity: 0.75
     }).addTo(mapaLeaflet);
+    if (titulo) marcadorUbicacionMapa.bindPopup(titulo).openPopup();
   }
 
   function centrarMapaGPS() {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      inicializarMapaCallejero();
-      mapaLeaflet.setView([pos.coords.latitude, pos.coords.longitude], 17);
-    });
+    if (!navigator.geolocation) return alert('Geolocalización no disponible en este navegador.');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        inicializarMapaCallejero();
+        const { latitude, longitude } = pos.coords;
+        mapaLeaflet.setView([latitude, longitude], 17);
+        colocarMarcadorMapa(latitude, longitude, 'Ubicación GPS');
+      },
+      () => alert('No se pudo obtener la ubicación GPS.')
+    );
   }
 
   async function buscarEnMapaCallejero() {
-    const q = document.getElementById('buscarCalleMapa').value.trim();
-    if (!q) return;
+    const qRaw = document.getElementById('buscarCalleMapa').value.trim();
+    if (!qRaw) return;
     inicializarMapaCallejero();
-    try {
-      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q + ', Ciudad Autonoma de Buenos Aires, Argentina')}&limit=1`);
-      const res = await resp.json();
-      if (res && res[0]) {
-        mapaLeaflet.setView([parseFloat(res[0].lat), parseFloat(res[0].lon)], 17);
-      } else {
-        alert('No se encontró la ubicación en el plano callejero.');
-      }
-    } catch (e) {
-      alert('No se pudo consultar el mapa en este momento.');
+
+    const consultas = [
+      `${qRaw}, Ciudad Autonoma de Buenos Aires, Argentina`,
+      `${qRaw}, CABA, Argentina`,
+      qRaw
+    ];
+
+    for (const q of consultas) {
+      try {
+        const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!resp.ok) continue;
+        const res = await resp.json();
+        if (res && res[0]) {
+          const lat = parseFloat(res[0].lat);
+          const lon = parseFloat(res[0].lon);
+          mapaLeaflet.setView([lat, lon], 17);
+          colocarMarcadorMapa(lat, lon, qRaw);
+          return;
+        }
+      } catch (e) {}
     }
+
+    // Respaldo con servicio de geocodificación de ArcGIS si Nominatim falla o bloquea
+    try {
+      const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&singleLine=${encodeURIComponent(qRaw + ', CABA, Argentina')}&maxLocations=1`;
+      const r2 = await fetch(arcUrl);
+      if (r2.ok) {
+        const d2 = await r2.json();
+        const cand = d2.candidates && d2.candidates[0];
+        if (cand && cand.location) {
+          mapaLeaflet.setView([cand.location.y, cand.location.x], 17);
+          colocarMarcadorMapa(cand.location.y, cand.location.x, qRaw);
+          return;
+        }
+      }
+    } catch (e) {}
+
+    alert('No se pudo ubicar la dirección en el mapa en este momento.');
+  }
+
+  function cargarTileConRespaldo(tx, ty, zoom, subs, dx, dy, tileSize, ctx) {
+    const urls = [
+      `https://${subs[Math.abs(tx + ty) % subs.length]}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`,
+      `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`,
+      `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${ty}/${tx}`
+    ];
+
+    return new Promise((resolve) => {
+      let intento = 0;
+      function probarUrl() {
+        if (intento >= urls.length) {
+          resolve(false);
+          return;
+        }
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            ctx.drawImage(img, dx, dy, tileSize, tileSize);
+            resolve(true);
+          } catch (e) {
+            intento++;
+            probarUrl();
+          }
+        };
+        img.onerror = () => {
+          intento++;
+          probarUrl();
+        };
+        img.src = urls[intento];
+      }
+      probarUrl();
+    });
   }
 
   // Compone exactamente los tiles visibles del encuadre actual de Leaflet sin dibujar calles cruzadas ficticias
   async function importarPlanoCallejeroAlLienzo() {
-    if (!mapaLeaflet) return alert('Abrí o buscá primero en el mapa callejero.');
+    if (!mapaLeaflet) inicializarMapaCallejero();
     const btn = document.getElementById('btnCapturarMapa');
     btn.disabled = true;
     btn.textContent = '⏳ Calcando encuadre...';
@@ -1113,7 +1227,6 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
       const centerPixel = mapaLeaflet.project(center, zoom);
       const tileSize = 256;
 
-      // Escala proporcional para encuadrar el área visible en 820x520
       const halfW = off.width / 2;
       const halfH = off.height / 2;
       const minX = centerPixel.x - halfW;
@@ -1131,21 +1244,9 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
 
       for (let tx = tileMinX; tx <= tileMaxX; tx++) {
         for (let ty = tileMinY; ty <= tileMaxY; ty++) {
-          const s = subs[Math.abs(tx + ty) % subs.length];
-          const url = `https://${s}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
           const dx = tx * tileSize - minX;
           const dy = ty * tileSize - minY;
-
-          promesas.push(new Promise((resolve) => {
-            const tileImg = new Image();
-            tileImg.crossOrigin = 'anonymous';
-            tileImg.onload = () => {
-              ctx.drawImage(tileImg, dx, dy, tileSize, tileSize);
-              resolve(true);
-            };
-            tileImg.onerror = () => resolve(false);
-            tileImg.src = url;
-          }));
+          promesas.push(cargarTileConRespaldo(tx, ty, zoom, subs, dx, dy, tileSize, ctx));
         }
       }
 
@@ -1153,7 +1254,6 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
       const cargados = resultados.filter(Boolean).length;
 
       if (cargados === 0) {
-        // Respaldo limpio sin cruce ficticio si no hay conexión
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 1;
         for (let x = 0; x < off.width; x += 40) {
@@ -1164,9 +1264,8 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
         }
       }
 
-      // Rotulo discreto de ubicación en margen superior izquierdo
       const lugarTexto = document.getElementById('lugarHecho').value.trim() || `Coord. ${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.fillRect(10, 10, Math.min(off.width - 110, 560), 24);
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 1;
@@ -2374,6 +2473,5 @@ ${textoDiscriminado} Sin otro particular, saludo a Ud. muy atte.-`;
     reader.readAsText(file);
   }
 </script>
-
 </body>
 </html>
