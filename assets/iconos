@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#0f172a"/>
-  <path d="M32 8 L52 16 V32 C52 44 43 52 32 56 C21 52 12 44 12 32 V16 Z" fill="#1e293b" stroke="#3b82f6" stroke-width="3"/>
-  <polygon points="32,18 39,38 32,33 25,38" fill="#f59e0b"/>
-  <text x="32" y="48" font-family="Arial" font-size="9" font-weight="bold" fill="#f8fafc" text-anchor="middle">CABA</text>
-</svg>
