@@ -1,4 +1,4 @@
-// ==========================================
+// ========================================== 
 // 5. INDEXEDDB Y SINCRONIZACIÓN DINÁMICA
 // ==========================================
 const requestDB = indexedDB.open("PericiasVialesCABA_DB", 1);
