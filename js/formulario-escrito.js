@@ -1,6 +1,14 @@
 // ==========================================
 // 2. GESTIÓN DE VEHÍCULOS, FECHA, VOZ E IA
 // ==========================================
+function escapeAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function renderizarVehiculos() {
   document.getElementById('vehiculosCount').textContent = vehiculosList.length;
   const cont = document.getElementById('contenedorVehiculos');
@@ -17,28 +25,28 @@ function renderizarVehiculos() {
       <div class="row-3">
         <div>
           <label>Tipo de Unidad</label>
-          <input type="text" value="${v.tipo}" placeholder="Ej: Automóvil / Motovehículo" oninput="vehiculosList[${idx}].tipo = this.value; sincronizarResumenVehiculos();">
+          <input type="text" value="${escapeAttr(v.tipo)}" placeholder="Ej: Automóvil / Motovehículo" oninput="vehiculosList[${idx}].tipo = this.value; sincronizarResumenVehiculos();">
         </div>
         <div>
           <label>Marca y Modelo</label>
-          <input type="text" value="${v.marcaModelo}" placeholder="Ej: Volkswagen Gol" oninput="vehiculosList[${idx}].marcaModelo = this.value; sincronizarResumenVehiculos();">
+          <input type="text" value="${escapeAttr(v.marcaModelo)}" placeholder="Ej: Volkswagen Gol" oninput="vehiculosList[${idx}].marcaModelo = this.value; sincronizarResumenVehiculos();">
         </div>
         <div>
           <label>Dominio Colocado</label>
-          <input type="text" value="${v.dominio}" placeholder="Ej: LSS546" oninput="vehiculosList[${idx}].dominio = this.value; sincronizarResumenVehiculos();">
+          <input type="text" value="${escapeAttr(v.dominio)}" placeholder="Ej: LSS546" oninput="vehiculosList[${idx}].dominio = this.value; sincronizarResumenVehiculos();">
         </div>
       </div>
       <div>
         <label>Posición Final y Orientación</label>
-        <input type="text" value="${v.posicionFinal}" placeholder="Ej: Detenido sobre calzada orientado hacia el sentido Sur" oninput="vehiculosList[${idx}].posicionFinal = this.value;">
+        <input type="text" value="${escapeAttr(v.posicionFinal)}" placeholder="Ej: Detenido sobre calzada orientado hacia el sentido Sur" oninput="vehiculosList[${idx}].posicionFinal = this.value;">
       </div>
       <div>
         <label>Daños Estructurales y Vestigios Constatados</label>
-        <textarea style="min-height:65px;" placeholder="Describí deformaciones, roces, transferencias, desprendimientos..." oninput="vehiculosList[${idx}].danos = this.value;">${v.danos}</textarea>
+        <textarea style="min-height:65px;" placeholder="Describí deformaciones, roces, transferencias, desprendimientos..." oninput="vehiculosList[${idx}].danos = this.value;">${escapeHTML(v.danos)}</textarea>
       </div>
       <div>
         <label>Sistemas de Seguridad / Estado Mecánico</label>
-        <input type="text" value="${v.sistemas}" oninput="vehiculosList[${idx}].sistemas = this.value;">
+        <input type="text" value="${escapeAttr(v.sistemas)}" oninput="vehiculosList[${idx}].sistemas = this.value;">
       </div>
     `;
     cont.appendChild(box);
@@ -71,7 +79,9 @@ function sincronizarResumenVehiculos() {
   const lugar = document.getElementById('lugarHecho').value.trim();
   lineas.push(`LUGAR DEL RELEVAMIENTO: ${lugar || '[Completar]'}.`);
   document.getElementById('elevacionResumenVehiculos').value = lineas.join('\n');
-  actualizarNotaElevacion();
+  if (typeof actualizarNotaElevacion === 'function') {
+    actualizarNotaElevacion(true);
+  }
 }
 
 function toggleFechaSistema() {
@@ -79,7 +89,10 @@ function toggleFechaSistema() {
   const inputDate = document.getElementById('fechaInformeInput');
   if (usarSys) {
     const hoy = new Date();
-    inputDate.value = hoy.toISOString().slice(0, 10);
+    const yyyy = hoy.getFullYear();
+    const mm = String(hoy.getMonth() + 1).padStart(2, '0');
+    const dd = String(hoy.getDate()).padStart(2, '0');
+    inputDate.value = `${yyyy}-${mm}-${dd}`;
     inputDate.disabled = true;
   } else {
     inputDate.disabled = false;
@@ -277,7 +290,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const texto = data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!texto) throw new Error('Respuesta vacía.');
 
-    const limpio = texto.replace(/\*\*/g, '').replace(/#/g, '').trim();
+    const limpio = texto.replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
     output.textContent = limpio;
     textoEditadoManualmente = false;
 
@@ -289,6 +302,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
         .join('\n');
       document.getElementById('elevacionResumenVehiculos').value = lineasElem;
     }
+    notaEditadaManualmente = false;
     recalcularFojasTotales();
     guardarEnBD(true);
   } catch (error) {
