@@ -1037,7 +1037,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
 
   async function obtenerDireccionDesdeCoords(lat, lng) {
     try {
-      const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+      const resp = await fetch(`https://mapa.buenosaires.gob.ar/mapas/${lat}&lon=${lng}&zoom=18&addressdetails=1`);
       if (resp.ok) {
         const data = await resp.json();
         if (data && data.address) {
