@@ -1,17 +1,3 @@
-function actualizarEnlaceMapaOficial(lat = puntoInteresMapa.lat, lng = puntoInteresMapa.lng) {
-  const enlace = document.getElementById('btnMapaOficial');
-  if (!enlace) return;
-
-  const url = new URL('https://mapa.buenosaires.gob.ar/comollego/');
-  url.search = new URLSearchParams({
-    lat: Number(lat).toFixed(6),
-    lng: Number(lng).toFixed(6),
-    zl: '12',
-    modo: 'auto'
-  }).toString();
-
-  enlace.href = url.toString();
-}
 // ==========================================
 // 3. ANEXO II: MAPA CALLEJERO CABA Y LIENZO
 // ==========================================
@@ -25,6 +11,7 @@ let arrastrandoIdx = -1;
 let offsetArrastre = { x: 0, y: 0 };
 let puntoInicioTrazo = null;
 let fondoPlanoImg = null;
+let fondoPlanoDataUrl = null;
 
 let puntoInteresMapa = {
   lat: -34.6037,
@@ -34,11 +21,27 @@ let puntoInteresMapa = {
   callesDetectadas: []
 };
 
+function actualizarEnlaceMapaOficial(lat = puntoInteresMapa.lat, lng = puntoInteresMapa.lng) {
+  const enlace = document.getElementById('btnMapaOficial');
+  if (!enlace) return;
+
+  const url = new URL('https://mapa.buenosaires.gob.ar/comollego/');
+  url.search = new URLSearchParams({
+    lat: Number(lat).toFixed(6),
+    lng: Number(lng).toFixed(6),
+    zl: '16',
+    modo: 'auto'
+  }).toString();
+
+  enlace.href = url.toString();
+}
+
 function inicializarMapaCallejero() {
   const contenedor = document.getElementById('mapaBaseCABA');
   if (!contenedor || typeof L === 'undefined') return;
 
   if (mapaLeaflet) {
+    mapaLeaflet.setView([puntoInteresMapa.lat, puntoInteresMapa.lng], puntoInteresMapa.zoom || 17);
     setTimeout(() => mapaLeaflet.invalidateSize(), 150);
     return;
   }
@@ -54,6 +57,14 @@ function inicializarMapaCallejero() {
     attribution: '&copy; OpenStreetMap &copy; CARTO'
   }).addTo(mapaLeaflet);
 
+  mapaLeaflet.on('moveend', () => {
+    const c = mapaLeaflet.getCenter();
+    puntoInteresMapa.lat = c.lat;
+    puntoInteresMapa.lng = c.lng;
+    puntoInteresMapa.zoom = mapaLeaflet.getZoom();
+    actualizarEnlaceMapaOficial(c.lat, c.lng);
+  });
+
   mapaLeaflet.on('click', async (e) => {
     const { lat, lng } = e.latlng;
     const etiqueta = await obtenerDireccionDesdeCoords(lat, lng);
@@ -65,6 +76,7 @@ function inicializarMapaCallejero() {
     }
   });
 
+  actualizarEnlaceMapaOficial(puntoInteresMapa.lat, puntoInteresMapa.lng);
   setTimeout(() => mapaLeaflet.invalidateSize(), 150);
 }
 
@@ -103,7 +115,7 @@ function actualizarMarcadorMapa(lat, lng, zoom = 18, precisionMetros = null, eti
   }
 
   if (etiqueta) {
-    marcadorMapa.bindPopup(`<b>Punto fijado:</b><br>${etiqueta}`).openPopup();
+    marcadorMapa.bindPopup(`<b>Punto fijado:</b><br>${escapeHTML(etiqueta)}`).openPopup();
   }
 
   if (circuloPrecisionGPS) {
@@ -125,6 +137,7 @@ function actualizarMarcadorMapa(lat, lng, zoom = 18, precisionMetros = null, eti
   puntoInteresMapa.lng = lng;
   puntoInteresMapa.zoom = z;
   if (etiqueta) puntoInteresMapa.etiqueta = etiqueta;
+  actualizarEnlaceMapaOficial(lat, lng);
 }
 
 function centrarMapaGPS() {
@@ -252,6 +265,22 @@ async function buscarEnMapaCallejero() {
   alert('No se encontró la dirección. Probá escribir las dos calles sin abreviaturas (ej: "Francisco Beiro y Campana") o hacé clic directo en el mapa.');
 }
 
+function aplicarFondoDesdeDataUrl(dataUrl) {
+  if (!dataUrl) {
+    fondoPlanoImg = null;
+    fondoPlanoDataUrl = null;
+    dibujarCroquis();
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    fondoPlanoImg = img;
+    fondoPlanoDataUrl = dataUrl;
+    dibujarCroquis();
+  };
+  img.src = dataUrl;
+}
+
 async function importarPlanoCallejeroAlLienzo() {
   inicializarMapaCallejero();
   if (!mapaLeaflet) return;
@@ -367,17 +396,24 @@ async function importarPlanoCallejeroAlLienzo() {
     20
   );
 
-  const imgFinal = new Image();
-  imgFinal.onload = () => {
-    fondoPlanoImg = imgFinal;
-    dibujarCroquis();
-  };
-  imgFinal.src = offCanvas.toDataURL('image/png');
+  aplicarFondoDesdeDataUrl(offCanvas.toDataURL('image/png'));
 }
 
 function limpiarFondoCroquis() {
   fondoPlanoImg = null;
+  fondoPlanoDataUrl = null;
   dibujarCroquis();
+}
+
+function guardarCroquisEnAnexo() {
+  dibujarCroquis();
+  const canvas = document.getElementById('canvasCroquis');
+  if (!canvas) return;
+  croquisFijadoDataUrl = canvas.toDataURL('image/png');
+  if (typeof recalcularFojasTotales === 'function') {
+    recalcularFojasTotales();
+  }
+  alert('Croquis fijado al caso actual para el Anexo II y el cálculo de fojas.');
 }
 
 function seleccionarHerramienta(tool, btnEl) {
@@ -629,6 +665,7 @@ function editarTextoRapidoElemento(idx) {
       elementoSeleccionadoIdx = elementosCroquis.length - 1;
       sincronizarControlesElementoSeleccionado();
       dibujarCroquis();
+      if (typeof recalcularFojasTotales === 'function') recalcularFojasTotales();
       return;
     }
 
@@ -653,6 +690,7 @@ function editarTextoRapidoElemento(idx) {
 
     sincronizarControlesElementoSeleccionado();
     dibujarCroquis();
+    if (typeof recalcularFojasTotales === 'function') recalcularFojasTotales();
   }
 
   function onMove(e) {
@@ -894,21 +932,4 @@ function dibujarCroquis(cursorPreview = null) {
     ctx.stroke();
     ctx.restore();
   }
-
-  ctx.fillStyle = '#fef3c7';
-  ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
-  ctx.strokeStyle = '#f59e0b';
-  ctx.strokeRect(0, canvas.height - 26, canvas.width, 26);
-  ctx.fillStyle = '#78350f';
-  ctx.font = 'bold 11px Arial';
-  ctx.textAlign = 'center';
-  ctx.fillText('CROQUIS ILUSTRATIVO DE EMPLAZAMIENTO, VESTIGIOS, COTAS Y CARTELERÍA VIAL — SIN ESCALA', canvas.width / 2, canvas.height - 9);
-}
-
-function guardarCroquisEnAnexo() {
-  dibujarCroquis();
-  croquisFijadoDataUrl = document.getElementById('canvasCroquis').toDataURL('image/png');
-  recalcularFojasTotales();
-  guardarEnBD(true);
-  alert('Croquis del Anexo II fijado al informe y guardado.');
 }
