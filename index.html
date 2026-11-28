@@ -1,10 +1,10 @@
-<!DOCTYPE html>
+                                        <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pericias Viales CABA - Sistema Integral v6</title>
-  <link rel="icon" type="image/svg+xml" href="./assets/iconos/escudo-vial.svg.png">
+  <link rel="icon" type="image/png" href="./assets/iconos/escudo-vial.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="./css/estilos-generales.css">
   <link rel="stylesheet" href="./css/croquis-mapa.css">
@@ -63,22 +63,22 @@
         <div class="row-3">
           <div>
             <label>N° Informe Técnico</label>
-            <input type="text" id="numInforme" placeholder="Ej: 7867" oninput="actualizarNotaElevacion()">
+            <input type="text" id="numInforme" placeholder="Ej: 7867" oninput="actualizarNotaElevacion(true)">
           </div>
           <div>
             <label>Sumario / Actuaciones</label>
-            <input type="text" id="sumario" placeholder="Ej: 720491" oninput="actualizarNotaElevacion()">
+            <input type="text" id="sumario" placeholder="Ej: 720491" oninput="actualizarNotaElevacion(true)">
           </div>
           <div>
             <label>Comisaría Vecinal</label>
-            <input type="text" id="comisaria" placeholder="Ej: 10B" oninput="actualizarNotaElevacion()">
+            <input type="text" id="comisaria" placeholder="Ej: 10B" oninput="actualizarNotaElevacion(true)">
           </div>
         </div>
 
         <div class="row-3" style="margin-top:8px;">
           <div>
             <label>Fiscalía (UFLA)</label>
-            <select id="fiscalia" onchange="actualizarNotaElevacion()">
+            <select id="fiscalia" onchange="actualizarNotaElevacion(true)">
               <option value="OESTE">UFLA OESTE</option>
               <option value="NORTE">UFLA NORTE</option>
               <option value="SUR">UFLA SUR</option>
@@ -87,7 +87,7 @@
           </div>
           <div>
             <label>Carátula</label>
-            <input type="text" id="caratula" value="LESIONES CULPOSAS" oninput="actualizarNotaElevacion()">
+            <input type="text" id="caratula" value="LESIONES CULPOSAS" oninput="actualizarNotaElevacion(true)">
           </div>
           <div>
             <label>Hora de Arribo</label>
@@ -267,15 +267,15 @@
         </div>
         <div id="sugerenciasMapaCABA" class="chips" style="margin-top:-4px;"></div>
         <a
-  id="btnMapaOficial"
-  class="btn-voice"
-  href="https://mapa.buenosaires.gob.ar/comollego/?lat=-34.620000&lng=-58.440000&zl=12&modo=auto"
-  target="_blank"
-  rel="noopener noreferrer"
-  style="display:inline-flex; align-items:center; text-decoration:none;"
->
-  ↗ Abrir mapa oficial GCBA
-</a>
+          id="btnMapaOficial"
+          class="btn-voice"
+          href="https://mapa.buenosaires.gob.ar/comollego/?lat=-34.603700&lng=-58.381600&zl=16&modo=auto"
+          target="_blank"
+          rel="noopener noreferrer"
+          style="display:inline-flex; align-items:center; justify-content:center; padding:8px 12px; border-radius:6px; font-size:0.84rem; font-weight:600; text-decoration:none;"
+        >
+          ↗ Abrir mapa oficial GCBA
+        </a>
         <div id="mapaBaseCABA"></div>
         <div class="btn-group">
           <button type="button" class="btn-success" onclick="importarPlanoCallejeroAlLienzo()">🗺️ Trasladar Vista del Mapa al Lienzo</button>
@@ -366,28 +366,28 @@
     <div class="row-4">
       <div>
         <label>Día (dejar vacío para completar a mano):</label>
-        <input type="text" id="elevDia" placeholder="____" oninput="actualizarNotaElevacion()">
+        <input type="text" id="elevDia" placeholder="____" oninput="actualizarNotaElevacion(true)">
       </div>
       <div>
         <label>Mes (dejar vacío para completar a mano):</label>
-        <input type="text" id="elevMes" placeholder="____________" oninput="actualizarNotaElevacion()">
+        <input type="text" id="elevMes" placeholder="____________" oninput="actualizarNotaElevacion(true)">
       </div>
       <div>
         <label>Año:</label>
-        <input type="text" id="elevAnio" value="2026" oninput="actualizarNotaElevacion()">
+        <input type="text" id="elevAnio" value="2026" oninput="actualizarNotaElevacion(true)">
       </div>
       <div>
         <label>Fojas Útiles (Solo frentes: Informe + Anexos):</label>
-        <input type="number" id="cantFojas" value="2" min="1" max="50" oninput="actualizarNotaElevacion()">
+        <input type="number" id="cantFojas" value="2" min="1" max="50" oninput="actualizarNotaElevacion(true)">
       </div>
     </div>
     <div>
       <label>Detalle por renglón (Vehículos peritados y Lugar de Relevamiento):</label>
-      <textarea id="elevacionResumenVehiculos" style="min-height:75px;" oninput="actualizarNotaElevacion()"></textarea>
+      <textarea id="elevacionResumenVehiculos" style="min-height:75px;" oninput="actualizarNotaElevacion(true)"></textarea>
     </div>
     <div class="paper-sheet simetrica" id="hojaElevacion">
       <div class="first-page-banner" id="bannerElevacion"></div>
-      <div class="body-content" id="vistaNotaElevacion" contenteditable="true"></div>
+      <div class="body-content" id="vistaNotaElevacion" contenteditable="true" oninput="notaEditadaManualmente=true;"></div>
     </div>
   </div>
 
