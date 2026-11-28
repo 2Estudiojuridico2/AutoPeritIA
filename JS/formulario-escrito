@@ -1,5 +1,5 @@
 // ==========================================
-// 2. GESTIÓN DE VEHÍCULOS, FECHA, VOZ E IA
+// 2. GESTIÓN DE VEHÍCULOS, FECHA, VOZ E IA 
 // ==========================================
 function renderizarVehiculos() {
   document.getElementById('vehiculosCount').textContent = vehiculosList.length;
