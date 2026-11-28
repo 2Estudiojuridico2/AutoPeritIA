@@ -14,6 +14,21 @@ requestDB.onsuccess = (e) => {
   sincronizarAhora(true);
 };
 
+function getEliminadosIds() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('pericias_caba_eliminados') || '[]');
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function registrarEliminadoId(id) {
+  const set = getEliminadosIds();
+  set.add(String(id));
+  localStorage.setItem('pericias_caba_eliminados', JSON.stringify(Array.from(set)));
+}
+
 function guardarConfigSync() {
   const cfg = {
     sala: document.getElementById('syncSalaInput').value.trim(),
@@ -25,7 +40,10 @@ function guardarConfigSync() {
 }
 
 function actualizarEstadoSyncUI() {
-  const cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  let cfg = {};
+  try {
+    cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  } catch (_) {}
   const dot = document.getElementById('syncDot');
   const txt = document.getElementById('syncTexto');
   if (cfg.url && cfg.sala) {
@@ -41,7 +59,10 @@ function actualizarEstadoSyncUI() {
 }
 
 async function sincronizarAhora(silencioso = false) {
-  const cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  let cfg = {};
+  try {
+    cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  } catch (_) {}
   if (!db) return;
 
   const tx = db.transaction(["informes"], "readonly");
@@ -63,11 +84,17 @@ async function sincronizarAhora(silencioso = false) {
       remotos = Array.isArray(dataRemota) ? dataRemota : (dataRemota.informes || []);
     }
 
+    const eliminados = getEliminadosIds();
     const mapaFusion = new Map();
-    locales.forEach(item => mapaFusion.set(String(item.id), item));
+    locales.forEach(item => {
+      if (!eliminados.has(String(item.id))) {
+        mapaFusion.set(String(item.id), item);
+      }
+    });
 
     remotos.forEach(rem => {
       const key = String(rem.id);
+      if (eliminados.has(key)) return;
       const loc = mapaFusion.get(key);
       if (!loc) {
         mapaFusion.set(key, { ...rem, estadoSync: 'Sincronizado (PC/Móvil)' });
@@ -130,6 +157,7 @@ function guardarEnBD(silencioso = false) {
     croquisCondicion: document.getElementById('croquisCondicion').value,
     croquisCooperacion: document.getElementById('croquisCooperacion').value,
     croquisFijadoDataUrl: croquisFijadoDataUrl,
+    fondoPlanoDataUrl: typeof fondoPlanoDataUrl !== 'undefined' ? fondoPlanoDataUrl : null,
     puntoInteresMapa: puntoInteresMapa
   };
   informeActualId = registro.id;
@@ -178,9 +206,9 @@ function renderizarBD() {
       div.className = 'db-item';
       div.innerHTML = `
         <div class="db-info">
-          <strong>Informe N° ${r.numInforme || 'S/N'}/2026 • Sumario: ${r.sumario || 'N/A'}</strong>
-          <span class="badge-estado ${badgeClass}">${r.estadoSync || 'Local'}</span>
-          <p>${r.fechaGuardado} | ${r.origen || 'Dispositivo'} | ${r.lugarHecho || 'Sin ubicación'} | 📷 ${r.fotos?.length || 0} fotos | 🗺️ ${(r.croquisElementos?.length || 0) + (r.croquisFijadoDataUrl ? 1 : 0)} marcas</p>
+          <strong>Informe N° ${escapeHTML(r.numInforme || 'S/N')}/2026 • Sumario: ${escapeHTML(r.sumario || 'N/A')}</strong>
+          <span class="badge-estado ${badgeClass}">${escapeHTML(r.estadoSync || 'Local')}</span>
+          <p>${escapeHTML(r.fechaGuardado)} | ${escapeHTML(r.origen || 'Dispositivo')} | ${escapeHTML(r.lugarHecho || 'Sin ubicación')} | 📷 ${r.fotos?.length || 0} fotos | 🗺️ ${(r.croquisElementos?.length || 0) + (r.croquisFijadoDataUrl ? 1 : 0)} marcas</p>
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" onclick="cargarDesdeBD(${r.id})">Abrir</button>
@@ -217,28 +245,38 @@ function cargarDesdeBD(id) {
     vehiculosList = r.vehiculosList && r.vehiculosList.length ? r.vehiculosList : [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }];
     renderizarVehiculos();
     document.getElementById('notasExtra').value = r.notasExtra || '';
-    document.getElementById('resultadoInforme').innerText = r.textoFinal || '';
+    document.getElementById('resultadoInforme').innerText = r.textoFinal || 'Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...';
     textoEditadoManualmente = false;
+    notaEditadaManualmente = false;
     fotosAnexo = r.fotos || [];
     elementosCroquis = r.croquisElementos || [];
     elementoSeleccionadoIdx = -1;
     arrastrandoIdx = -1;
     puntoInicioTrazo = null;
-    if (r.puntoInteresMapa) puntoInteresMapa = r.puntoInteresMapa;
-    if (r.croquisCondicion) document.getElementById('croquisCondicion').value = r.croquisCondicion;
-    if (r.croquisCooperacion) document.getElementById('croquisCooperacion').value = r.croquisCooperacion;
+    if (r.puntoInteresMapa) {
+      puntoInteresMapa = r.puntoInteresMapa;
+      if (typeof actualizarEnlaceMapaOficial === 'function') {
+        actualizarEnlaceMapaOficial(puntoInteresMapa.lat, puntoInteresMapa.lng);
+      }
+    }
+    document.getElementById('croquisCondicion').value = r.croquisCondicion || 'Escena removida al arribo • Posición constatada en el lugar';
+    document.getElementById('croquisCooperacion').value = r.croquisCooperacion || '';
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
+    if (typeof aplicarFondoDesdeDataUrl === 'function') {
+      aplicarFondoDesdeDataUrl(r.fondoPlanoDataUrl || null);
+    }
     sincronizarControlesElementoSeleccionado();
     dibujarCroquis();
     recalcularFojasTotales();
     renderizarGaleria();
-    actualizarNotaElevacion();
+    actualizarNotaElevacion(true);
     cambiarTab('editor', document.querySelectorAll('.tab-btn')[0]);
   };
 }
 
 function eliminarDeBD(id) {
   if (!confirm('¿Eliminar este informe?')) return;
+  registrarEliminadoId(id);
   const tx = db.transaction(["informes"], "readwrite");
   tx.objectStore("informes").delete(id);
   tx.oncomplete = () => {
@@ -250,12 +288,28 @@ function eliminarDeBD(id) {
 function nuevoInforme() {
   informeActualId = null;
   textoEditadoManualmente = false;
+  notaEditadaManualmente = false;
   croquisFijadoDataUrl = null;
   elementosCroquis = [];
   elementoSeleccionadoIdx = -1;
   arrastrandoIdx = -1;
   puntoInicioTrazo = null;
-  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion'].forEach(id => document.getElementById(id).value = '');
+  puntoInteresMapa = {
+    lat: -34.6037,
+    lng: -58.3816,
+    zoom: 17,
+    etiqueta: 'Centro CABA',
+    callesDetectadas: []
+  };
+  if (typeof limpiarFondoCroquis === 'function') limpiarFondoCroquis();
+  if (typeof actualizarEnlaceMapaOficial === 'function') actualizarEnlaceMapaOficial();
+
+  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion', 'elevDia', 'elevMes', 'buscarCalleMapa'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('elevAnio').value = '2026';
+  document.getElementById('croquisCondicion').value = 'Escena removida al arribo • Posición constatada en el lugar';
   document.getElementById('caratula').value = 'LESIONES CULPOSAS';
   document.getElementById('usarFechaSistema').checked = true;
   toggleFechaSistema();
@@ -274,7 +328,7 @@ function nuevoInforme() {
   dibujarCroquis();
   recalcularFojasTotales();
   renderizarGaleria();
-  actualizarNotaElevacion();
+  actualizarNotaElevacion(true);
 }
 
 async function compartirBackupMovil() {
@@ -296,10 +350,7 @@ async function compartirBackupMovil() {
       } catch (e) {}
     }
     const blob = new Blob([jsonStr], { type: "application/json" });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = fileName;
-    link.click();
+    descargarBlobArchivo(blob, fileName);
   };
 }
 
@@ -309,11 +360,16 @@ function importarBackupJSON(event) {
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
-      const datos = JSON.parse(e.target.result);
+      const parsed = JSON.parse(e.target.result);
+      const datos = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.informes) ? parsed.informes : null);
+      if (!datos) throw new Error('Formato inválido');
+
       const tx = db.transaction(["informes"], "readwrite");
       const store = tx.objectStore("informes");
       datos.forEach(item => {
-        store.put({ ...item, estadoSync: item.estadoSync || 'Importado en PC' });
+        if (item && item.id) {
+          store.put({ ...item, estadoSync: item.estadoSync || 'Importado en PC' });
+        }
       });
       tx.oncomplete = () => {
         actualizarContadorBD();
@@ -322,6 +378,8 @@ function importarBackupJSON(event) {
       };
     } catch (err) {
       alert('Archivo de respaldo inválido.');
+    } finally {
+      event.target.value = '';
     }
   };
   reader.readAsText(file);
