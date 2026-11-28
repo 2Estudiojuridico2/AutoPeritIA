@@ -1,3 +1,17 @@
+function actualizarEnlaceMapaOficial(lat = puntoInteresMapa.lat, lng = puntoInteresMapa.lng) {
+  const enlace = document.getElementById('btnMapaOficial');
+  if (!enlace) return;
+
+  const url = new URL('https://mapa.buenosaires.gob.ar/comollego/');
+  url.search = new URLSearchParams({
+    lat: Number(lat).toFixed(6),
+    lng: Number(lng).toFixed(6),
+    zl: '12',
+    modo: 'auto'
+  }).toString();
+
+  enlace.href = url.toString();
+}
 // ==========================================
 // 3. ANEXO II: MAPA CALLEJERO CABA Y LIENZO
 // ==========================================
