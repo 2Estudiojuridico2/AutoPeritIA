@@ -31,11 +31,11 @@ function recalcularLayoutFotos() {
 function recalcularFojasTotales() {
   const texto = document.getElementById('resultadoInforme').innerText || '';
   const lineasEstimadas = texto.split('\n').reduce((acc, l) => acc + Math.max(1, Math.ceil(l.length / 72)), 0);
-  const fojasTexto = texto.startsWith('Completá los datos') ? 1 : Math.max(1, Math.ceil((lineasEstimadas + 8) / 25));
+  const fojasTexto = (!texto.trim() || texto.startsWith('Completá los datos')) ? 1 : Math.max(1, Math.ceil((lineasEstimadas + 8) / 25));
   const { totalPagsAnexo } = calcularPaginacionFotos();
   const fojasCroquis = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? 1 : 0;
   document.getElementById('cantFojas').value = fojasTexto + totalPagsAnexo + fojasCroquis;
-  actualizarNotaElevacion();
+  actualizarNotaElevacion(false);
 }
 
 function numeroALetrasFojas(n) {
@@ -47,7 +47,9 @@ function numeroALetrasFojas(n) {
   return map[n] || `${n} (${n < 10 ? '0' + n : n})`;
 }
 
-function actualizarNotaElevacion() {
+function actualizarNotaElevacion(forzar = false) {
+  if (!forzar && notaEditadaManualmente) return;
+
   const num = document.getElementById('numInforme').value || '[XXXX]';
   const sum = document.getElementById('sumario').value || '[XXXXXX]';
   const cv = document.getElementById('comisaria').value || '[XX]';
@@ -75,10 +77,11 @@ ${resumenLineas}
 En tal sentido se adjunta un Informe Técnico, el cual consta de ${numeroALetrasFojas(fojas)} fojas útiles. Sin otro particular, saludo a Ud. muy atte.-`;
 
   document.getElementById('vistaNotaElevacion').innerText = nota;
+  if (forzar) notaEditadaManualmente = false;
 }
 
 function cargarFotos(event) {
-  const files = Array.from(event.target.files);
+  const files = Array.from(event.target.files || []);
   files.forEach(file => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -105,6 +108,7 @@ function cargarFotos(event) {
     };
     reader.readAsDataURL(file);
   });
+  event.target.value = '';
 }
 
 function renderizarGaleria() {
@@ -120,7 +124,7 @@ function renderizarGaleria() {
         <button type="button" class="btn-danger" onclick="eliminarFoto(${idx})">✕</button>
       </div>
       <img src="${foto.dataUrl}">
-      <input type="text" value="${foto.epigrafe}" onchange="actualizarEpigrafe(${idx}, this.value)">
+      <input type="text" value="${escapeAttr(foto.epigrafe)}" onchange="actualizarEpigrafe(${idx}, this.value)">
     `;
     galeria.appendChild(div);
   });
@@ -280,12 +284,23 @@ function envolverEnMHTML(htmlBody, imagenesArr) {
   let mhtml = `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${boundary}"\r\n\r\n`;
   mhtml += `--${boundary}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${htmlBody}\r\n\r\n`;
   imagenesArr.forEach(imgObj => {
-    const base64Clean = imgObj.dataUrl.replace(/^data:image\/\w+;base64,/, '');
-    const lineas76 = base64Clean.match(/.{1,76}/g).join('\r\n');
+    const base64Clean = String(imgObj.dataUrl || '').replace(/^data:image\/\w+;base64,/, '');
+    if (!base64Clean) return;
+    const chunks = base64Clean.match(/.{1,76}/g);
+    const lineas76 = chunks ? chunks.join('\r\n') : base64Clean;
     mhtml += `--${boundary}\r\nContent-Location: ${imgObj.location}\r\nContent-Transfer-Encoding: base64\r\nContent-Type: ${imgObj.mime}\r\n\r\n${lineas76}\r\n\r\n`;
   });
   mhtml += `--${boundary}--`;
   return mhtml;
+}
+
+function descargarBlobArchivo(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function descargarWordSoloInforme() {
@@ -295,10 +310,7 @@ function descargarWordSoloInforme() {
   const docSource = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionInforme { size: 21.0cm 29.7cm; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } div.SectionInforme { page: SectionInforme; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionInforme">${htmlInforme}</div></body></html>`;
   const numArchivo = (document.getElementById('numInforme').value || 'S-N').replace(/[^a-zA-Z0-9_-]/g, '-');
   const blob = new Blob(['\ufeff', docSource], { type: 'application/msword;charset=utf-8' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `Informe_Tecnico_${numArchivo}_2026.doc`;
-  link.click();
+  descargarBlobArchivo(blob, `Informe_Tecnico_${numArchivo}_2026.doc`);
 }
 
 function descargarWordSoloAnexo() {
@@ -313,10 +325,7 @@ function descargarWordSoloAnexo() {
   const mhtmlFinal = envolverEnMHTML(htmlCompleto, imgsMhtml);
   const numArchivo = (document.getElementById('numInforme').value || 'S-N').replace(/[^a-zA-Z0-9_-]/g, '-');
   const blob = new Blob([mhtmlFinal], { type: 'application/msword;charset=utf-8' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `Anexo_Fotografico_${numArchivo}_2026.doc`;
-  link.click();
+  descargarBlobArchivo(blob, `Anexo_Fotografico_${numArchivo}_2026.doc`);
 }
 
 function descargarWordSoloCroquis() {
@@ -331,10 +340,7 @@ function descargarWordSoloCroquis() {
   }]);
   const numArchivo = (document.getElementById('numInforme').value || 'S-N').replace(/[^a-zA-Z0-9_-]/g, '-');
   const blob = new Blob([mhtmlFinal], { type: 'application/msword;charset=utf-8' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `Anexo_II_Croquis_${numArchivo}_2026.doc`;
-  link.click();
+  descargarBlobArchivo(blob, `Anexo_II_Croquis_${numArchivo}_2026.doc`);
 }
 
 function descargarWordElevacion() {
@@ -360,10 +366,7 @@ function descargarWordElevacion() {
   const docSource = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionElevacion { size: 21.0cm 29.7cm; margin: 2.5cm 2.0cm 2.0cm 2.5cm; } div.SectionElevacion { page: SectionElevacion; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionElevacion">${htmlNota}</div></body></html>`;
   const numArchivo = (document.getElementById('numInforme').value || 'S-N').replace(/[^a-zA-Z0-9_-]/g, '-');
   const blob = new Blob(['\ufeff', docSource], { type: 'application/msword;charset=utf-8' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `Nota_Elevacion_${numArchivo}_2026.doc`;
-  link.click();
+  descargarBlobArchivo(blob, `Nota_Elevacion_${numArchivo}_2026.doc`);
 }
 
 function imprimirPDFCompleto() {
