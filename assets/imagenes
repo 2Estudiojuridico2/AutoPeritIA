@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80"> 
-  <circle cx="40" cy="40" r="34" fill="none" stroke="#0f172a" stroke-width="2"/>
-  <polygon points="40,12 50,52 40,42 30,52" fill="#0f172a"/>
-  <text x="40" y="72" font-family="Arial" font-size="14" font-weight="bold" fill="#0f172a" text-anchor="middle">N</text>
-</svg>
