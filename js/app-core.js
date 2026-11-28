@@ -14,6 +14,7 @@ let fotosAnexo = [];
 let informeActualId = null;
 let croquisFijadoDataUrl = null;
 let textoEditadoManualmente = false;
+let notaEditadaManualmente = false;
 
 let vehiculosList = [
   {
@@ -32,7 +33,13 @@ function detectarOrigenDispositivo() {
 }
 
 function getTemplates() {
-  return JSON.parse(localStorage.getItem('pericias_caba_templates_v6') || 'null') || DEFAULT_TEMPLATES;
+  try {
+    const raw = localStorage.getItem('pericias_caba_templates_v6');
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? { ...DEFAULT_TEMPLATES, ...parsed } : DEFAULT_TEMPLATES;
+  } catch (_) {
+    return DEFAULT_TEMPLATES;
+  }
 }
 
 function cargarPlantillasGenericas() {
@@ -88,7 +95,7 @@ function cambiarTab(tab, btnEl) {
     renderizarBD();
   }
   if (tab === 'elevacion' && typeof actualizarNotaElevacion === 'function') {
-    actualizarNotaElevacion();
+    actualizarNotaElevacion(false);
   }
 }
 
@@ -114,7 +121,10 @@ window.addEventListener('load', () => {
     document.getElementById('apiStatus').textContent = '✓ Clave lista';
   }
 
-  const syncCfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  let syncCfg = {};
+  try {
+    syncCfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  } catch (_) {}
   if (syncCfg.sala) document.getElementById('syncSalaInput').value = syncCfg.sala;
   if (syncCfg.url) document.getElementById('syncUrlInput').value = syncCfg.url;
   if (typeof actualizarEstadoSyncUI === 'function') actualizarEstadoSyncUI();
@@ -122,6 +132,6 @@ window.addEventListener('load', () => {
   if (typeof toggleFechaSistema === 'function') toggleFechaSistema();
   cargarPlantillasGenericas();
   if (typeof renderizarVehiculos === 'function') renderizarVehiculos();
-  if (typeof actualizarNotaElevacion === 'function') actualizarNotaElevacion();
+  if (typeof actualizarNotaElevacion === 'function') actualizarNotaElevacion(true);
   if (typeof dibujarCroquis === 'function') dibujarCroquis();
 });
