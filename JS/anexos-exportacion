@@ -1,6 +1,6 @@
 // ==========================================
 // 4. ANEXO I FOTOS, NOTA DE ELEVACIÓN Y EXPORTACIÓN (.DOC / PDF)
-// ==========================================
+// ========================================== 
 function calcularPaginacionFotos() {
   const modo = document.getElementById('fotosPorPagina').value;
   const cols = parseInt(document.getElementById('columnasFoto').value || '2', 10);
