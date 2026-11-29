@@ -1,26 +1,239 @@
-// ==========================================
-// 2. ANEXO II: CROQUIS CALLEJERO Y LIENZO
-// ==========================================
+
+// ============================================================
+// ANEXO II — MOTOR MODULAR DE CROQUIS Y DISEÑOS PERICIALES 2.0
+// Compatible con la estructura anterior del proyecto.
+// ============================================================
+
+// ------------------------------------------------------------
+// 1. ESTADO GENERAL
+// ------------------------------------------------------------
+
 let mapaLeaflet = null;
 let marcadorMapa = null;
+let ultimaInterseccionInfo = null;
+
 let herramientaActual = 'mover';
 let elementosCroquis = [];
 let elementoSeleccionadoIdx = -1;
 let arrastrandoIdx = -1;
 let offsetArrastre = { x: 0, y: 0 };
+
 let fondoPlanoImg = null;
+let croquisFijadoDataUrl = null;
+
+let nivelDetalleCroquis = 'simple';
+let secuenciaBusquedaMapa = 0;
+let controladorBusquedaMapa = null;
+let ultimoAccesoNominatim = 0;
+
+const CONFIG_CROQUIS = {
+  simple: {
+    nombre: 'Simple',
+    descripcion: 'Croquis básico de ubicación y elementos principales.',
+    herramientas: [
+      'mover', 'vehiculo', 'flecha', 'vestigio', 'texto'
+    ],
+    escalaGrafica: false,
+    leyenda: false,
+    referencias: false
+  },
+
+  intermedio: {
+    nombre: 'Intermedio',
+    descripcion: 'Croquis con cotas, trayectorias y elementos viales.',
+    herramientas: [
+      'mover', 'vehiculo', 'moto', 'peaton',
+      'flecha', 'vestigio', 'cota', 'cartel',
+      'frenada', 'impacto', 'texto'
+    ],
+    escalaGrafica: true,
+    leyenda: true,
+    referencias: true
+  },
+
+  pericial: {
+    nombre: 'Pericial',
+    descripcion: 'Representación técnica con referencias y mayor detalle.',
+    herramientas: [
+      'mover', 'vehiculo', 'moto', 'camion', 'peaton',
+      'flecha', 'vestigio', 'cota', 'cartel',
+      'frenada', 'arrastre', 'impacto', 'texto'
+    ],
+    escalaGrafica: true,
+    leyenda: true,
+    referencias: true
+  }
+};
+
+const TIPOS_CROQUIS = {
+  vehiculo: { nombre: 'Vehículo', radio: 35 },
+  moto: { nombre: 'Motocicleta', radio: 25 },
+  camion: { nombre: 'Camión', radio: 48 },
+  peaton: { nombre: 'Peatón', radio: 20 },
+  flecha: { nombre: 'Trayectoria', radio: 38 },
+  vestigio: { nombre: 'Vestigio', radio: 22 },
+  cota: { nombre: 'Cota métrica', radio: 40 },
+  cartel: { nombre: 'Cartelería', radio: 45 },
+  frenada: { nombre: 'Huella de frenado', radio: 40 },
+  arrastre: { nombre: 'Arrastre', radio: 40 },
+  impacto: { nombre: 'Punto de impacto', radio: 24 },
+  texto: { nombre: 'Referencia', radio: 40 }
+};
+
+// ------------------------------------------------------------
+// 2. CONFIGURACIÓN DEL NIVEL DE DETALLE
+// ------------------------------------------------------------
+
+function configurarNivelDetalleCroquis(nivel = 'simple') {
+  if (!CONFIG_CROQUIS[nivel]) {
+    console.warn('Nivel de detalle desconocido:', nivel);
+    return;
+  }
+
+  nivelDetalleCroquis = nivel;
+
+  const config = CONFIG_CROQUIS[nivel];
+
+  // Mantener compatibilidad con botones existentes.
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    const herramienta = btn.dataset.tool || '';
+
+    btn.disabled = herramienta !== 'mover' &&
+      !config.herramientas.includes(herramienta);
+
+    btn.classList.toggle('inactiva-por-nivel', btn.disabled);
+  });
+
+  if (!config.herramientas.includes(herramientaActual)) {
+    herramientaActual = 'mover';
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.classList.toggle(
+        'active',
+        (btn.dataset.tool || '') === 'mover'
+      );
+    });
+  }
+
+  dibujarCroquis();
+
+  const estado = document.getElementById('estadoNivelCroquis');
+
+  if (estado) {
+    estado.textContent =
+      `${config.nombre}: ${config.descripcion}`;
+  }
+
+  return config;
+}
+
+// Alias para facilitar la integración con otros módulos.
+function establecerNivelCroquis(nivel) {
+  return configurarNivelDetalleCroquis(nivel);
+}
+
+// ------------------------------------------------------------
+// 3. ESTADO Y UTILIDADES
+// ------------------------------------------------------------
 
 function setEstadoMapa(msg, color = 'var(--muted)') {
   const el = document.getElementById('estadoBusquedaMapa');
+
   if (!el) return;
+
   el.textContent = msg;
   el.style.color = color;
 }
 
+function esperar(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function obtenerElemento(id) {
+  return document.getElementById(id);
+}
+
+function obtenerTextoLugar() {
+  return (
+    ultimaInterseccionInfo?.etiqueta ||
+    obtenerElemento('buscarCalleMapa')?.value?.trim() ||
+    obtenerElemento('lugarHecho')?.value?.trim() ||
+    'Ubicación no especificada'
+  );
+}
+
+function normalizarCoordenada(valor) {
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numero : null;
+}
+
+// ------------------------------------------------------------
+// 4. MAPA LEAFLET
+// ------------------------------------------------------------
+
+function inicializarMapaCallejero() {
+  const contenedor = obtenerElemento('mapaBaseCABA');
+
+  if (!contenedor) {
+    console.warn('No existe el contenedor mapaBaseCABA.');
+    return;
+  }
+
+  if (typeof L === 'undefined') {
+    setEstadoMapa('No se encuentra cargada la biblioteca Leaflet.',
+      'var(--danger)');
+    return;
+  }
+
+  if (mapaLeaflet) {
+    setTimeout(() => mapaLeaflet.invalidateSize(), 150);
+    return;
+  }
+
+  mapaLeaflet = L.map(contenedor).setView(
+    [-34.6037, -58.3816],
+    15
+  );
+
+  L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }
+  ).addTo(mapaLeaflet);
+
+  mapaLeaflet.on('click', e => {
+    colocarMarcadorEnMapa(
+      e.latlng.lat,
+      e.latlng.lng,
+      mapaLeaflet.getZoom(),
+      'Punto marcado manualmente'
+    );
+
+    setEstadoMapa(
+      `Punto seleccionado (${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}).`,
+      'var(--success)'
+    );
+  });
+}
+
 function colocarMarcadorEnMapa(lat, lng, zoom = 17, etiqueta = '') {
+  lat = normalizarCoordenada(lat);
+  lng = normalizarCoordenada(lng);
+
+  if (lat === null || lng === null) return;
+
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    console.error('Coordenadas geográficas inválidas.');
+    return;
+  }
+
   inicializarMapaCallejero();
+
   if (!mapaLeaflet) return;
+
   mapaLeaflet.setView([lat, lng], zoom);
+
   if (!marcadorMapa) {
     marcadorMapa = L.circleMarker([lat, lng], {
       radius: 7,
@@ -32,145 +245,692 @@ function colocarMarcadorEnMapa(lat, lng, zoom = 17, etiqueta = '') {
   } else {
     marcadorMapa.setLatLng([lat, lng]);
   }
+
   if (etiqueta) {
     marcadorMapa.bindPopup(escapeHTML(etiqueta)).openPopup();
   }
+
+  ultimaInterseccionInfo = {
+    lat,
+    lng,
+    etiqueta: etiqueta ||
+      ultimaInterseccionInfo?.etiqueta || ''
+  };
 }
 
-function inicializarMapaCallejero() {
-  if (mapaLeaflet) {
-    setTimeout(() => mapaLeaflet.invalidateSize(), 150);
-    return;
-  }
-  mapaLeaflet = L.map('mapaBaseCABA').setView([-34.6037, -58.3816], 15);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(mapaLeaflet);
-
-  mapaLeaflet.on('click', (e) => {
-    colocarMarcadorEnMapa(e.latlng.lat, e.latlng.lng, mapaLeaflet.getZoom(), 'Punto marcado en mapa');
-    setEstadoMapa(`Punto seleccionado en mapa (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}).`, 'var(--success)');
-  });
-}
+// ------------------------------------------------------------
+// 5. GEOLOCALIZACIÓN GPS
+// ------------------------------------------------------------
 
 function centrarMapaGPS() {
-  if (!navigator.geolocation) return alert('GPS no disponible.');
+  if (!navigator.geolocation) {
+    alert('GPS no disponible en este dispositivo.');
+    return;
+  }
+
   setEstadoMapa('Obteniendo ubicación GPS...', 'var(--warning)');
+
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      colocarMarcadorEnMapa(pos.coords.latitude, pos.coords.longitude, 17, 'Ubicación GPS');
-      setEstadoMapa(`Centrado por GPS (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}).`, 'var(--success)');
+    pos => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      colocarMarcadorEnMapa(
+        lat,
+        lng,
+        18,
+        'Ubicación GPS'
+      );
+
+      setEstadoMapa(
+        `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}.`,
+        'var(--success)'
+      );
     },
-    () => {
-      setEstadoMapa('Permiso de GPS denegado.', 'var(--danger)');
-      alert('Permiso de GPS denegado.');
+
+    error => {
+      const mensajes = {
+        1: 'Permiso de GPS denegado.',
+        2: 'Ubicación GPS no disponible.',
+        3: 'Tiempo de espera agotado.'
+      };
+
+      const mensaje =
+        mensajes[error.code] || 'No se pudo obtener la ubicación.';
+
+      setEstadoMapa(mensaje, 'var(--danger)');
+      alert(mensaje);
+    },
+
+    {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0
     }
   );
 }
 
+// ------------------------------------------------------------
+// 6. BÚSQUEDA GEOGRÁFICA CABA
+// ------------------------------------------------------------
+
+// Formato Nominatim:
+// izquierda, arriba, derecha, abajo.
+
+const BBOX_CABA =
+  '-58.5315,-34.5265,-58.3351,-34.7052';
+
 function construirVariantesBusquedaCABA(consulta) {
   const limpia = consulta
     .replace(/\(.*?\)/g, ' ')
-    .replace(/\b(esq\.?|esquina|cruce|bajada|altura|sentido\s+(norte|sur|este|oeste))\b/gi, ' ')
+    .replace(/\b(esq\.?|esquina|cruce|bajada)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  const sinCABA = limpia.replace(/,?\s*(caba|ciudad aut[oó]noma de buenos aires|capital federal|argentina)\s*$/i, '').trim();
+  const sinCABA = limpia
+    .replace(
+      /,?\s*(caba|ciudad aut[oó]noma de buenos aires|capital federal|argentina)\s*$/i,
+      ''
+    )
+    .trim();
+
   const variantes = new Set();
 
-  if (sinCABA) {
-    variantes.add(`${sinCABA}, Ciudad Autónoma de Buenos Aires, Argentina`);
-    const partes = sinCABA.split(/\s+(?:y|e|&|\/)\s+/i).map(p => p.trim()).filter(Boolean);
-    if (partes.length >= 2) {
-      variantes.add(`${partes[0]} and ${partes[1]}, Buenos Aires, Argentina`);
-      variantes.add(`${partes[0]}, Buenos Aires, Argentina`);
-    }
+  if (!sinCABA) return [];
+
+  variantes.add(
+    `${sinCABA}, Ciudad Autónoma de Buenos Aires, Argentina`
+  );
+
+  const partes = sinCABA
+    .split(/\s+(?:y|e|&|\/)\s+/i)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+  if (partes.length >= 2) {
+    variantes.add(
+      `${partes[0]} and ${partes[1]}, Buenos Aires, Argentina`
+    );
+
+    variantes.add(
+      `${partes[0]}, Buenos Aires, Argentina`
+    );
+
+    variantes.add(
+      `${partes[1]}, Buenos Aires, Argentina`
+    );
   }
-  return Array.from(variantes);
+
+  return [...variantes];
 }
 
-async function consultarNominatimCABA(textoConsulta) {
-  const bboxCABA = '-58.5315,-34.7052,-58.3351,-34.5265';
-  const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ar&viewbox=${encodeURIComponent(bboxCABA)}&bounded=1&q=${encodeURIComponent(textoConsulta)}&limit=1`;
-  const resp = await fetch(url, { headers: { 'Accept-Language': 'es-AR,es;q=0.9' } });
-  if (!resp.ok) return null;
-  const res = await resp.json();
-  return Array.isArray(res) && res[0] ? res[0] : null;
+async function consultarNominatimCABA(
+  textoConsulta,
+  signal
+) {
+  // La instancia pública de Nominatim exige respetar
+  // su política de uso y limitar la frecuencia de consultas.
+
+  const tiempoRestante =
+    1100 - (Date.now() - ultimoAccesoNominatim);
+
+  if (tiempoRestante > 0) {
+    await esperar(tiempoRestante);
+  }
+
+  if (signal?.aborted) return null;
+
+  ultimoAccesoNominatim = Date.now();
+
+  const parametros = new URLSearchParams({
+    format: 'jsonv2',
+    countrycodes: 'ar',
+    viewbox: BBOX_CABA,
+    bounded: '1',
+    q: textoConsulta,
+    limit: '1',
+    addressdetails: '1'
+  });
+
+  const url =
+    `https://nominatim.openstreetmap.org/search?${parametros}`;
+
+  const resp = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'Accept-Language': 'es-AR,es;q=0.9'
+    },
+    signal
+  });
+
+  if (!resp.ok) {
+    throw new Error(`Nominatim respondió ${resp.status}`);
+  }
+
+  const resultados = await resp.json();
+
+  return Array.isArray(resultados) && resultados.length
+    ? resultados[0]
+    : null;
 }
 
 async function buscarEnMapaCallejero() {
-  const input = document.getElementById('buscarCalleMapa');
-  const q = input.value.trim();
-  if (!q) return;
+  const input = obtenerElemento('buscarCalleMapa');
+
+  const consulta = input?.value?.trim();
+
+  if (!consulta) return;
+
   inicializarMapaCallejero();
-  setEstadoMapa('Buscando intersección en CABA...', 'var(--warning)');
+
+  if (!mapaLeaflet) return;
+
+  const idBusqueda = ++secuenciaBusquedaMapa;
+
+  if (controladorBusquedaMapa) {
+    controladorBusquedaMapa.abort();
+  }
+
+  controladorBusquedaMapa = new AbortController();
+
+  const signal = controladorBusquedaMapa.signal;
+
+  setEstadoMapa(
+    'Buscando ubicación e intersección...',
+    'var(--warning)'
+  );
 
   try {
-    const variantes = construirVariantesBusquedaCABA(q);
+    const variantes = construirVariantesBusquedaCABA(consulta);
+
     for (const variante of variantes) {
-      const hallado = await consultarNominatimCABA(variante);
+      if (idBusqueda !== secuenciaBusquedaMapa) return;
+
+      const hallado = await consultarNominatimCABA(
+        variante,
+        signal
+      );
+
       if (hallado) {
-        const lat = parseFloat(hallado.lat);
-        const lon = parseFloat(hallado.lon);
-        colocarMarcadorEnMapa(lat, lon, 17, q);
-        setEstadoMapa(`Ubicación centrada: ${hallado.display_name.split(',').slice(0, 3).join(', ')}`, 'var(--success)');
+        const lat = Number(hallado.lat);
+        const lng = Number(hallado.lon);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          continue;
+        }
+
+        colocarMarcadorEnMapa(
+          lat,
+          lng,
+          18,
+          consulta
+        );
+
+        setEstadoMapa(
+          `Ubicación: ${hallado.display_name
+            .split(',')
+            .slice(0, 4)
+            .join(', ')}`,
+          'var(--success)'
+        );
+
         return;
       }
     }
 
-    setEstadoMapa('Intersección no indexada en el callejero: podés hacer clic en el mapa para ubicar el punto y tomar el recorte.', 'var(--warning)');
-    alert('No se encontró la ubicación en el plano callejero. Probá simplificar el nombre de las calles o hacé clic directo sobre el mapa para marcar el punto.');
-  } catch (e) {
-    setEstadoMapa('Error temporal al consultar el callejero. Podés ubicar manualmente en el mapa.', 'var(--danger)');
-    alert('No se pudo consultar el mapa en este momento.');
+    if (idBusqueda !== secuenciaBusquedaMapa) return;
+
+    setEstadoMapa(
+      'No se encontró la ubicación. Podés marcarla manualmente en el mapa.',
+      'var(--warning)'
+    );
+
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+
+    console.error('Error de búsqueda geográfica:', error);
+
+    setEstadoMapa(
+      'Error al consultar el callejero. Podés ubicar el punto manualmente.',
+      'var(--danger)'
+    );
   }
 }
 
-function importarPlanoCallejeroAlLienzo() {
-  if (!mapaLeaflet) return alert('Abrí o buscá primero en el mapa callejero.');
-  const centro = mapaLeaflet.getCenter();
-  const zoom = mapaLeaflet.getZoom();
-  const canvas = document.getElementById('canvasCroquis');
-  const ctx = canvas.getContext('2d');
+// ------------------------------------------------------------
+// 7. CONSULTA OVERPASS: GEOMETRÍA DE CALLES
+// ------------------------------------------------------------
+
+async function obtenerCallesCercanasOverpass(
+  lat,
+  lng,
+  radioMetros = 160
+) {
+  const query = `
+    [out:json][timeout:15];
+    way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|footway|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]
+    (around:${radioMetros},${lat},${lng});
+    out body geom;
+  `;
+
+  const controller = new AbortController();
+
+  const timer = setTimeout(
+    () => controller.abort(),
+    15000
+  );
+
+  try {
+    const endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter'
+    ];
+
+    for (const endpoint of endpoints) {
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type':
+              'application/x-www-form-urlencoded;charset=UTF-8'
+          },
+          body: 'data=' + encodeURIComponent(query),
+          signal: controller.signal
+        });
+
+        if (!resp.ok) continue;
+
+        const data = await resp.json();
+
+        return Array.isArray(data.elements)
+          ? data.elements
+          : [];
+
+      } catch (error) {
+        if (error.name === 'AbortError') break;
+      }
+    }
+
+    return [];
+
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ------------------------------------------------------------
+// 8. REPRESENTACIÓN CARTOGRÁFICA CON ESCALA UNIFORME
+// ------------------------------------------------------------
+
+function dibujarCallesRealesEnCanvas(
+  ctx,
+  width,
+  height,
+  latCenter,
+  lngCenter,
+  ways,
+  lugarTexto
+) {
+  const topMargin = 42;
+  const bottomMargin = 48;
+  const sideMargin = 35;
+
+  const drawW = width - sideMargin * 2;
+  const drawH = height - topMargin - bottomMargin;
+
+  const metersPerDegLat = 111320;
+
+  const metersPerDegLng =
+    111320 * Math.cos(latCenter * Math.PI / 180);
+
+  const halfSpanMeters = 180;
+
+  // MISMA ESCALA EN LOS DOS EJES.
+  const escala = Math.min(
+    drawW / (halfSpanMeters * 2),
+    drawH / (halfSpanMeters * 2)
+  );
+
+  const toCanvasPt = pt => {
+    const dx =
+      (pt.lon - lngCenter) * metersPerDegLng;
+
+    const dy =
+      (pt.lat - latCenter) * metersPerDegLat;
+
+    return {
+      x: sideMargin + drawW / 2 + dx * escala,
+      y: topMargin + drawH / 2 - dy * escala
+    };
+  };
 
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#cbd5e1';
+  ctx.fillRect(0, 0, width, height);
+
+  // Grilla.
+  ctx.strokeStyle = '#e2e8f0';
   ctx.lineWidth = 1;
-  for (let x = 0; x < canvas.width; x += 40) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-  }
-  for (let y = 0; y < canvas.height; y += 40) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+
+  for (let x = 0; x < width; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
   }
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(0, 190, canvas.width, 140);
-  ctx.fillRect(340, 0, 140, canvas.height);
-  ctx.strokeStyle = '#475569';
+  for (let y = 0; y < height; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+
+  const etiquetasDibujadas = new Set();
+
+  ways.forEach(way => {
+    if (!Array.isArray(way.geometry) ||
+        way.geometry.length < 2) return;
+
+    const hw = way.tags?.highway || '';
+
+    const esAvenida =
+      /^(motorway|trunk|primary|secondary)$/.test(hw);
+
+    const ancho = esAvenida ? 18 : 11;
+
+    const puntos = way.geometry
+      .filter(p =>
+        Number.isFinite(p.lat) &&
+        Number.isFinite(p.lon)
+      )
+      .map(toCanvasPt);
+
+    if (puntos.length < 2) return;
+
+    const trazar = () => {
+      ctx.beginPath();
+
+      puntos.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+    };
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Borde de calzada.
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = ancho + 3;
+    trazar();
+    ctx.stroke();
+
+    // Interior de calzada.
+    ctx.strokeStyle = esAvenida
+      ? '#e2e8f0'
+      : '#f1f5f9';
+
+    ctx.lineWidth = ancho;
+    trazar();
+    ctx.stroke();
+
+    // Eje.
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    trazar();
+    ctx.stroke();
+    ctx.restore();
+
+    const nombre = (way.tags?.name || '').trim();
+
+    if (nombre && !etiquetasDibujadas.has(nombre.toLowerCase())) {
+      const puntoMedio = puntos[
+        Math.floor(puntos.length / 2)
+      ];
+
+      if (
+        puntoMedio.x > 45 &&
+        puntoMedio.x < width - 45 &&
+        puntoMedio.y > topMargin &&
+        puntoMedio.y < height - bottomMargin
+      ) {
+        etiquetasDibujadas.add(nombre.toLowerCase());
+
+        ctx.save();
+
+        ctx.font = 'bold 11px Arial';
+
+        const texto = nombre.length > 32
+          ? nombre.slice(0, 29) + '...'
+          : nombre;
+
+        const anchoTexto = ctx.measureText(texto).width + 12;
+
+        ctx.fillStyle = 'rgba(255,255,255,.94)';
+        ctx.fillRect(
+          puntoMedio.x - anchoTexto / 2,
+          puntoMedio.y - 10,
+          anchoTexto,
+          20
+        );
+
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(
+          puntoMedio.x - anchoTexto / 2,
+          puntoMedio.y - 10,
+          anchoTexto,
+          20
+        );
+
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(texto, puntoMedio.x, puntoMedio.y);
+
+        ctx.restore();
+      }
+    }
+  });
+
+  // Centro geográfico.
+  const centro = toCanvasPt({
+    lat: latCenter,
+    lon: lngCenter
+  });
+
+  ctx.save();
+  ctx.strokeStyle = '#2563eb';
   ctx.lineWidth = 2;
-  ctx.strokeRect(0, 190, canvas.width, 140);
-  ctx.strokeRect(340, 0, 140, canvas.height);
+  ctx.beginPath();
+  ctx.arc(centro.x, centro.y, 9, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(37,99,235,.18)';
+  ctx.fill();
+  ctx.restore();
+
+  dibujarEncabezadoPlano(
+    ctx,
+    width,
+    lugarTexto,
+    'TRAZADO VIAL OBTENIDO DE OPENSTREETMAP'
+  );
+}
+
+// ------------------------------------------------------------
+// 9. PLANO ESQUEMÁTICO DE RESPALDO
+// ------------------------------------------------------------
+
+function dibujarRespaldoEsquematicoEnCanvas(
+  ctx,
+  width,
+  height,
+  latCenter,
+  lngCenter,
+  zoom,
+  lugarTexto
+) {
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = '#e2e8f0';
+
+  for (let x = 0; x < width; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y < height; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+
+  // Esquema de intersección.
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 190, width, 140);
+  ctx.fillRect(340, 0, 140, height);
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 2;
+
+  ctx.strokeRect(0, 190, width, 140);
+  ctx.strokeRect(340, 0, 140, height);
+
+  ctx.save();
 
   ctx.setLineDash([10, 8]);
   ctx.strokeStyle = '#64748b';
-  ctx.beginPath(); ctx.moveTo(0, 260); ctx.lineTo(canvas.width, 260); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(410, 0); ctx.lineTo(410, canvas.height); ctx.stroke();
-  ctx.setLineDash([]);
 
-  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.moveTo(0, 260);
+  ctx.lineTo(width, 260);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(410, 0);
+  ctx.lineTo(410, height);
+  ctx.stroke();
+
+  ctx.restore();
+
+  const referencia = lugarTexto ||
+    `Coord. ${latCenter.toFixed(5)}, ${lngCenter.toFixed(5)} (Z${zoom})`;
+
+  dibujarEncabezadoPlano(
+    ctx,
+    width,
+    referencia,
+    'PLANO ESQUEMÁTICO DE RESPALDO — NO GEORREFERENCIADO'
+  );
+}
+
+function dibujarEncabezadoPlano(ctx, width, lugar, titulo) {
+  ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 12px Arial';
-  const lugarTexto = document.getElementById('lugarHecho').value || document.getElementById('buscarCalleMapa').value || `Coord. ${centro.lat.toFixed(5)}, ${centro.lng.toFixed(5)} (Z${zoom})`;
-  ctx.fillText(`PLANO CALLEJERO BASE (NO SATELITAL) — ${lugarTexto}`, 16, 22);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 
-  const dataUrl = canvas.toDataURL('image/png');
-  const img = new Image();
-  img.onload = () => {
-    fondoPlanoImg = img;
+  ctx.fillText(
+    `${titulo} — ${lugar}`,
+    16,
+    21,
+    width - 32
+  );
+}
+
+// ------------------------------------------------------------
+// 10. IMPORTAR PLANO AL LIENZO
+// ------------------------------------------------------------
+
+async function importarPlanoCallejeroAlLienzo() {
+  if (!mapaLeaflet) {
+    alert('Abrí o buscá primero en el mapa callejero.');
+    return;
+  }
+
+  const centro = mapaLeaflet.getCenter();
+  const zoom = mapaLeaflet.getZoom();
+
+  const lugarTexto = obtenerTextoLugar();
+
+  setEstadoMapa(
+    'Obteniendo geometría de las calles...',
+    'var(--warning)'
+  );
+
+  const canvasTemp = document.createElement('canvas');
+
+  canvasTemp.width = 1200;
+  canvasTemp.height = 760;
+
+  const ctx = canvasTemp.getContext('2d');
+
+  if (!ctx) {
+    setEstadoMapa('No se pudo crear el lienzo auxiliar.',
+      'var(--danger)');
+    return;
+  }
+
+  const ways = await obtenerCallesCercanasOverpass(
+    centro.lat,
+    centro.lng,
+    180
+  );
+
+  if (ways.length > 0) {
+    dibujarCallesRealesEnCanvas(
+      ctx,
+      canvasTemp.width,
+      canvasTemp.height,
+      centro.lat,
+      centro.lng,
+      ways,
+      lugarTexto
+    );
+
+    setEstadoMapa(
+      `Trazado obtenido: ${ways.length} segmentos viales.`,
+      'var(--success)'
+    );
+
+  } else {
+    dibujarRespaldoEsquematicoEnCanvas(
+      ctx,
+      canvasTemp.width,
+      canvasTemp.height,
+      centro.lat,
+      centro.lng,
+      zoom,
+      lugarTexto
+    );
+
+    setEstadoMapa(
+      'Se utilizó el plano esquemático de respaldo.',
+      'var(--warning)'
+    );
+  }
+
+  const imagen = new Image();
+
+  imagen.onload = () => {
+    fondoPlanoImg = imagen;
     dibujarCroquis();
   };
-  img.src = dataUrl;
+
+  imagen.onerror = () => {
+    setEstadoMapa(
+      'No se pudo cargar el plano en el lienzo.',
+      'var(--danger)'
+    );
+  };
+
+  imagen.src = canvasTemp.toDataURL('image/png');
 }
 
 function limpiarFondoCroquis() {
@@ -178,228 +938,898 @@ function limpiarFondoCroquis() {
   dibujarCroquis();
 }
 
+// ------------------------------------------------------------
+// 11. HERRAMIENTAS DE DIBUJO
+// ------------------------------------------------------------
+
 function seleccionarHerramienta(tool, btnEl) {
+  const config = CONFIG_CROQUIS[nivelDetalleCroquis];
+
+  if (
+    tool !== 'mover' &&
+    !config.herramientas.includes(tool)
+  ) {
+    alert(
+      `La herramienta ${TIPOS_CROQUIS[tool]?.nombre || tool} ` +
+      `no está disponible en el nivel ${config.nombre}.`
+    );
+    return;
+  }
+
   herramientaActual = tool;
-  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-  if (btnEl) btnEl.classList.add('active');
+
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.classList.remove('active');
+  });
+
+  if (btnEl) {
+    btnEl.classList.add('active');
+  }
+
+  const etiqueta = obtenerElemento('croquisEtiqueta');
+
+  if (!etiqueta) return;
+
   if (tool === 'vehiculo') {
-    const nextNum = elementosCroquis.filter(e => e.tipo === 'vehiculo').length + 1;
-    document.getElementById('croquisEtiqueta').value = `V${nextNum}`;
+    const numero =
+      elementosCroquis.filter(e => e.tipo === 'vehiculo').length + 1;
+
+    etiqueta.value = `V${numero}`;
+
+  } else if (tool === 'moto') {
+    const numero =
+      elementosCroquis.filter(e => e.tipo === 'moto').length + 1;
+
+    etiqueta.value = `M${numero}`;
+
+  } else if (tool === 'camion') {
+    const numero =
+      elementosCroquis.filter(e => e.tipo === 'camion').length + 1;
+
+    etiqueta.value = `C${numero}`;
+
   } else if (tool === 'cota') {
-    document.getElementById('croquisEtiqueta').value = '3,20 m';
+    etiqueta.value = '3,20 m';
+
+  } else if (tool === 'impacto') {
+    etiqueta.value = 'PI';
+
   } else if (tool === 'cartel') {
-    document.getElementById('croquisEtiqueta').value = document.getElementById('croquisCartelTipo').value;
+    etiqueta.value =
+      obtenerElemento('croquisCartelTipo')?.value || 'SEÑAL';
+
+  } else if (tool === 'frenada') {
+    etiqueta.value = 'HF1';
+
+  } else if (tool === 'arrastre') {
+    etiqueta.value = 'HA1';
+
+  } else if (tool === 'vestigio') {
+    etiqueta.value = 'VESTIGIO';
   }
 }
 
+// ------------------------------------------------------------
+// 12. ROTACIÓN, BORRADO Y LIMPIEZA
+// ------------------------------------------------------------
+
 function rotarElementoSeleccionado() {
-  if (elementoSeleccionadoIdx >= 0 && elementosCroquis[elementoSeleccionadoIdx]) {
-    elementosCroquis[elementoSeleccionadoIdx].rotacion = parseInt(document.getElementById('croquisRotacion').value || '0', 10);
-    dibujarCroquis();
-  }
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+
+  if (!el) return;
+
+  const control = obtenerElemento('croquisRotacion');
+
+  el.rotacion = Number(control?.value || 0);
+
+  dibujarCroquis();
 }
 
 function borrarUltimoElementoCroquis() {
+  if (!elementosCroquis.length) return;
+
   elementosCroquis.pop();
-  elementoSeleccionadoIdx = elementosCroquis.length - 1;
+
+  elementoSeleccionadoIdx =
+    elementosCroquis.length - 1;
+
+  dibujarCroquis();
+}
+
+function eliminarElementoSeleccionado() {
+  if (!elementosCroquis[elementoSeleccionadoIdx]) return;
+
+  elementosCroquis.splice(elementoSeleccionadoIdx, 1);
+
+  elementoSeleccionadoIdx = -1;
+
   dibujarCroquis();
 }
 
 function limpiarElementosCroquis() {
   elementosCroquis = [];
   elementoSeleccionadoIdx = -1;
+  arrastrandoIdx = -1;
+
   dibujarCroquis();
 }
 
+// ------------------------------------------------------------
+// 13. COORDENADAS DEL CANVAS
+// ------------------------------------------------------------
+
 function getCanvasCoords(e) {
-  const canvas = document.getElementById('canvasCroquis');
+  const canvas = obtenerElemento('canvasCroquis');
+
+  if (!canvas) return null;
+
   const rect = canvas.getBoundingClientRect();
-  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+  if (!rect.width || !rect.height) return null;
+
   return {
-    x: ((clientX - rect.left) / rect.width) * canvas.width,
-    y: ((clientY - rect.top) / rect.height) * canvas.height
+    x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((e.clientY - rect.top) / rect.height) * canvas.height
   };
 }
 
-(function attachCanvasEvents() {
-  const canvas = document.getElementById('canvasCroquis');
+// ------------------------------------------------------------
+// 14. SELECCIÓN GEOMÉTRICA
+// ------------------------------------------------------------
+
+function obtenerRadioSeleccion(el) {
+  const base = TIPOS_CROQUIS[el.tipo]?.radio || 30;
+
+  const largo = Number(el.ancho || 1);
+
+  return base * Math.max(1, largo);
+}
+
+function localizarElementoEnPunto(pt) {
+  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+    const el = elementosCroquis[i];
+
+    const dx = pt.x - el.x;
+    const dy = pt.y - el.y;
+
+    const angulo = -((el.rotacion || 0) * Math.PI / 180);
+
+    const localX =
+      dx * Math.cos(angulo) - dy * Math.sin(angulo);
+
+    const localY =
+      dx * Math.sin(angulo) + dy * Math.cos(angulo);
+
+    const radio = obtenerRadioSeleccion(el);
+
+    if (
+      Math.abs(localX) <= radio &&
+      Math.abs(localY) <= radio
+    ) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+// ------------------------------------------------------------
+// 15. EVENTOS DEL LIENZO — POINTER EVENTS
+// ------------------------------------------------------------
+
+function inicializarEventosCanvas() {
+  const canvas = obtenerElemento('canvasCroquis');
+
+  if (!canvas || canvas.dataset.eventosInicializados) return;
+
+  canvas.dataset.eventosInicializados = 'true';
+
+  canvas.style.touchAction = 'none';
 
   function onDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+
     e.preventDefault();
+
     const pt = getCanvasCoords(e);
 
+    if (!pt) return;
+
     if (herramientaActual === 'mover') {
-      for (let i = elementosCroquis.length - 1; i >= 0; i--) {
-        const el = elementosCroquis[i];
-        if (Math.hypot(pt.x - el.x, pt.y - el.y) <= 34) {
-          arrastrandoIdx = i;
-          elementoSeleccionadoIdx = i;
-          document.getElementById('croquisRotacion').value = el.rotacion || 0;
-          offsetArrastre = { x: pt.x - el.x, y: pt.y - el.y };
-          dibujarCroquis();
-          return;
+      const idx = localizarElementoEnPunto(pt);
+
+      elementoSeleccionadoIdx = idx;
+
+      if (idx >= 0) {
+        const el = elementosCroquis[idx];
+
+        arrastrandoIdx = idx;
+
+        offsetArrastre = {
+          x: pt.x - el.x,
+          y: pt.y - el.y
+        };
+
+        const rotacion = obtenerElemento('croquisRotacion');
+
+        if (rotacion) {
+          rotacion.value = el.rotacion || 0;
         }
+
+        canvas.setPointerCapture(e.pointerId);
       }
-      elementoSeleccionadoIdx = -1;
+
       dibujarCroquis();
       return;
     }
 
-    const etiqueta = document.getElementById('croquisEtiqueta').value.trim() || 'ITEM';
-    const rotacion = parseInt(document.getElementById('croquisRotacion').value || '0', 10);
-    elementosCroquis.push({
+    const etiqueta =
+      obtenerElemento('croquisEtiqueta')?.value?.trim() || 'ITEM';
+
+    const rotacion = Number(
+      obtenerElemento('croquisRotacion')?.value || 0
+    );
+
+    const nuevo = {
+      id: `croquis-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       tipo: herramientaActual,
       x: pt.x,
       y: pt.y,
       texto: etiqueta,
-      rotacion
-    });
-    elementoSeleccionadoIdx = elementosCroquis.length - 1;
-    if (herramientaActual === 'vehiculo') {
-      const nextNum = elementosCroquis.filter(item => item.tipo === 'vehiculo').length + 1;
-      document.getElementById('croquisEtiqueta').value = `V${nextNum}`;
+      rotacion,
+      ancho: 1
+    };
+
+    elementosCroquis.push(nuevo);
+
+    elementoSeleccionadoIdx =
+      elementosCroquis.length - 1;
+
+    if (['vehiculo', 'moto', 'camion'].includes(herramientaActual)) {
+      const siguiente =
+        elementosCroquis.filter(
+          item => item.tipo === herramientaActual
+        ).length + 1;
+
+      const prefijos = {
+        vehiculo: 'V',
+        moto: 'M',
+        camion: 'C'
+      };
+
+      const input = obtenerElemento('croquisEtiqueta');
+
+      if (input) {
+        input.value = `${prefijos[herramientaActual]}${siguiente}`;
+      }
     }
+
     dibujarCroquis();
   }
 
   function onMove(e) {
     if (arrastrandoIdx < 0) return;
+
     e.preventDefault();
+
     const pt = getCanvasCoords(e);
-    elementosCroquis[arrastrandoIdx].x = pt.x - offsetArrastre.x;
-    elementosCroquis[arrastrandoIdx].y = pt.y - offsetArrastre.y;
+
+    if (!pt) return;
+
+    const el = elementosCroquis[arrastrandoIdx];
+
+    if (!el) {
+      arrastrandoIdx = -1;
+      return;
+    }
+
+    el.x = pt.x - offsetArrastre.x;
+    el.y = pt.y - offsetArrastre.y;
+
     dibujarCroquis();
   }
 
-  function onUp() {
+  function onUp(e) {
     arrastrandoIdx = -1;
+
+    if (
+      canvas.hasPointerCapture &&
+      canvas.hasPointerCapture(e.pointerId)
+    ) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
   }
 
-  canvas.addEventListener('mousedown', onDown);
-  canvas.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onUp);
-  canvas.addEventListener('touchstart', onDown, { passive: false });
-  canvas.addEventListener('touchmove', onMove, { passive: false });
-  window.addEventListener('touchend', onUp);
-})();
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('lostpointercapture', onUp);
+}
+
+// ------------------------------------------------------------
+// 16. DIBUJO DE SÍMBOLOS
+// ------------------------------------------------------------
+
+function dibujarVehiculo(ctx, el, color = '#2563eb') {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2;
+
+  ctx.fillRect(-24, -13, 48, 26);
+  ctx.strokeRect(-24, -13, 48, 26);
+
+  ctx.fillStyle = '#93c5fd';
+  ctx.fillRect(7, -10, 12, 20);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(el.texto, -8, 0);
+}
+
+function dibujarMotocicleta(ctx, el) {
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.arc(-10, 0, 7, 0, Math.PI * 2);
+  ctx.arc(11, 0, 7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-10, 0);
+  ctx.lineTo(-2, -8);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(0, 7);
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.arc(0, -9, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -22);
+}
+
+function dibujarCamion(ctx, el) {
+  ctx.fillStyle = '#475569';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2;
+
+  ctx.fillRect(-36, -15, 48, 30);
+  ctx.strokeRect(-36, -15, 48, 30);
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(12, -12, 22, 24);
+  ctx.strokeRect(12, -12, 22, 24);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, -12, 3);
+}
+
+function dibujarPeaton(ctx, el) {
+  ctx.fillStyle = '#7c3aed';
+
+  ctx.beginPath();
+  ctx.arc(0, -10, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#7c3aed';
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.moveTo(0, -5);
+  ctx.lineTo(0, 9);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-9, 7);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(9, 7);
+  ctx.moveTo(0, 9);
+  ctx.lineTo(-7, 19);
+  ctx.moveTo(0, 9);
+  ctx.lineTo(7, 19);
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -23);
+}
+
+function dibujarFlecha(ctx, el) {
+  ctx.strokeStyle = '#059669';
+  ctx.fillStyle = '#059669';
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.moveTo(-28, 0);
+  ctx.lineTo(22, 0);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(30, 0);
+  ctx.lineTo(18, -8);
+  ctx.lineTo(18, 8);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -13);
+}
+
+function dibujarVestigio(ctx, el) {
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#7f1d1d';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#991b1b';
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -14);
+}
+
+function dibujarCota(ctx, el) {
+  ctx.strokeStyle = '#7c3aed';
+  ctx.fillStyle = '#7c3aed';
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.moveTo(-34, 0);
+  ctx.lineTo(34, 0);
+  ctx.moveTo(-34, -7);
+  ctx.lineTo(-34, 7);
+  ctx.moveTo(34, -7);
+  ctx.lineTo(34, 7);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f5f3ff';
+  ctx.fillRect(-29, -23, 58, 17);
+  ctx.strokeRect(-29, -23, 58, 17);
+
+  ctx.fillStyle = '#4c1d95';
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -11);
+}
+
+function dibujarCartel(ctx, el) {
+  ctx.fillStyle = '#f59e0b';
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 2;
+
+  ctx.fillRect(-38, -12, 76, 24);
+  ctx.strokeRect(-38, -12, 76, 24);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(el.texto, 0, 0, 70);
+}
+
+function dibujarFrenada(ctx, el) {
+  ctx.save();
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 5]);
+
+  ctx.beginPath();
+  ctx.moveTo(-32, -6);
+  ctx.lineTo(32, -6);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-32, 6);
+  ctx.lineTo(32, 6);
+  ctx.stroke();
+
+  ctx.restore();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -17);
+}
+
+function dibujarArrastre(ctx, el) {
+  ctx.save();
+
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 5;
+  ctx.globalAlpha = 0.75;
+
+  ctx.beginPath();
+  ctx.moveTo(-30, 0);
+  ctx.bezierCurveTo(-12, -8, 10, 9, 30, 0);
+  ctx.stroke();
+
+  ctx.restore();
+
+  ctx.fillStyle = '#991b1b';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, -16);
+}
+
+function dibujarImpacto(ctx, el) {
+  ctx.strokeStyle = '#dc2626';
+  ctx.fillStyle = '#fca5a5';
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+
+  for (let i = 0; i < 16; i++) {
+    const radio = i % 2 === 0 ? 14 : 5;
+    const angulo = i * Math.PI / 8;
+
+    const x = Math.cos(angulo) * radio;
+    const y = Math.sin(angulo) * radio;
+
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#991b1b';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(el.texto, 0, 25);
+}
+
+function dibujarTexto(ctx, el) {
+  ctx.fillStyle = '#fef9c3';
+  ctx.strokeStyle = '#ca8a04';
+  ctx.lineWidth = 1.5;
+
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+
+  const ancho = Math.max(
+    72,
+    Math.min(220, ctx.measureText(el.texto).width + 16)
+  );
+
+  ctx.fillRect(-ancho / 2, -13, ancho, 26);
+  ctx.strokeRect(-ancho / 2, -13, ancho, 26);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(el.texto, 0, 0, ancho - 8);
+}
+
+// ------------------------------------------------------------
+// 17. ESCALA GRÁFICA Y LEYENDA
+// ------------------------------------------------------------
+
+function dibujarEscalaGrafica(ctx, canvas) {
+  const x = 30;
+  const y = canvas.height - 45;
+  const longitud = 100;
+
+  ctx.save();
+
+  ctx.strokeStyle = '#0f172a';
+  ctx.fillStyle = '#0f172a';
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + longitud, y);
+  ctx.moveTo(x, y - 5);
+  ctx.lineTo(x, y + 5);
+  ctx.moveTo(x + longitud, y - 5);
+  ctx.lineTo(x + longitud, y + 5);
+  ctx.stroke();
+
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('REFERENCIA GRÁFICA', x + longitud / 2, y - 10);
+
+  ctx.restore();
+}
+
+function dibujarLeyendaCroquis(ctx, canvas) {
+  const tipos = [...new Set(
+    elementosCroquis.map(e => e.tipo)
+  )];
+
+  if (!tipos.length) return;
+
+  const nombres = tipos.map(tipo =>
+    `${TIPOS_CROQUIS[tipo]?.nombre || tipo}: ` +
+    elementosCroquis.filter(e => e.tipo === tipo).length
+  );
+
+  ctx.save();
+
+  ctx.font = '10px Arial';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#334155';
+
+  const x = canvas.width - 18;
+  let y = 18;
+
+  nombres.forEach(nombre => {
+    ctx.fillText(nombre, x, y);
+    y += 14;
+  });
+
+  ctx.restore();
+}
+
+// ------------------------------------------------------------
+// 18. MOTOR PRINCIPAL DE DIBUJO
+// ------------------------------------------------------------
 
 function dibujarCroquis() {
-  const canvas = document.getElementById('canvasCroquis');
+  const canvas = obtenerElemento('canvasCroquis');
+
+  if (!canvas) return;
+
   const ctx = canvas.getContext('2d');
+
+  if (!ctx) return;
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if (fondoPlanoImg) {
-    ctx.drawImage(fondoPlanoImg, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      fondoPlanoImg,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
   } else {
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 1;
+
     for (let x = 0; x < canvas.width; x += 40) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
     }
+
     for (let y = 0; y < canvas.height; y += 40) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
     }
   }
 
+  // Flecha norte.
   ctx.save();
+
   ctx.translate(canvas.width - 42, 42);
+
   ctx.fillStyle = '#0f172a';
-  ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(9, 10); ctx.lineTo(0, 4); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill();
-  ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.fillText('N', 0, -22);
+
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.lineTo(9, 10);
+  ctx.lineTo(0, 4);
+  ctx.lineTo(-9, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = 'bold 12px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', 0, -22);
+
   ctx.restore();
 
+  // Elementos.
   elementosCroquis.forEach((el, idx) => {
     ctx.save();
-    ctx.translate(el.x, el.y);
-    ctx.rotate(((el.rotacion || 0) * Math.PI) / 180);
 
-    if (el.tipo === 'vehiculo') {
-      ctx.fillStyle = '#2563eb';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-24, -13, 48, 26);
-      ctx.strokeRect(-24, -13, 48, 26);
-      ctx.fillStyle = '#93c5fd';
-      ctx.fillRect(14, -11, 8, 22);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px Arial';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(el.texto, -2, 0);
-    } else if (el.tipo === 'flecha') {
-      ctx.strokeStyle = '#059669';
-      ctx.fillStyle = '#059669';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(22, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(18, -8); ctx.lineTo(18, 8); ctx.closePath(); ctx.fill();
-      ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
-      ctx.fillText(el.texto, 0, -12);
-    } else if (el.tipo === 'vestigio') {
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.font = 'bold 11px Arial'; ctx.fillStyle = '#991b1b'; ctx.textAlign = 'center';
-      ctx.fillText(el.texto, 0, -14);
-    } else if (el.tipo === 'cota') {
-      ctx.strokeStyle = '#7c3aed';
-      ctx.fillStyle = '#7c3aed';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(34, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-34, -7); ctx.lineTo(-34, 7); ctx.moveTo(34, -7); ctx.lineTo(34, 7); ctx.stroke();
-      ctx.fillStyle = '#f5f3ff';
-      ctx.fillRect(-26, -21, 52, 16);
-      ctx.strokeRect(-26, -21, 52, 16);
-      ctx.fillStyle = '#4c1d95';
-      ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
-      ctx.fillText(el.texto, 0, -10);
-    } else if (el.tipo === 'cartel') {
-      ctx.fillStyle = '#f59e0b';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-38, -12, 76, 24);
-      ctx.strokeRect(-38, -12, 76, 24);
-      ctx.fillStyle = '#1e293b';
-      ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(el.texto, 0, 0);
-    } else {
-      ctx.fillStyle = '#fef9c3';
-      ctx.strokeStyle = '#ca8a04';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-36, -11, 72, 22);
-      ctx.strokeRect(-36, -11, 72, 22);
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(el.texto, 0, 0);
+    ctx.translate(el.x, el.y);
+
+    ctx.rotate(
+      ((el.rotacion || 0) * Math.PI) / 180
+    );
+
+    switch (el.tipo) {
+      case 'vehiculo':
+        dibujarVehiculo(ctx, el);
+        break;
+
+      case 'moto':
+        dibujarMotocicleta(ctx, el);
+        break;
+
+      case 'camion':
+        dibujarCamion(ctx, el);
+        break;
+
+      case 'peaton':
+        dibujarPeaton(ctx, el);
+        break;
+
+      case 'flecha':
+        dibujarFlecha(ctx, el);
+        break;
+
+      case 'vestigio':
+        dibujarVestigio(ctx, el);
+        break;
+
+      case 'cota':
+        dibujarCota(ctx, el);
+        break;
+
+      case 'cartel':
+        dibujarCartel(ctx, el);
+        break;
+
+      case 'frenada':
+        dibujarFrenada(ctx, el);
+        break;
+
+      case 'arrastre':
+        dibujarArrastre(ctx, el);
+        break;
+
+      case 'impacto':
+        dibujarImpacto(ctx, el);
+        break;
+
+      case 'texto':
+        dibujarTexto(ctx, el);
+        break;
     }
 
+    // Selección visual.
     if (idx === elementoSeleccionadoIdx) {
       ctx.strokeStyle = '#ef4444';
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(-42, -24, 84, 48);
+      ctx.strokeRect(-45, -30, 90, 60);
       ctx.setLineDash([]);
     }
+
     ctx.restore();
   });
 
+  const config = CONFIG_CROQUIS[nivelDetalleCroquis];
+
+  if (config.escalaGrafica) {
+    dibujarEscalaGrafica(ctx, canvas);
+  }
+
+  if (config.leyenda) {
+    dibujarLeyendaCroquis(ctx, canvas);
+  }
+
+  // Pie documental.
   ctx.fillStyle = '#fef3c7';
   ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
+
   ctx.strokeStyle = '#f59e0b';
-  ctx.strokeRect(0, canvas.height - 26, canvas.width, 26);
+  ctx.strokeRect(
+    0,
+    canvas.height - 26,
+    canvas.width,
+    26
+  );
+
   ctx.fillStyle = '#78350f';
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText('CROQUIS ILUSTRATIVO DE EMPLAZAMIENTO, VESTIGIOS, COTAS Y CARTELERÍA VIAL — SIN ESCALA', canvas.width / 2, canvas.height - 9);
+
+  ctx.fillText(
+    `CROQUIS ILUSTRATIVO — NIVEL ${config.nombre.toUpperCase()} — SIN ESCALA MÉTRICA CERTIFICADA`,
+    canvas.width / 2,
+    canvas.height - 9
+  );
 }
 
-function guardarCroquisEnAnexo() {
+// ------------------------------------------------------------
+// 19. EXPORTACIÓN Y PERSISTENCIA
+// ------------------------------------------------------------
+
+function exportarCroquisPNG() {
+  const canvas = obtenerElemento('canvasCroquis');
+
+  if (!canvas) {
+    alert('No existe el lienzo del croquis.');
+    return;
+  }
+
   dibujarCroquis();
-  croquisFijadoDataUrl = document.getElementById('canvasCroquis').toDataURL('image/png');
-  recalcularFojasTotales();
-  guardarEnBD(true);
-  alert('Croquis del Anexo II fijado al informe y guardado.');
+
+  const enlace = document.createElement('a');
+
+  enlace.download = 'croquis_anexo_II.png';
+  enlace.href = canvas.toDataURL('image/png');
+
+  enlace.click();
 }
+
+async function guardarCroquisEnAnexo() {
+  const canvas = obtenerElemento('canvasCroquis');
+
+  if (!canvas) {
+    alert('No se encontró el lienzo del croquis.');
+    return;
+  }
+
+  try {
+    dibujarCroquis();
+
+    croquisFijadoDataUrl = canvas.toDataURL('image/png');
+
+    // Mantener accesible la imagen para integraciones externas.
+    window.croquisFijadoDataUrl = croquisFijadoDataUrl;
+
+    window.elementosCroquisAnexoII =
+      JSON.parse(JSON.stringify(elementosCroquis));
+
+    window.nivelDetalleCroquisAnexoII =
+      nivelDetalleCroquis;
+
+    if (typeof recalcularFojasTotales === 'function') {
+      recalcularFojasTotales();
+    }
+
+    if (typeof guardarEnBD === 'function') {
+      await guardarEnBD(true);
+    }
+
+    alert('Croquis del Anexo II fijado y guardado.');
+
+  } catch (error) {
+    console.error('Error al guardar el croquis:', error);
+
+    alert(
+      'No se pudo guardar el croquis. ' +
+      'Revisá la conexión y la función de persistencia.'
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// 20. INICIALIZACIÓN SEGURA
+// ------------------------------------------------------------
+
+function inicializarMotorCroquis() {
+  inicializarEventosCanvas();
+  configurarNivelDetalleCroquis('simple');
+  dibujarCroquis();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener(
+    'DOMContentLoaded',
+    inicializarMotorCroquis,
+    { once: true }
+  );
+} else {
+  inicializarMotorCroquis();
+}
+
+// ============================================================
+// FIN DEL MOTOR DE CROQUIS 2.0
+// ============================================================
