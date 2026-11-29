@@ -18,7 +18,6 @@ let arrastrandoIdx = -1;
 let offsetArrastre = { x: 0, y: 0 };
 
 let fondoPlanoImg = null;
-let croquisFijadoDataUrl = null;
 
 let nivelDetalleCroquis = 'simple';
 let secuenciaBusquedaMapa = 0;
@@ -111,66 +110,6 @@ function configurarNivelDetalleCroquis(nivel = 'simple') {
   }
 
   nivelDetalleCroquis = nivel;
-
-  const config = CONFIG_CROQUIS[nivel];
-
-  document.querySelectorAll('.tool-btn').forEach(btn => {
-    const herramienta = obtenerHerramientaDeBoton(btn);
-
-    // No intervenir sobre botones que no sean herramientas.
-    if (!herramienta) return;
-
-    const disponible =
-      herramienta === 'mover' ||
-      config.herramientas.includes(herramienta);
-
-    btn.disabled = !disponible;
-
-    btn.classList.toggle(
-      'inactiva-por-nivel',
-      !disponible
-    );
-
-    btn.classList.toggle(
-      'active',
-      herramienta === herramientaActual && disponible
-    );
-  });
-
-  // Si la herramienta actual no está disponible,
-  // volver automáticamente al modo mover.
-  if (!config.herramientas.includes(herramientaActual)) {
-    herramientaActual = 'mover';
-  }
-
-  // Sincronizar nuevamente el botón activo.
-  document.querySelectorAll('.tool-btn').forEach(btn => {
-    const herramienta = obtenerHerramientaDeBoton(btn);
-
-    if (herramienta) {
-      btn.classList.toggle(
-        'active',
-        herramienta === herramientaActual
-      );
-    }
-  });
-
-  const estado = document.getElementById('estadoNivelCroquis');
-
-  if (estado) {
-    estado.textContent =
-      `${config.nombre}: ${config.descripcion}`;
-  }
-
-  dibujarCroquis();
-
-  return config;
-}
-
-// Alias de compatibilidad con otros módulos.
-function establecerNivelCroquis(nivel) {
-  return configurarNivelDetalleCroquis(nivel);
-}
 
   const config = CONFIG_CROQUIS[nivel];
 
