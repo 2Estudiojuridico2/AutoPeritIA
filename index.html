@@ -33,16 +33,24 @@
     <button type="button" class="tab-btn" onclick="cambiarTab('basedatos', this)">🗄️ 6. Base / Sync</button>
   </div>
 
-  <div class="api-bar">
-    <input type="password" id="apiKeyInput" placeholder="Pegá aquí tu API Key de Google AI Studio (AIzaSy...)">
-    <select id="modeloSelect">
-      <option value="gemini-3-flash-preview" selected>gemini-3-flash-preview (Recomendado)</option>
-      <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-      <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-    </select>
-    <button type="button" onclick="guardarApiKey()">💾 Guardar Clave</button>
-    <span class="api-status" id="apiStatus"></span>
-  </div>
+<script>
+  window.onload = () => {
+    const savedKey = localStorage.getItem('gemini_api_key_caba');
+    if (savedKey) {
+      document.getElementById('apiKeyInput').value = savedKey;
+      document.getElementById('apiStatus').textContent = '✓ Clave lista';
+    }
+  };
+
+  function guardarApiKey() {
+    const key = document.getElementById('apiKeyInput').value.trim();
+    if (!key) {
+      alert('Ingresá una API Key válida.');
+      return;
+    }
+    localStorage.setItem('gemini_api_key_caba', key);
+    document.getElementById('apiStatus').textContent = '✓ Clave guardada';
+  }
 
   <!-- PESTAÑA 1: EDITOR PRINCIPAL -->
   <div id="tab-editor" class="grid">
