@@ -1,4 +1,3 @@
-
 // ============================================================
 // ANEXO II — MOTOR MODULAR DE CROQUIS Y DISEÑOS PERICIALES 2.0
 // Compatible con la estructura anterior del proyecto.
@@ -80,9 +79,30 @@ const TIPOS_CROQUIS = {
   texto: { nombre: 'Referencia', radio: 40 }
 };
 
+
 // ------------------------------------------------------------
 // 2. CONFIGURACIÓN DEL NIVEL DE DETALLE
+// Compatible con los botones originales del index.html.
 // ------------------------------------------------------------
+
+function obtenerHerramientaDeBoton(btn) {
+  if (!btn) return '';
+
+  // Primero intenta obtener data-tool, si existe.
+  if (btn.dataset && btn.dataset.tool) {
+    return btn.dataset.tool;
+  }
+
+  // Compatibilidad con el HTML original:
+  // onclick="seleccionarHerramienta('vehiculo', this)"
+  const onclick = btn.getAttribute('onclick') || '';
+
+  const coincidencia = onclick.match(
+    /seleccionarHerramienta\s*\(\s*['"]([^'"]+)['"]/
+  );
+
+  return coincidencia ? coincidencia[1] : '';
+}
 
 function configurarNivelDetalleCroquis(nivel = 'simple') {
   if (!CONFIG_CROQUIS[nivel]) {
@@ -91,6 +111,66 @@ function configurarNivelDetalleCroquis(nivel = 'simple') {
   }
 
   nivelDetalleCroquis = nivel;
+
+  const config = CONFIG_CROQUIS[nivel];
+
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    const herramienta = obtenerHerramientaDeBoton(btn);
+
+    // No intervenir sobre botones que no sean herramientas.
+    if (!herramienta) return;
+
+    const disponible =
+      herramienta === 'mover' ||
+      config.herramientas.includes(herramienta);
+
+    btn.disabled = !disponible;
+
+    btn.classList.toggle(
+      'inactiva-por-nivel',
+      !disponible
+    );
+
+    btn.classList.toggle(
+      'active',
+      herramienta === herramientaActual && disponible
+    );
+  });
+
+  // Si la herramienta actual no está disponible,
+  // volver automáticamente al modo mover.
+  if (!config.herramientas.includes(herramientaActual)) {
+    herramientaActual = 'mover';
+  }
+
+  // Sincronizar nuevamente el botón activo.
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    const herramienta = obtenerHerramientaDeBoton(btn);
+
+    if (herramienta) {
+      btn.classList.toggle(
+        'active',
+        herramienta === herramientaActual
+      );
+    }
+  });
+
+  const estado = document.getElementById('estadoNivelCroquis');
+
+  if (estado) {
+    estado.textContent =
+      `${config.nombre}: ${config.descripcion}`;
+  }
+
+  dibujarCroquis();
+
+  return config;
+}
+
+// Alias de compatibilidad con otros módulos.
+function establecerNivelCroquis(nivel) {
+  return configurarNivelDetalleCroquis(nivel);
+}
 
   const config = CONFIG_CROQUIS[nivel];
 
