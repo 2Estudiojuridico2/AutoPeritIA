@@ -251,52 +251,108 @@ function normalizarCoordenada(valor) {
 // ------------------------------------------------------------
 
 function inicializarMapaCallejero() {
-  const contenedor = obtenerElemento('mapaBaseCABA');
+  const contenedor = document.getElementById('mapaBaseCABA');
 
   if (!contenedor) {
-    console.warn('No existe el contenedor mapaBaseCABA.');
-    return;
+    console.error('No se encontró el contenedor mapaBaseCABA.');
+    return null;
   }
 
+  // Comprobar que Leaflet esté disponible.
   if (typeof L === 'undefined') {
-    setEstadoMapa('No se encuentra cargada la biblioteca Leaflet.',
-      'var(--danger)');
-    return;
-  }
-
-  if (mapaLeaflet) {
-    setTimeout(() => mapaLeaflet.invalidateSize(), 150);
-    return;
-  }
-
-  mapaLeaflet = L.map(contenedor).setView(
-    [-34.6037, -58.3816],
-    15
-  );
-
-  L.tileLayer(
-    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors'
-    }
-  ).addTo(mapaLeaflet);
-
-  mapaLeaflet.on('click', e => {
-    colocarMarcadorEnMapa(
-      e.latlng.lat,
-      e.latlng.lng,
-      mapaLeaflet.getZoom(),
-      'Punto marcado manualmente'
+    setEstadoMapa(
+      'ERROR: no se pudo cargar Leaflet. Verificá la conexión a Internet.',
+      'var(--danger)'
     );
+
+    console.error('Leaflet no está disponible. Revisar la carga del CDN.');
+    return null;
+  }
+
+  // Si el mapa ya existe, actualizar sus dimensiones.
+  if (mapaLeaflet) {
+    requestAnimationFrame(() => {
+      mapaLeaflet.invalidateSize({ pan: false });
+    });
+
+    return mapaLeaflet;
+  }
+
+  try {
+    setEstadoMapa(
+      'Conectando con el mapa callejero...',
+      'var(--warning)'
+    );
+
+    mapaLeaflet = L.map(contenedor, {
+      zoomControl: true,
+      preferCanvas: true
+    }).setView([-34.6037, -58.3816], 15);
+
+    // Capa cartográfica de OpenStreetMap.
+    const capaCalles = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }
+    );
+
+    capaCalles.on('tileload', function () {
+      setEstadoMapa(
+        'Mapa callejero conectado correctamente.',
+        'var(--success)'
+      );
+    });
+
+    capaCalles.on('tileerror', function (evento) {
+      console.error('Error al cargar mosaico cartográfico:', evento);
+
+      setEstadoMapa(
+        'El mapa se inicializó, pero no se pudieron descargar las calles. Revisá la conexión.',
+        'var(--danger)'
+      );
+    });
+
+    capaCalles.addTo(mapaLeaflet);
+
+    // Permitir marcar puntos manualmente.
+    mapaLeaflet.on('click', function (evento) {
+      colocarMarcadorEnMapa(
+        evento.latlng.lat,
+        evento.latlng.lng,
+        mapaLeaflet.getZoom(),
+        'Punto marcado en mapa'
+      );
+
+      setEstadoMapa(
+        `Punto seleccionado: ${evento.latlng.lat.toFixed(5)}, ${evento.latlng.lng.toFixed(5)}.`,
+        'var(--success)'
+      );
+    });
+
+    // Importante: recalcular el tamaño cuando la pestaña ya está visible.
+    setTimeout(() => {
+      if (mapaLeaflet) {
+        mapaLeaflet.invalidateSize({ pan: false });
+      }
+    }, 250);
+
+    return mapaLeaflet;
+
+  } catch (error) {
+    console.error('Error inicializando el mapa:', error);
+
+    mapaLeaflet = null;
 
     setEstadoMapa(
-      `Punto seleccionado (${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}).`,
-      'var(--success)'
+      'No se pudo inicializar el mapa: ' + error.message,
+      'var(--danger)'
     );
-  });
-}
 
+    return null;
+  }
+}
 function colocarMarcadorEnMapa(lat, lng, zoom = 17, etiqueta = '') {
   lat = normalizarCoordenada(lat);
   lng = normalizarCoordenada(lng);
