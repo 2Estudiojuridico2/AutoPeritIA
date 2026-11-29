@@ -194,7 +194,17 @@ function cambiarTab(tab, btnEl) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(`tab-${tab}`).classList.remove('hidden');
   if (btnEl) btnEl.classList.add('active');
-  if (tab === 'croquis') inicializarMapaCallejero();
+ if (tab === 'croquis') {
+  requestAnimationFrame(() => {
+    const mapa = inicializarMapaCallejero();
+
+    if (mapa) {
+      setTimeout(() => {
+        mapa.invalidateSize({ pan: false });
+      }, 200);
+    }
+  });
+}
   if (tab === 'basedatos') renderizarBD();
   if (tab === 'elevacion') actualizarNotaElevacion();
 }
