@@ -413,6 +413,9 @@ function guardarCroquisEnAnexo() {
   if (typeof recalcularFojasTotales === 'function') {
     recalcularFojasTotales();
   }
+  if (typeof guardarEnBD === 'function') {
+    guardarEnBD(true);
+  }
   alert('Croquis fijado al caso actual para el Anexo II y el cálculo de fojas.');
 }
 
