@@ -146,7 +146,7 @@ function construirHTMLCuerpoInforme() {
   const headerHTML = generarHeaderHTML();
   const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
 
-  let html = `<div style="text-align:center; font-size:10.5pt; line-height:1.15; margin-bottom:14pt;">${headerHTML}</div>`;
+  let html = `<div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:14pt;">${headerHTML}</div>`;
 
   texto.split('\n').forEach(linea => {
     const l = linea.trim();
@@ -176,7 +176,7 @@ function construirHTMLCuerpoInforme() {
     }
   });
 
-  html += `<div style="text-align:right; font-size:10pt; line-height:1.15; margin-top:20pt;">${firmaHTML}</div>`;
+  html += `<div style="text-align:right; font-size:12pt; line-height:1.5; margin-top:20pt;">${firmaHTML}</div>`;
   return html;
 }
 
@@ -195,9 +195,9 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
   for (let p = 0; p < fotosAnexo.length; p += porPagina) {
     if (p > 0) htmlAnexo += `<br clear="all" style="page-break-before:always">`;
     htmlAnexo += `<div class="pagina-anexo">`;
-    htmlAnexo += `<div style="text-align:center; font-size:10pt; line-height:1.15; margin-bottom:6pt;">${headerHTML}</div>`;
+    htmlAnexo += `<div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:6pt;">${headerHTML}</div>`;
     htmlAnexo += `<p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:12pt; margin:0 0 2pt;">ANEXO I FOTOGRÁFICO</p>`;
-    htmlAnexo += `<p style="text-align:center; font-style:italic; font-size:10pt; margin:0 0 8pt;">Informe Técnico N° ${escapeHTML(numInf)}/2026 - Sumario N° ${escapeHTML(sumInf)}/2026</p>`;
+    htmlAnexo += `<p style="text-align:center; font-style:italic; font-size:12pt; line-height:1.5; margin:0 0 8pt;">Informe Técnico N° ${escapeHTML(numInf)}/2026 - Sumario N° ${escapeHTML(sumInf)}/2026</p>`;
     htmlAnexo += `<table style="width:100%; border-collapse:collapse;">`;
 
     const grupo = fotosAnexo.slice(p, p + porPagina);
@@ -214,7 +214,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
           htmlAnexo += `
             <td style="width:${anchoPct}%; border:1pt solid #000; padding:4pt; text-align:center; vertical-align:top;">
               <img src="${srcImg}" ${usarRutasMHTML ? `width="${anchoImgPx}" height="${altoImgPx}"` : ''} style="${styleImg}">
-              <p style="font-family:'Times New Roman', serif; font-size:9.5pt; margin:3pt 0 0; text-align:center;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
+              <p style="font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; margin:3pt 0 0; text-align:center;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
             </td>`;
         } else {
           htmlAnexo += `<td style="width:${anchoPct}%; border:none;"></td>`;
@@ -223,7 +223,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
       htmlAnexo += `</tr>`;
     }
     htmlAnexo += `</table>`;
-    htmlAnexo += `<div style="text-align:right; font-size:10pt; line-height:1.15; margin-top:10pt;">${firmaHTML}</div>`;
+    htmlAnexo += `<div style="text-align:right; font-size:12pt; line-height:1.5; margin-top:10pt;">${firmaHTML}</div>`;
     htmlAnexo += `</div>`;
   }
   return htmlAnexo;
@@ -248,10 +248,10 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
 
   return `
     <div class="pagina-anexo">
-      <div style="text-align:center; font-size:10pt; line-height:1.15; margin-bottom:6pt;">${headerHTML}</div>
+      <div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:6pt;">${headerHTML}</div>
       <p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:12pt; margin:0 0 2pt;">ANEXO II — CROQUIS ILUSTRATIVO</p>
       <p style="text-align:center; font-weight:bold; font-size:10pt; margin:0 0 6pt;">(SIN ESCALA — ESQUEMA ORIENTATIVO DE UBICACIÓN, VESTIGIOS, COTAS Y CARTELERÍA)</p>
-      <p style="font-size:9.5pt; margin:0 0 6pt; line-height:1.25;">
+      <p style="font-size:12pt; margin:0 0 6pt; line-height:1.5;">
         <b>Informe Técnico N°:</b> ${escapeHTML(numInf)}/2026 &nbsp;|&nbsp;
         <b>Sumario N°:</b> ${escapeHTML(sumInf)}/2026 &nbsp;|&nbsp;
         <b>CV:</b> ${escapeHTML(cv)} &nbsp;|&nbsp;
@@ -305,7 +305,7 @@ function descargarWordSoloInforme() {
 function descargarWordSoloAnexo() {
   if (fotosAnexo.length === 0) return alert('Cargá al menos una fotografía.');
   const htmlAnexo = construirHTMLAnexoFotos(true);
-  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionAnexo { size: 21.0cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; } div.SectionAnexo { page: SectionAnexo; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000; }</style></head><body><div class="SectionAnexo">${htmlAnexo}</div></body></html>`;
+  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionAnexo { size: 21.0cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; } div.SectionAnexo { page: SectionAnexo; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionAnexo">${htmlAnexo}</div></body></html>`;
   const imgsMhtml = fotosAnexo.map((f, i) => ({
     dataUrl: f.dataUrl,
     location: `file:///C:/pericia_img_${i + 1}.jpg`,
@@ -346,7 +346,7 @@ function descargarWordSoloCroquis() {
 function descargarWordElevacion() {
   const texto = document.getElementById('vistaNotaElevacion').innerText;
   const headerHTML = generarHeaderHTML();
-  let htmlNota = `<div style="text-align:center; font-size:10.5pt; line-height:1.15; margin-bottom:14pt;">${headerHTML}</div>`;
+  let htmlNota = `<div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:14pt;">${headerHTML}</div>`;
   texto.split('\n').forEach((linea, idx) => {
     const l = linea.trim();
     if (!l) return;
@@ -379,8 +379,12 @@ function imprimirPDFCompleto() {
   const anexoFotosHTML = fotosAnexo.length > 0 ? construirHTMLAnexoFotos(false) : '';
   const anexoCroquisHTML = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? construirHTMLCroquisAnexo(false) : '';
 
+  const papelCroquis = document.getElementById('croquisPapel')?.value || 'A4';
+  const orientacionCroquis = document.getElementById('croquisOrientacion')?.value || 'portrait';
+  const dimensionesCroquis = { A4: '21cm 29.7cm', A3: '29.7cm 42cm', A5: '14.8cm 21cm', Letter: '21.59cm 27.94cm', Legal: '21.59cm 35.56cm' };
+  const tamanoCroquis = dimensionesCroquis[papelCroquis] || dimensionesCroquis.A4;
   const win = window.open('', '_blank', 'width=900,height=1100');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page anexo { size: A4 portrait; margin: 1.5cm 1.5cm 1.5cm 1.5cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }</style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page anexo { size: ${tamanoCroquis} ${orientacionCroquis}; margin: 1.2cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }</style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
   win.document.close();
   win.focus();
   setTimeout(() => { win.print(); }, 450);
@@ -389,7 +393,7 @@ function imprimirPDFCompleto() {
 function imprimirElevacion() {
   const texto = document.getElementById('vistaNotaElevacion').innerText;
   const headerHTML = generarHeaderHTML();
-  let htmlNota = `<div style="text-align:center; font-size:10.5pt; line-height:1.15; margin-bottom:14pt;">${headerHTML}</div>`;
+  let htmlNota = `<div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:14pt;">${headerHTML}</div>`;
   texto.split('\n').forEach((linea, idx) => {
     const l = linea.trim();
     if (!l) return;
