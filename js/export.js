@@ -244,13 +244,21 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
   const lugar = document.getElementById('lugarHecho').value || '[Completar]';
   const cond = document.getElementById('croquisCondicion').value || '';
   const coop = document.getElementById('croquisCooperacion').value || '';
+  const orientacionCroquis = document.getElementById('croquisOrientacion')?.value || 'portrait';
+  const maxAlturaImagen = orientacionCroquis === 'landscape' ? '100mm' : '130mm';
+  const fechaOriginal = document.getElementById('fechaInformeInput')?.value || '';
+  const fechaCroquis = fechaOriginal
+    ? fechaOriginal.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$3/$2/$1')
+    : (document.getElementById('usarFechaSistema')?.checked
+        ? new Intl.DateTimeFormat('es-AR').format(new Date())
+        : 'No consignada');
   const srcImg = usarRutaMHTML ? 'file:///C:/pericia_croquis_anexo2.png' : imgData;
 
   return `
     <div class="pagina-anexo">
       <div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:6pt;">${headerHTML}</div>
       <p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:12pt; margin:0 0 2pt;">ANEXO II — CROQUIS ILUSTRATIVO</p>
-      <p style="text-align:center; font-weight:bold; font-size:10pt; margin:0 0 6pt;">(SIN ESCALA — ESQUEMA ORIENTATIVO DE UBICACIÓN, VESTIGIOS, COTAS Y CARTELERÍA)</p>
+      <p style="text-align:center; font-weight:bold; font-size:12pt; line-height:1.5; margin:0 0 6pt;">(SIN ESCALA — ESQUEMA ORIENTATIVO DE UBICACIÓN, VESTIGIOS, COTAS Y CARTELERÍA)</p>
       <p style="font-size:12pt; margin:0 0 6pt; line-height:1.5;">
         <b>Informe Técnico N°:</b> ${escapeHTML(numInf)}/2026 &nbsp;|&nbsp;
         <b>Sumario N°:</b> ${escapeHTML(sumInf)}/2026 &nbsp;|&nbsp;
@@ -262,12 +270,12 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
         ${coop ? `<br><b>Cooperación / Diligencia:</b> ${escapeHTML(coop)}` : ''}
       </p>
       <div class="croquis-marco">
-        <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:145mm; object-fit:contain;">
+        <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:${maxAlturaImagen}; object-fit:contain;">
       </div>
       <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:12pt;line-height:1.5;">
         <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML([coop, sumInf].filter(Boolean).join(' / '))}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
         <tr><td colspan="2"><b>Carátula:</b> ${escapeHTML(carat)}</td></tr>
-        <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(document.getElementById('fechaInformeInput')?.value||'No consignada')}</td></tr>
+        <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(fechaCroquis)}</td></tr>
         <tr><td colspan="2"><b>Actuante / Perito:</b> ${escapeHTML(document.getElementById('croquisActuante')?.value||'')}</td></tr>
         <tr><td colspan="2"><b>Lugar del relevamiento:</b> ${escapeHTML(lugar)}</td></tr>
         <tr><td colspan="2" class="croquis-firma-word" style="height:48pt;text-align:right;vertical-align:bottom;"><b>Firma:</b><br>____________________________</td></tr>
