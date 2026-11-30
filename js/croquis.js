@@ -2474,13 +2474,17 @@ function actualizarFichaCroquis() {
   } else if(document.getElementById('usarFechaSistema')?.checked) {
     fecha=new Intl.DateTimeFormat('es-AR').format(new Date());
   }
-  const datos={sumario:leer('sumario'),comisaria:leer('comisaria'),caratula:leer('caratula'),fecha,actuante:leer('croquisActuante'),lugar:leer('lugarHecho')};
+  const cooperacion=leer('croquisCooperacion');
+  const sumario=leer('sumario');
+  const datos={sumario:[cooperacion!=='—'?cooperacion:'',sumario!=='—'?'Sumario '+sumario:''].filter(Boolean).join(' / ')||'—',comisaria:leer('comisaria'),caratula:leer('caratula'),fecha,actuante:leer('croquisActuante'),lugar:leer('lugarHecho')};
   document.querySelectorAll('#croquisFichaVista [data-ficha]').forEach(el=>{el.textContent=datos[el.dataset.ficha]||'—';});
+  const ficha=obtenerElemento('croquisFichaVista');
+  if(ficha)ficha.classList.toggle('horizontal',leer('croquisOrientacion')==='landscape');
 }
 function inicializarMotorCroquis() {
   inicializarEventosCanvas();
   configurarNivelDetalleCroquis('simple');
-  ['sumario','comisaria','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','croquisActuante'].forEach(id=>{
+  ['sumario','comisaria','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','croquisActuante','croquisCooperacion','croquisOrientacion'].forEach(id=>{
     const campo=obtenerElemento(id);
     if(campo)campo.addEventListener('input',actualizarFichaCroquis);
     if(campo)campo.addEventListener('change',actualizarFichaCroquis);
