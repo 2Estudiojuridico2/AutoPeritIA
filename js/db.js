@@ -109,8 +109,6 @@ function guardarEnBD(silencioso = false) {
     estadoSync: detectarOrigenDispositivo().includes('Móvil') ? 'Borrador de campo' : 'Revisado en PC',
     fechaGuardado: new Date().toLocaleDateString('es-AR'),
     numInforme: document.getElementById('numInforme').value,
-    bpm: document.getElementById('bpm')?.value || '',
-    gap: document.getElementById('gap')?.value || '',
     sumario: document.getElementById('sumario').value,
     comisaria: document.getElementById('comisaria').value,
     fiscalia: document.getElementById('fiscalia').value,
@@ -205,8 +203,6 @@ function cargarDesdeBD(id) {
     if (!r) return;
     informeActualId = r.id;
     document.getElementById('numInforme').value = r.numInforme || '';
-    if (document.getElementById('bpm')) document.getElementById('bpm').value = r.bpm || '';
-    if (document.getElementById('gap')) document.getElementById('gap').value = r.gap || '';
     document.getElementById('sumario').value = r.sumario || '';
     document.getElementById('comisaria').value = r.comisaria || '';
     document.getElementById('fiscalia').value = r.fiscalia || 'OESTE';
@@ -257,7 +253,7 @@ function nuevoInforme() {
   textoEditadoManualmente = false;
   croquisFijadoDataUrl = null;
   elementosCroquis = [];
-  ['numInforme', 'bpm', 'gap', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
+  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
   if(document.getElementById('croquisOrientacion'))document.getElementById('croquisOrientacion').value='portrait';
   if(document.getElementById('croquisPapel'))document.getElementById('croquisPapel').value='A4';
   if(typeof establecerZoomCalzada==='function')establecerZoomCalzada(1);
