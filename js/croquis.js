@@ -1395,10 +1395,10 @@ function inicializarEventosCanvas() {
         };
 
         const rotacion = obtenerElemento('croquisRotacion');
+        if (rotacion) rotacion.value = el.rotacion || 0;
 
-        if (rotacion) {
-          rotacion.value = el.rotacion || 0;
-        }
+        const etiqueta = obtenerElemento('croquisEtiqueta');
+        if (etiqueta && el.tipo !== 'norte') etiqueta.value = el.texto || '';
 
         canvas.setPointerCapture(e.pointerId);
       }
@@ -1708,6 +1708,16 @@ function dibujarCota(ctx, el) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(etiqueta, mx, my - 16);
+
+  // Asas visibles para indicar que ambos extremos son editables.
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#6d28d9';
+  [ [ax, ay], [bx, by] ].forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
   ctx.restore();
 }
 
