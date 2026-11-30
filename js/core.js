@@ -339,6 +339,28 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
     .trim();
 }
 
+function obtenerModeloGeminiSeleccionado() {
+  const select = document.getElementById('modeloSelect');
+  const modelos = [
+    { value: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview (modelo anterior)' },
+    { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (estable)' },
+    { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview (razonamiento avanzado)' }
+  ];
+  const permitidos = new Set(modelos.map(item => item.value));
+  if (!select) return 'gemini-3-flash-preview';
+
+  if (!permitidos.has(select.value)) {
+    select.replaceChildren(...modelos.map(item => {
+      const option = document.createElement('option');
+      option.value = item.value;
+      option.textContent = item.label;
+      return option;
+    }));
+    select.value = 'gemini-3-flash-preview';
+  }
+  return select.value;
+}
+
 function interpretarErrorGemini(status, mensaje, codigo) {
   const detalle = String(mensaje || 'Sin detalle devuelto por Google.');
   switch (Number(status)) {
@@ -382,7 +404,7 @@ async function probarConexionGemini() {
   const apiKey = document.getElementById('apiKeyInput')?.value?.trim() || localStorage.getItem('gemini_api_key_caba');
   const estado = document.getElementById('apiStatus');
   const boton = document.querySelector('button[onclick="probarConexionGemini()"]');
-  const modelo = document.getElementById('modeloSelect')?.value || 'gemini-3-flash-preview';
+  const modelo = obtenerModeloGeminiSeleccionado();
 
   if (!apiKey) {
     if (estado) estado.textContent = 'Ingresá primero la API Key.';
@@ -524,7 +546,7 @@ NOTAS ADICIONALES / DICTADO EN CAMPO:
 ${document.getElementById('notasExtra').value || 'Ninguna.'}
   `.trim();
 
-  const modelo = document.getElementById('modeloSelect').value;
+  const modelo = obtenerModeloGeminiSeleccionado();
   const btn = document.getElementById('btnGenerar');
   const output = document.getElementById('resultadoInforme');
   btn.disabled = true;
