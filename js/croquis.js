@@ -1546,9 +1546,12 @@ function inicializarEventosCanvas() {
       const el = elementosCroquis[extremoCotaArrastrado.idx];
       if (!p || !el) return;
       const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+      const escala = obtenerEscalaVisualCroquis(el);
       const dx = p.x - el.x, dy = p.y - el.y;
-      el[extremoCotaArrastrado.extremo + 'x'] = dx * Math.cos(ang) - dy * Math.sin(ang);
-      el[extremoCotaArrastrado.extremo + 'y'] = dx * Math.sin(ang) + dy * Math.cos(ang);
+      const lx = (dx * Math.cos(ang) - dy * Math.sin(ang)) / escala;
+      const ly = (dx * Math.sin(ang) + dy * Math.cos(ang)) / escala;
+      el[extremoCotaArrastrado.extremo + 'x'] = lx;
+      el[extremoCotaArrastrado.extremo + 'y'] = ly;
       dibujarCroquis();
       return;
     }
