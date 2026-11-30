@@ -315,7 +315,7 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
   const indice = lineas.findIndex(linea => /\bCONCLUSI[ÓO]NES?\b/i.test(linea.trim()));
   const cierre = lineas.find(linea => /^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()));
   const textoCierre = cierre ? cierre.trim() : 'Es todo cuanto tengo para informar.-';
-  const conclusion = 'En cuanto a los daños observados en el/los rodado/s, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
+  const conclusion = 'En cuanto a los daños observados, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
 
   if (indice >= 0) {
     const encabezado = lineas[indice].trim();
@@ -329,18 +329,15 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
     ].join('\n').trim();
   }
 
-  return [String(texto || '').trim(), '', 'CONCLUSIÓN', '', conclusion, '', textoCierre]
+  const cuerpoSinCierre = lineas
+    .filter(linea => !/^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()))
+    .join('\n')
+    .trim();
+
+  return [cuerpoSinCierre, 'CONCLUSIÓN', '', conclusion, '', textoCierre]
     .filter((linea, indice, arr) => linea !== '' || (indice > 0 && arr[indice - 1] !== ''))
     .join('\n')
     .trim();
-}
-
-function extraerCuerpoInformeGenerado(texto) {
-  const limpio = String(texto || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-  const inicio = limpio.search(/(?:^|\n)\s*(?:(?:I|1)\.\s*)?(?:OBJETO DEL INFORME|OBJETOS DE LA INSPECCIÓN)\b/i);
-  if (inicio >= 0) return limpio.slice(inicio).trim();
-  // Compatibilidad con respuestas que omitan el primer título, sin tocar los datos restantes.
-  return limpio.replace(/^\s*(?:INFORME TÉCNICO[^\n]*\n|BPM:[^\n]*\n|GAP:[^\n]*\n|Ref\. Srio\.[^\n]*\n|Ciudad Autónoma de Buenos Aires[^\n]*\n|Sr\. jefe[^\n]*\n|División Ingeniería Vial[^\n]*\n|S\/D[^\n]*\n)+/i, '').trim();
 }
 
 async function generarInforme() {
