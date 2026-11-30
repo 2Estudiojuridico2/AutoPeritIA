@@ -72,17 +72,6 @@
             <input type="text" id="comisaria" placeholder="Ej: 10B" oninput="actualizarNotaElevacion()">
           </div>
         </div>
-        <div class="row-2" style="margin-top:8px;">
-          <div>
-            <label>BPM (opcional, según carátula administrativa):</label>
-            <input type="text" id="bpm" placeholder="Ej: 887290-25">
-          </div>
-          <div>
-            <label>GAP (opcional, según carátula administrativa):</label>
-            <input type="text" id="gap" placeholder="Ej: 915296-25">
-          </div>
-        </div>
-
         <div class="row-3" style="margin-top:8px;">
           <div>
             <label>Fiscalía (UFLA)</label>
@@ -228,15 +217,15 @@
       <div>
         <label>Distribución por Hoja A4:</label>
         <select id="fotosPorPagina" onchange="recalcularLayoutFotos()">
-          <option value="auto" selected>Automática (Ajuste dinámico)</option>
+          <option value="auto">Automática (Ajuste dinámico)</option>
           <option value="4">4 Fotos por página (2x2)</option>
-          <option value="6">6 Fotos por página (2x3)</option>
+          <option value="6" selected>6 Fotos por página (2x3)</option>
           <option value="8">8 Fotos por página (2x4)</option>
         </select>
       </div>
       <div>
         <label>Alto de cada Foto (mm):</label>
-        <input type="number" id="altoFotoMM" value="78" min="45" max="115" onchange="recalcularFojasTotales()">
+        <input type="number" id="altoFotoMM" value="55" min="30" max="105" onchange="recalcularFojasTotales()">
       </div>
       <div>
         <label>Columnas por Fila:</label>
