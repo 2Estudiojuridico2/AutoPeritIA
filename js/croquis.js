@@ -2384,10 +2384,8 @@ function dibujarCroquis() {
       if (el.tipo === 'linea') {
         const dx = Number(el.x2) - Number(el.x), dy = Number(el.y2) - Number(el.y);
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx, dy); ctx.stroke();
-        const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
-        const fin = { x: dx * Math.cos(ang) - dy * Math.sin(ang),
-                      y: dx * Math.sin(ang) + dy * Math.cos(ang) };
-        [[0, 0], [fin.x, fin.y]].forEach(([x, y]) => {
+        // El contexto ya está trasladado y rotado al sistema local de la línea.
+        [[0, 0], [dx, dy]].forEach(([x, y]) => {
           ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         });
       } else ctx.strokeRect(-45, -30, 90, 60);
