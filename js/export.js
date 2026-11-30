@@ -433,7 +433,7 @@ function imprimirPDFCompleto() {
   const [anchoBaseCroquis,altoBaseCroquis] = tamanoBaseCroquis.split(' ');
   const tamanoCroquis = orientacionCroquis === 'landscape' ? `${altoBaseCroquis} ${anchoBaseCroquis}` : tamanoBaseCroquis;
   const win = window.open('', '_blank', 'width=900,height=1100');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page anexo { size: ${tamanoCroquis}; margin: 1.2cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page fotos { size:A4 portrait; margin:1.2cm 1.4cm; } @page anexo { size: ${tamanoCroquis}; margin: 1.2cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }
   .croquis-encabezado{text-align:center;font-size:10pt;line-height:1.1;margin-bottom:3pt}
   .croquis-titulo-anexo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 4pt}
   .croquis-marco-export{border:1pt solid #111;padding:3pt;text-align:center;width:100%;box-sizing:border-box}
@@ -441,7 +441,7 @@ function imprimirPDFCompleto() {
   .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
   .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom}
   .croquis-area-rotulo{text-align:center;font-size:9pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
-  .anexo-fotos-pagina{page-break-inside:avoid;break-inside:avoid;width:100%}
+  .anexo-fotos-pagina{page:fotos;page-break-inside:avoid;break-inside:avoid;width:100%}
   .anexo-fotos-encabezado{text-align:center;font-size:9pt;line-height:1.05;margin:0 0 3pt}
   .anexo-fotos-titulo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 3pt}
   .anexo-fotos-firma{text-align:right;font-size:9pt;line-height:1;margin-top:3pt}
