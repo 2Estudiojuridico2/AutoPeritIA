@@ -346,7 +346,7 @@ function interpretarErrorGemini(status, mensaje, codigo) {
     case 401: return `API Key inválida o vencida (HTTP 401). Volvé a guardarla desde Google AI Studio. Detalle: ${detalle}`;
     case 402: return `La cuenta no tiene crédito disponible (HTTP 402). Revisá la facturación de Google AI Studio. Detalle: ${detalle}`;
     case 403: return `Google rechazó los permisos de la clave o del proyecto (HTTP 403). Revisá las restricciones de la API Key, la verificación del proyecto y la facturación. Detalle: ${detalle}`;
-    case 404: return `El modelo o recurso no está disponible para esta clave (HTTP 404). Seleccioná Gemini 3 Flash Preview o Gemini 3.8 Flash. Detalle: ${detalle}`;
+    case 404: return `El modelo o recurso no está disponible para esta clave (HTTP 404). Probá Gemini 3 Flash Preview o Gemini 3.8 Flash; verificá también que el modelo esté habilitado para el proyecto. Detalle: ${detalle}`;
     case 429: return `Se alcanzó el límite de solicitudes o cuota (HTTP 429). Esperá el restablecimiento o revisá los límites del proyecto. Detalle: ${detalle}`;
     case 503: return `El servicio de Google está temporalmente sobrecargado (HTTP 503). Intentá nuevamente en unos minutos. Detalle: ${detalle}`;
     case 504: return `Google demoró más de lo permitido en responder (HTTP 504). El informe puede requerir un nuevo intento. Detalle: ${detalle}`;
@@ -396,14 +396,16 @@ async function probarConexionGemini() {
   const controlador = new AbortController();
   const temporizador = window.setTimeout(() => controlador.abort(), 45000);
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
       signal: controlador.signal,
       body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 24 }
+        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }]
       })
     });
     const data = await leerRespuestaGemini(response);
@@ -537,12 +539,14 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
         signal: controlador.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ parts: [{ text: datosUsuario }] }],
-          generationConfig: { temperature: 0.1 }
+          contents: [{ parts: [{ text: datosUsuario }] }]
         })
       });
       data = await leerRespuestaGemini(response);
