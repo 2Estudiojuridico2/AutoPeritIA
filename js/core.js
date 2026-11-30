@@ -536,7 +536,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const temporizador = window.setTimeout(() => controlador.abort(), 150000);
     let data;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
       const response = await fetch(url, {
         method: 'POST',
         headers: {
