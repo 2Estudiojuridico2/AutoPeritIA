@@ -1841,7 +1841,7 @@ function dibujarCartel(ctx, el) {
     ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-20,20);ctx.lineTo(20,-20);ctx.stroke();
   } else if (tipo.includes('VEL. MAXIMA') || tipo.includes('VEL MAXIMA')) {
     ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
-    const numero=(String(el.texto).match(/\d+/)||['40'])[0];ctx.fillStyle='#111827';ctx.font='bold 19px Arial';ctx.fillText(numero,0,1);
+    const coincidencia=String(el.texto).match(/\d+/);const numero=coincidencia?coincidencia[0]:'MAX';ctx.fillStyle='#111827';ctx.font=coincidencia?'bold 19px Arial':'bold 12px Arial';ctx.fillText(numero,0,1);
   } else if (tipo.includes('CURVA') || tipo.includes('TRAZA')) {
     ctx.rotate(Math.PI/4);ctx.fillStyle='#facc15';ctx.strokeStyle='#111827';ctx.fillRect(-22,-22,44,44);ctx.strokeRect(-22,-22,44,44);ctx.rotate(-Math.PI/4);
     ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-10,12);ctx.quadraticCurveTo(12,12,10,-11);ctx.stroke();ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(10,-14);ctx.lineTo(17,-5);ctx.stroke();
