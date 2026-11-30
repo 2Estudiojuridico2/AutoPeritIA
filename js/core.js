@@ -346,7 +346,7 @@ function interpretarErrorGemini(status, mensaje, codigo) {
     case 401: return `API Key inválida o vencida (HTTP 401). Volvé a guardarla desde Google AI Studio. Detalle: ${detalle}`;
     case 402: return `La cuenta no tiene crédito disponible (HTTP 402). Revisá la facturación de Google AI Studio. Detalle: ${detalle}`;
     case 403: return `Google rechazó los permisos de la clave o del proyecto (HTTP 403). Revisá las restricciones de la API Key, la verificación del proyecto y la facturación. Detalle: ${detalle}`;
-    case 404: return `El modelo o recurso no está disponible para esta clave (HTTP 404). Seleccioná Gemini 4 Hydrogen o Gemini 3.8 Flash. Detalle: ${detalle}`;
+    case 404: return `El modelo o recurso no está disponible para esta clave (HTTP 404). Seleccioná Gemini 3 Flash Preview o Gemini 3.8 Flash. Detalle: ${detalle}`;
     case 429: return `Se alcanzó el límite de solicitudes o cuota (HTTP 429). Esperá el restablecimiento o revisá los límites del proyecto. Detalle: ${detalle}`;
     case 503: return `El servicio de Google está temporalmente sobrecargado (HTTP 503). Intentá nuevamente en unos minutos. Detalle: ${detalle}`;
     case 504: return `Google demoró más de lo permitido en responder (HTTP 504). El informe puede requerir un nuevo intento. Detalle: ${detalle}`;
@@ -369,23 +369,20 @@ async function leerRespuestaGemini(response) {
   return data;
 }
 
-function extraerTextoInteraccionGemini(data) {
-  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text.trim();
-  const pasos = Array.isArray(data.steps) ? data.steps : [];
-  return pasos
-    .filter(paso => paso && paso.type === 'model_output')
-    .flatMap(paso => Array.isArray(paso.content) ? paso.content : [])
-    .filter(contenido => contenido && contenido.type === 'text' && typeof contenido.text === 'string')
-    .map(contenido => contenido.text)
-    .join('\n')
-    .trim();
+function extraerTextoGenerateContent(data) {
+  const candidatos = Array.isArray(data?.candidates) ? data.candidates : [];
+  const textos = candidatos
+    .flatMap(candidato => candidato?.content?.parts || [])
+    .filter(parte => typeof parte?.text === 'string')
+    .map(parte => parte.text);
+  return textos.join('\n').trim();
 }
 
 async function probarConexionGemini() {
   const apiKey = document.getElementById('apiKeyInput')?.value?.trim() || localStorage.getItem('gemini_api_key_caba');
   const estado = document.getElementById('apiStatus');
   const boton = document.querySelector('button[onclick="probarConexionGemini()"]');
-  const modelo = document.getElementById('modeloSelect')?.value || 'gemini-4-hydrogen';
+  const modelo = document.getElementById('modeloSelect')?.value || 'gemini-3-flash-preview';
 
   if (!apiKey) {
     if (estado) estado.textContent = 'Ingresá primero la API Key.';
@@ -394,31 +391,31 @@ async function probarConexionGemini() {
   }
 
   if (boton) { boton.disabled = true; boton.textContent = 'Probando…'; }
-  if (estado) estado.textContent = `Probando generación con ${modelo}…`;
+  if (estado) estado.textContent = `Probando ${modelo} mediante generateContent…`;
 
   const controlador = new AbortController();
   const temporizador = window.setTimeout(() => controlador.abort(), 45000);
   try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
+      headers: { 'Content-Type': 'application/json' },
       signal: controlador.signal,
       body: JSON.stringify({
-        model: modelo,
-        input: 'Respondé únicamente: CONEXIÓN OK.',
-        store: false
+        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 24 }
       })
     });
     const data = await leerRespuestaGemini(response);
-    const salida = extraerTextoInteraccionGemini(data);
-    if (!salida) throw new Error(`Google aceptó la solicitud, pero no devolvió texto (estado: ${data.status || 'desconocido'}).`);
-    if (estado) estado.textContent = `Conexión correcta · ${modelo} · ${data.status || 'respuesta recibida'}`;
+    const salida = extraerTextoGenerateContent(data);
+    if (!salida) {
+      const motivo = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'respuesta vacía';
+      throw new Error(`Google recibió la solicitud pero no devolvió texto (${motivo}).`);
+    }
+    if (estado) estado.textContent = `Conexión correcta · ${modelo} · respuesta recibida`;
   } catch (error) {
     if (error.name === 'AbortError') {
-      if (estado) estado.textContent = 'Prueba agotó 45 segundos. Revisá conexión o servicio de Google.';
+      if (estado) estado.textContent = 'La prueba superó 45 segundos. Revisá la conexión o el servicio de Google.';
     } else if (error.name === 'TypeError') {
       if (estado) estado.textContent = 'No se pudo alcanzar Google. Revisá Internet, VPN, firewall, bloqueadores y acceso a generativelanguage.googleapis.com.';
     } else if (estado) {
@@ -537,18 +534,15 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const temporizador = window.setTimeout(() => controlador.abort(), 150000);
     let data;
     try {
-      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
+        headers: { 'Content-Type': 'application/json' },
         signal: controlador.signal,
         body: JSON.stringify({
-          model: modelo,
-          system_instruction: SYSTEM_PROMPT,
-          input: datosUsuario,
-          store: false
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ parts: [{ text: datosUsuario }] }],
+          generationConfig: { temperature: 0.1 }
         })
       });
       data = await leerRespuestaGemini(response);
@@ -564,10 +558,10 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
       window.clearTimeout(temporizador);
     }
 
-    const texto = extraerTextoInteraccionGemini(data);
+    const texto = extraerTextoGenerateContent(data);
     if (!texto) {
-      const estadoRespuesta = data.status || 'sin estado';
-      throw new Error(`Google respondió, pero no devolvió texto para el informe (estado: ${estadoRespuesta}). Revisá si la generación fue bloqueada o quedó incompleta.`);
+      const motivo = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'respuesta vacía';
+      throw new Error(`Google respondió sin texto utilizable (${motivo}). Revisá el contenido de entrada o la política de generación.`);
     }
 
     const cuerpoExtraido = extraerCuerpoInformeGenerado(texto);
