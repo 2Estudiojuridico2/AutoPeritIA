@@ -1081,7 +1081,10 @@ async function importarPlanoCallejeroAlLienzo() {
     const drawH = height - topMargin - bottomMargin;
     const metersLat = 111320;
     const metersLng = 111320 * Math.cos(centro.lat * Math.PI / 180);
-    const escala = Math.min(drawW / (alcanceMetros * 2), drawH / (alcanceMetros * 2));
+    // Zoom moderado sobre la intersección: conserva proporciones y centra el punto.
+    // 1.35x permite distinguir mejor la calzada sin perder demasiado entorno.
+    const zoomCalzada = 1.35;
+    const escala = Math.min(drawW / (alcanceMetros * 2), drawH / (alcanceMetros * 2)) * zoomCalzada;
 
     const aPuntoCanvas = p => ({
       x: sideMargin + drawW / 2 + (Number(p.lon) - centro.lng) * metersLng * escala,
@@ -1102,7 +1105,8 @@ async function importarPlanoCallejeroAlLienzo() {
       const x = (minX + maxX) / 2;
       const y = (minY + maxY) / 2;
       const highway = way.tags?.highway || 'residential';
-      const ancho = /^(motorway|trunk|primary|secondary)$/.test(highway) ? 18 : 11;
+      const anchoBase = /^(motorway|trunk|primary|secondary)$/.test(highway) ? 18 : 11;
+      const ancho = anchoBase * zoomCalzada;
 
       nuevos.push({
         id: 'via-osm-' + (way.id || indice) + '-' + Date.now(),
