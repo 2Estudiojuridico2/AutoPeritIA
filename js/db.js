@@ -232,7 +232,8 @@ function cargarDesdeBD(id) {
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
     if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom || 1);
     if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
-    dibujarCroquis();
+    if (typeof actualizarIndicadorZoomCroquis === 'function') actualizarIndicadorZoomCroquis();
+    if (typeof dibujarCroquis === 'function') dibujarCroquis();
     recalcularFojasTotales();
     renderizarGaleria();
     actualizarNotaElevacion();
