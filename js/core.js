@@ -382,11 +382,18 @@ async function leerRespuestaGemini(response) {
   try {
     data = texto ? JSON.parse(texto) : {};
   } catch (_) {
-    data = { raw: texto.slice(0, 900) };
+    data = { raw: texto.slice(0, 1200) };
   }
   if (!response.ok || data.error) {
     const err = data.error || {};
-    throw new Error(interpretarErrorGemini(response.status, err.message || data.raw, err.code));
+    const detalle = [
+      err.message,
+      err.status ? `Estado Google: ${err.status}` : '',
+      err.code ? `Código: ${err.code}` : '',
+      data.raw,
+      (!err.message && !data.raw && texto) ? texto.slice(0, 1200) : ''
+    ].filter(Boolean).join(' | ') || response.statusText || 'Google no devolvió información adicional.';
+    throw new Error(interpretarErrorGemini(response.status, detalle, err.status || err.code));
   }
   return data;
 }
