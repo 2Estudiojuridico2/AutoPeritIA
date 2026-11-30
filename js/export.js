@@ -231,7 +231,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
 
 function construirHTMLCroquisAnexo(usarRutaMHTML) {
   dibujarCroquis();
-  const imgData = croquisFijadoDataUrl || document.getElementById('canvasCroquis').toDataURL('image/png');
+  const imgData = document.getElementById('canvasCroquis').toDataURL('image/png');
   const tpls = getTemplates();
   const headerHTML = generarHeaderHTML();
   const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
@@ -265,7 +265,7 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
         <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:145mm; object-fit:contain;">
       </div>
       <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:12pt;line-height:1.5;">
-        <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML(sumInf)}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
+        <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML([coop, sumInf].filter(Boolean).join(' / '))}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
         <tr><td colspan="2"><b>Carátula:</b> ${escapeHTML(carat)}</td></tr>
         <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(document.getElementById('fechaInformeInput')?.value||'No consignada')}</td></tr>
         <tr><td colspan="2"><b>Actuante / Perito:</b> ${escapeHTML(document.getElementById('croquisActuante')?.value||'')}</td></tr>
