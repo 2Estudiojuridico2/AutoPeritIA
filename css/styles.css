@@ -114,3 +114,18 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .hidden { display: none !important; }
 @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+
+/* Presentación formal y controles de trabajo del Anexo II */
+.zoom-croquis-control{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:8px 0;padding:9px;background:#0f172a;border:1px solid var(--border);border-radius:7px}
+.zoom-croquis-control strong{font-size:.82rem}
+.zoom-croquis-control input[type=range]{flex:1;min-width:150px;width:auto;accent-color:#60a5fa}
+.zoom-croquis-control button{flex:0 0 38px;min-width:38px;padding:6px}
+.zoom-croquis-control output{font-weight:700;font-variant-numeric:tabular-nums;min-width:54px;text-align:right}
+.zoom-croquis-control small{flex-basis:100%;color:var(--muted);font-size:.75rem}
+.croquis-formato-panel{background:#131c31;border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.croquis-ficha{background:#fff;color:#111827;border:1.5px solid #111827;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5}
+.croquis-ficha b{font-weight:700}
+.croquis-firma{grid-column:1/-1;min-height:62px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
+.croquis-firma span{display:block;width:48%;border-top:1px solid #111827;margin-left:auto}
+.croquis-area{grid-column:1/-1;text-align:center;border-top:1px solid #111827;padding-top:6px;font-weight:700;letter-spacing:.04em}
+@media(max-width:650px){.croquis-ficha{grid-template-columns:1fr}}
