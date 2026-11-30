@@ -72,7 +72,8 @@ const TIPOS_CROQUIS = {
   peaton: { nombre: 'Peatón', radio: 20 },
   flecha: { nombre: 'Trayectoria', radio: 38 },
   vestigio: { nombre: 'Vestigio', radio: 22 },
-  cota: { nombre: 'Cota métrica', radio: 40 },
+  cota: { nombre: 'Cota métrica', radio: 48 },
+  norte: { nombre: 'Rosa del Norte', radio: 22 },
   cartel: { nombre: 'Cartelería', radio: 45 },
   frenada: { nombre: 'Huella de frenado', radio: 40 },
   arrastre: { nombre: 'Arrastre', radio: 40 },
@@ -825,7 +826,8 @@ function dibujarCallesRealesEnCanvas(
   latCenter,
   lngCenter,
   ways,
-  lugarTexto
+  lugarTexto,
+  alcanceMetros = 50
 ) {
   const topMargin = 42;
   const bottomMargin = 48;
@@ -839,7 +841,7 @@ function dibujarCallesRealesEnCanvas(
   const metersPerDegLng =
     111320 * Math.cos(latCenter * Math.PI / 180);
 
-  const halfSpanMeters = 220;
+  const halfSpanMeters = Math.max(5, Number(alcanceMetros) || 50);
 
   // MISMA ESCALA EN LOS DOS EJES.
   const escala = Math.min(
@@ -1080,10 +1082,16 @@ async function importarPlanoCallejeroAlLienzo() {
   }
 
   try {
+    const inputAlcance = obtenerElemento('alcanceRecorteMetros');
+    const alcanceMetros = Math.max(5, Math.min(500,
+      Number(inputAlcance?.value) || 50
+    ));
+    if (inputAlcance) inputAlcance.value = String(alcanceMetros);
+
     const ways = await obtenerCallesCercanasOverpass(
       centro.lat,
       centro.lng,
-      220
+      alcanceMetros
     );
 
     const waysValidas = ways.filter(way =>
@@ -1106,7 +1114,8 @@ async function importarPlanoCallejeroAlLienzo() {
       centro.lat,
       centro.lng,
       waysValidas,
-      lugarTexto
+      lugarTexto,
+      alcanceMetros
     );
 
     // Transferencia directa canvas-a-canvas: elimina la etapa asíncrona
@@ -1280,6 +1289,35 @@ function obtenerRadioSeleccion(el) {
   return base * Math.max(1, largo);
 }
 
+function localizarExtremoCotaEnPunto(pt) {
+  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+    const el = elementosCroquis[i];
+    if (el.tipo !== 'cota') continue;
+    const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
+    const rotar = (x, y) => ({
+      x: el.x + x * Math.cos(ang) - y * Math.sin(ang),
+      y: el.y + x * Math.sin(ang) + y * Math.cos(ang)
+    });
+    const extremos = [
+      { nombre: 'a', p: rotar(Number.isFinite(Number(el.ax)) ? Number(el.ax) : -34, Number(el.ay) || 0) },
+      { nombre: 'b', p: rotar(Number.isFinite(Number(el.bx)) ? Number(el.bx) : 34, Number(el.by) || 0) }
+    ];
+    for (const extremo of extremos) {
+      if (Math.hypot(pt.x - extremo.p.x, pt.y - extremo.p.y) <= 12) {
+        return { idx: i, extremo: extremo.nombre };
+      }
+    }
+  }
+  return null;
+}
+
+function actualizarValorCotaSeleccionada(valor) {
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (!el || el.tipo !== 'cota') return;
+  el.texto = valor;
+  dibujarCroquis();
+}
+
 function localizarElementoEnPunto(pt) {
   for (let i = elementosCroquis.length - 1; i >= 0; i--) {
     const el = elementosCroquis[i];
@@ -1321,6 +1359,8 @@ function inicializarEventosCanvas() {
 
   canvas.style.touchAction = 'none';
 
+  let extremoCotaArrastrado = null;
+
   function onDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
 
@@ -1331,6 +1371,15 @@ function inicializarEventosCanvas() {
     if (!pt) return;
 
     if (herramientaActual === 'mover') {
+      extremoCotaArrastrado = localizarExtremoCotaEnPunto(pt);
+      if (extremoCotaArrastrado) {
+        elementoSeleccionadoIdx = extremoCotaArrastrado.idx;
+        canvas.setPointerCapture(e.pointerId);
+        const inputValor = obtenerElemento('croquisEtiqueta');
+        if (inputValor) inputValor.value = elementosCroquis[elementoSeleccionadoIdx].texto || '';
+        dibujarCroquis();
+        return;
+      }
       const idx = localizarElementoEnPunto(pt);
 
       elementoSeleccionadoIdx = idx;
@@ -1379,7 +1428,10 @@ function inicializarEventosCanvas() {
       y: pt.y,
       texto: etiqueta,
       rotacion,
-      ancho: 1
+      ancho: 1,
+      ...(herramientaActual === 'cota'
+        ? { ax: -34, ay: 0, bx: 34, by: 0 }
+        : {})
     };
 
     elementosCroquis.push(nuevo);
@@ -1410,6 +1462,20 @@ function inicializarEventosCanvas() {
   }
 
   function onMove(e) {
+    if (extremoCotaArrastrado) {
+      e.preventDefault();
+      const p = getCanvasCoords(e);
+      if (!p) return;
+      const el = elementosCroquis[extremoCotaArrastrado.idx];
+      const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+      const dx = p.x - el.x, dy = p.y - el.y;
+      const lx = dx * Math.cos(ang) - dy * Math.sin(ang);
+      const ly = dx * Math.sin(ang) + dy * Math.cos(ang);
+      el[extremoCotaArrastrado.extremo + 'x'] = lx;
+      el[extremoCotaArrastrado.extremo + 'y'] = ly;
+      dibujarCroquis();
+      return;
+    }
     if (lineaEnCurso) {
       e.preventDefault();
       const punto = getCanvasCoords(e);
@@ -1441,6 +1507,7 @@ function inicializarEventosCanvas() {
   }
 
   function onUp(e) {
+    extremoCotaArrastrado = null;
     if (lineaEnCurso) {
       const linea = lineaEnCurso;
       lineaEnCurso = null;
@@ -1607,27 +1674,75 @@ function dibujarVestigio(ctx, el) {
 }
 
 function dibujarCota(ctx, el) {
+  const ax = Number.isFinite(Number(el.ax)) ? Number(el.ax) : -34;
+  const ay = Number.isFinite(Number(el.ay)) ? Number(el.ay) : 0;
+  const bx = Number.isFinite(Number(el.bx)) ? Number(el.bx) : 34;
+  const by = Number.isFinite(Number(el.by)) ? Number(el.by) : 0;
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const angulo = Math.atan2(by - ay, bx - ax);
+  const nx = -Math.sin(angulo) * 6;
+  const ny = Math.cos(angulo) * 6;
+
+  ctx.save();
   ctx.strokeStyle = '#7c3aed';
   ctx.fillStyle = '#7c3aed';
   ctx.lineWidth = 2;
-
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-34, 0);
-  ctx.lineTo(34, 0);
-  ctx.moveTo(-34, -7);
-  ctx.lineTo(-34, 7);
-  ctx.moveTo(34, -7);
-  ctx.lineTo(34, 7);
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.moveTo(ax - nx, ay - ny);
+  ctx.lineTo(ax + nx, ay + ny);
+  ctx.moveTo(bx - nx, by - ny);
+  ctx.lineTo(bx + nx, by + ny);
   ctx.stroke();
 
+  const etiqueta = String(el.texto || '0,00 m');
+  ctx.font = 'bold 11px Arial';
+  const w = Math.max(58, ctx.measureText(etiqueta).width + 12);
   ctx.fillStyle = '#f5f3ff';
-  ctx.fillRect(-29, -23, 58, 17);
-  ctx.strokeRect(-29, -23, 58, 17);
-
+  ctx.fillRect(mx - w / 2, my - 25, w, 18);
+  ctx.strokeRect(mx - w / 2, my - 25, w, 18);
   ctx.fillStyle = '#4c1d95';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(etiqueta, mx, my - 16);
+  ctx.restore();
+}
+
+function dibujarRosaNorte(ctx, el) {
+  ctx.save();
+  ctx.strokeStyle = '#0f172a';
+  ctx.fillStyle = '#0f172a';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(0, 18);
+  ctx.moveTo(-18, 0);
+  ctx.lineTo(18, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -25);
+  ctx.lineTo(7, -7);
+  ctx.lineTo(0, -11);
+  ctx.lineTo(-7, -7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(4, 12);
+  ctx.lineTo(0, 15);
+  ctx.lineTo(-4, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 3, 0, Math.PI * 2);
+  ctx.fill();
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -11);
+  ctx.fillText('N', 0, -30);
+  ctx.restore();
 }
 
 function dibujarCartel(ctx, el) {
@@ -1870,26 +1985,15 @@ function dibujarCroquis() {
     ctx.restore();
   }
 
-  // Flecha norte.
-  ctx.save();
-
-  ctx.translate(canvas.width - 42, 42);
-
-  ctx.fillStyle = '#0f172a';
-
-  ctx.beginPath();
-  ctx.moveTo(0, -18);
-  ctx.lineTo(9, 10);
-  ctx.lineTo(0, 4);
-  ctx.lineTo(-9, 10);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.font = 'bold 12px Arial';
-  ctx.textAlign = 'center';
-  ctx.fillText('N', 0, -22);
-
-  ctx.restore();
+  // La rosa del Norte forma parte de los elementos seleccionables.
+  // Se crea una sola vez y luego puede moverse/rotarse con la herramienta Mover.
+  if (!elementosCroquis.some(el => el.tipo === 'norte')) {
+    elementosCroquis.push({
+      id: 'rosa-norte-principal', tipo: 'norte',
+      x: canvas.width - 48, y: 48,
+      texto: 'N', rotacion: 0, ancho: 1, fijo: false
+    });
+  }
 
   // Elementos.
   elementosCroquis.forEach((el, idx) => {
@@ -1928,6 +2032,10 @@ function dibujarCroquis() {
 
       case 'cota':
         dibujarCota(ctx, el);
+        break;
+
+      case 'norte':
+        dibujarRosaNorte(ctx, el);
         break;
 
       case 'cartel':
