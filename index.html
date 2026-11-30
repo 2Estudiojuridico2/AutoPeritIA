@@ -264,6 +264,11 @@
           <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:auto; padding:7px 12px;" onclick="centrarMapaGPS()">📍</button>
         </div>
         <div id="estadoBusquedaMapa" style="font-size:0.78rem; color:var(--muted); min-height:18px;"></div>
+        <div style="display:flex; align-items:center; gap:8px; margin:7px 0; flex-wrap:wrap;">
+          <label for="alcanceRecorteMetros" style="font-size:0.82rem; margin:0;">Alcance del recorte (radio en metros):</label>
+          <input type="number" id="alcanceRecorteMetros" value="50" min="5" max="500" step="5" style="width:95px;">
+          <small style="color:var(--muted);">Estándar: 50 m. Editable entre 5 y 500 m.</small>
+        </div>
         <div id="mapaBaseCABA"></div>
         <div class="btn-group">
           <button type="button" class="btn-success" onclick="importarPlanoCallejeroAlLienzo()">🗺️ Tomar Recorte Callejero al Croquis</button>
@@ -288,7 +293,7 @@
         <div class="row-3">
           <div>
             <label>Número / Etiqueta:</label>
-            <input type="text" id="croquisEtiqueta" value="V1" placeholder="Ej: V1 / 3,20 m / Pare">
+            <input type="text" id="croquisEtiqueta" value="V1" placeholder="Ej: V1 / 3,20 m / Pare" oninput="actualizarValorCotaSeleccionada(this.value)">
           </div>
           <div>
             <label>Tipo de Cartelería Vial:</label>
