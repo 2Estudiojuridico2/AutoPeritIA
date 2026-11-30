@@ -1279,18 +1279,20 @@ function limpiarElementosCroquis() {
 
 function getCanvasCoords(e) {
   const canvas = obtenerElemento('canvasCroquis');
-
   if (!canvas) return null;
-
   const rect = canvas.getBoundingClientRect();
-
   if (!rect.width || !rect.height) return null;
-
-  return {
+  const puntoVista = {
     x: ((e.clientX - rect.left) / rect.width) * canvas.width,
     y: ((e.clientY - rect.top) / rect.height) * canvas.height
   };
+  return transformarPuntoVistaAModelo(puntoVista, canvas);
 }
+
+// ------------------------------------------------------------
+// 14. SELECCIÓN GEOMÉTRICA
+
+
 
 // ------------------------------------------------------------
 // 14. SELECCIÓN GEOMÉTRICA
@@ -1328,10 +1330,58 @@ function localizarExtremoCotaEnPunto(pt) {
 
 function actualizarValorCotaSeleccionada(valor) {
   const el = elementosCroquis[elementoSeleccionadoIdx];
-  if (!el || el.tipo !== 'cota') return;
-  el.texto = valor;
+  if (!el) return;
+  if (el.tipo === 'via') {
+    el.nombre = valor;
+    el.texto = valor;
+  } else {
+    el.texto = valor;
+  }
   dibujarCroquis();
 }
+function actualizarTipoCartelSeleccionado(valor) {
+  const input = obtenerElemento('croquisEtiqueta');
+  if (input) input.value = valor;
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (el && el.tipo === 'cartel') {
+    el.texto = valor;
+    dibujarCroquis();
+  }
+}
+function localizarExtremoLineaEnPunto(pt) {
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (!el || el.tipo !== 'linea') return null;
+  const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
+  const dx = Number(el.x2) - Number(el.x), dy = Number(el.y2) - Number(el.y);
+  const fin = {
+    x: el.x + dx * Math.cos(ang) - dy * Math.sin(ang),
+    y: el.y + dx * Math.sin(ang) + dy * Math.cos(ang)
+  };
+  const tol = Math.max(3, 11 / zoomCroquisVial);
+  if (Math.hypot(pt.x - el.x, pt.y - el.y) <= tol) return 'a';
+  if (Math.hypot(pt.x - fin.x, pt.y - fin.y) <= tol) return 'b';
+  return null;
+}
+function seleccionarElementoParaEdicion(idx) {
+  const el = elementosCroquis[idx];
+  if (!el) return;
+  elementoSeleccionadoIdx = idx;
+  verticeViaSeleccionado = null;
+  herramientaActual = 'mover';
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.classList.toggle('active', obtenerHerramientaDeBoton(btn) === 'mover');
+  });
+  const etiqueta = obtenerElemento('croquisEtiqueta');
+  if (etiqueta) etiqueta.value = el.tipo === 'via' ? (el.nombre || '') : (el.texto || '');
+  const rotacion = obtenerElemento('croquisRotacion');
+  if (rotacion) rotacion.value = Number(el.rotacion) || 0;
+  if (el.tipo === 'cartel') {
+    const selector = obtenerElemento('croquisCartelTipo');
+    if (selector && [...selector.options].some(o => o.value === el.texto)) selector.value = el.texto;
+  }
+}
+
+
 
 function localizarElementoEnPunto(pt) {
   const tolerancia = Math.max(2, 10 / zoomCroquisVial);
@@ -1375,14 +1425,12 @@ function localizarElementoEnPunto(pt) {
 
 function inicializarEventosCanvas() {
   const canvas = obtenerElemento('canvasCroquis');
-
   if (!canvas || canvas.dataset.eventosInicializados) return;
-
   canvas.dataset.eventosInicializados = 'true';
-
   canvas.style.touchAction = 'none';
 
   let extremoCotaArrastrado = null;
+  let extremoLineaArrastrado = null;
   let verticeViaArrastrado = null;
 
   function onDown(e) {
@@ -1391,7 +1439,15 @@ function inicializarEventosCanvas() {
     const pt = getCanvasCoords(e);
     if (!pt) return;
 
-    // Vértices y extremos editables tienen prioridad sobre el cuerpo.
+    // Un extremo de línea visible se modifica individualmente.
+    extremoLineaArrastrado = localizarExtremoLineaEnPunto(pt);
+    if (extremoLineaArrastrado) {
+      canvas.setPointerCapture(e.pointerId);
+      dibujarCroquis();
+      return;
+    }
+
+    // Los controles de edición tienen prioridad sobre el cuerpo del objeto.
     verticeViaArrastrado = localizarVerticeViaEnPunto(pt);
     if (verticeViaArrastrado) {
       seleccionarElementoParaEdicion(verticeViaArrastrado.idx);
@@ -1408,7 +1464,7 @@ function inicializarEventosCanvas() {
       return;
     }
 
-    // Un clic sobre cualquier objeto selecciona ese objeto antes de crear otro.
+    // Selección por clic con prioridad según el orden visual de las capas.
     const idxExistente = localizarElementoEnPunto(pt);
     if (idxExistente >= 0) {
       seleccionarElementoParaEdicion(idxExistente);
@@ -1420,13 +1476,13 @@ function inicializarEventosCanvas() {
       return;
     }
 
+    // Un clic vacío no crea nada cuando está activa la herramienta de selección.
     if (herramientaActual === 'mover') {
       elementoSeleccionadoIdx = -1;
       verticeViaSeleccionado = null;
       dibujarCroquis();
       return;
     }
-
     if (herramientaActual === 'linea') {
       lineaEnCurso = { x: pt.x, y: pt.y, x2: pt.x, y2: pt.y };
       canvas.setPointerCapture(e.pointerId);
@@ -1444,7 +1500,6 @@ function inicializarEventosCanvas() {
     };
     elementosCroquis.push(nuevo);
     elementoSeleccionadoIdx = elementosCroquis.length - 1;
-
     if (['vehiculo', 'moto', 'camion'].includes(herramientaActual)) {
       const siguiente = elementosCroquis.filter(item => item.tipo === herramientaActual).length + 1;
       const prefijos = { vehiculo: 'V', moto: 'M', camion: 'C' };
@@ -1454,11 +1509,8 @@ function inicializarEventosCanvas() {
     dibujarCroquis();
   }
 
-  
-
   function onMove(e) {
-    // Indica que hay objetos directamente seleccionables bajo el cursor.
-    if (!verticeViaArrastrado && !extremoCotaArrastrado && !lineaEnCurso && arrastrandoIdx < 0) {
+    if (!verticeViaArrastrado && !extremoCotaArrastrado && !extremoLineaArrastrado && !lineaEnCurso && arrastrandoIdx < 0) {
       const hover = getCanvasCoords(e);
       canvas.style.cursor = hover && localizarElementoEnPunto(hover) >= 0 ? 'grab' :
         (herramientaActual === 'mover' ? 'default' : 'crosshair');
@@ -1482,9 +1534,8 @@ function inicializarEventosCanvas() {
     if (extremoCotaArrastrado) {
       e.preventDefault();
       const p = getCanvasCoords(e);
-      if (!p) return;
       const el = elementosCroquis[extremoCotaArrastrado.idx];
-      if (!el) return;
+      if (!p || !el) return;
       const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
       const dx = p.x - el.x, dy = p.y - el.y;
       el[extremoCotaArrastrado.extremo + 'x'] = dx * Math.cos(ang) - dy * Math.sin(ang);
@@ -1492,12 +1543,34 @@ function inicializarEventosCanvas() {
       dibujarCroquis();
       return;
     }
+    if (extremoLineaArrastrado) {
+      e.preventDefault();
+      const p = getCanvasCoords(e);
+      const el = elementosCroquis[elementoSeleccionadoIdx];
+      if (!p || !el || el.tipo !== 'linea') return;
+      if (extremoLineaArrastrado === 'a') {
+        const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
+        const dx = Number(el.x2) - Number(el.x), dy = Number(el.y2) - Number(el.y);
+        const fin = { x: el.x + dx * Math.cos(ang) - dy * Math.sin(ang),
+                      y: el.y + dx * Math.sin(ang) + dy * Math.cos(ang) };
+        el.x = p.x; el.y = p.y;
+        const wx = fin.x - el.x, wy = fin.y - el.y;
+        el.x2 = el.x + wx * Math.cos(-ang) - wy * Math.sin(-ang);
+        el.y2 = el.y + wx * Math.sin(-ang) + wy * Math.cos(-ang);
+      } else {
+        const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+        const dx = p.x - el.x, dy = p.y - el.y;
+        el.x2 = el.x + dx * Math.cos(ang) - dy * Math.sin(ang);
+        el.y2 = el.y + dx * Math.sin(ang) + dy * Math.cos(ang);
+      }
+      dibujarCroquis();
+      return;
+    }
     if (lineaEnCurso) {
       e.preventDefault();
-      const punto = getCanvasCoords(e);
-      if (!punto) return;
-      lineaEnCurso.x2 = punto.x;
-      lineaEnCurso.y2 = punto.y;
+      const p = getCanvasCoords(e);
+      if (!p) return;
+      lineaEnCurso.x2 = p.x; lineaEnCurso.y2 = p.y;
       dibujarCroquis();
       return;
     }
@@ -1507,22 +1580,19 @@ function inicializarEventosCanvas() {
     if (!pt) return;
     const el = elementosCroquis[arrastrandoIdx];
     if (!el) { arrastrandoIdx = -1; return; }
-    const nuevoX = pt.x - offsetArrastre.x;
-    const nuevoY = pt.y - offsetArrastre.y;
+    const nuevoX = pt.x - offsetArrastre.x, nuevoY = pt.y - offsetArrastre.y;
     if (el.tipo === 'linea') {
       const deltaX = nuevoX - el.x, deltaY = nuevoY - el.y;
       el.x2 = Number(el.x2) + deltaX;
       el.y2 = Number(el.y2) + deltaY;
     }
-    el.x = nuevoX;
-    el.y = nuevoY;
+    el.x = nuevoX; el.y = nuevoY;
     dibujarCroquis();
   }
 
-  
-
   function onUp(e) {
     extremoCotaArrastrado = null;
+    extremoLineaArrastrado = null;
     verticeViaArrastrado = null;
     if (lineaEnCurso) {
       const linea = lineaEnCurso;
@@ -1538,16 +1608,12 @@ function inicializarEventosCanvas() {
       dibujarCroquis();
     }
     arrastrandoIdx = -1;
-
-    if (
-      canvas.hasPointerCapture &&
-      canvas.hasPointerCapture(e.pointerId)
-    ) {
+    if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
       canvas.releasePointerCapture(e.pointerId);
     }
   }
 
-  canvas.addEventListener('dblclick', function (e) {
+  canvas.addEventListener('dblclick', function(e) {
     if (herramientaActual !== 'mover') return;
     e.preventDefault();
     const pt = getCanvasCoords(e);
@@ -1557,19 +1623,33 @@ function inicializarEventosCanvas() {
     }
   });
 
+  // Ctrl + rueda sobre el lienzo ofrece un zoom adicional sin quitar scroll a la página.
+  canvas.addEventListener('wheel', function(e) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    ajustarZoomCalzada(e.deltaY < 0 ? 1.08 : 1 / 1.08);
+  }, { passive: false });
+
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('lostpointercapture', onUp);
-  document.addEventListener('keydown', function (e) {
+  document.addEventListener('keydown', function(e) {
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
     if (verticeViaSeleccionado) { e.preventDefault(); eliminarVerticeViaSeleccionado(); return; }
-    if (elementoSeleccionadoIdx >= 0 && elementosCroquis[elementoSeleccionadoIdx]) { e.preventDefault(); eliminarElementoSeleccionado(); }
+    if (elementoSeleccionadoIdx >= 0 && elementosCroquis[elementoSeleccionadoIdx]) {
+      e.preventDefault(); eliminarElementoSeleccionado();
+    }
   });
 }
+
+// ------------------------------------------------------------
+// 16. DIBUJO DE SÍMBOLOS
+
+
 
 // ------------------------------------------------------------
 // 16. DIBUJO DE SÍMBOLOS
@@ -1837,26 +1917,31 @@ function dibujarDobleAmarilla(ctx) {
   ctx.save();ctx.strokeStyle='#facc15';ctx.lineWidth=2.5;[-4,4].forEach(y=>{ctx.beginPath();ctx.moveTo(-40,y);ctx.lineTo(40,y);ctx.stroke();});ctx.restore();
 }
 function establecerZoomCalzada(valor) {
-  const siguiente=Math.max(0.7,Math.min(5,Number(valor)||1));
-  const vias=elementosCroquis.filter(el=>el.tipo==='via'&&Array.isArray(el.puntos));
-  if(!vias.length){zoomCroquisVial=siguiente;actualizarIndicadorZoomCroquis();setEstadoMapa('El zoom se aplicará al importar la geometría vial.','var(--warning)');return;}
-  const real=siguiente/zoomCroquisVial;
-  const canvas=obtenerElemento('canvasCroquis');
-  const cx=canvas.width/2,cy=canvas.height/2;
-  vias.forEach(el=>{el.x=cx+(el.x-cx)*real;el.y=cy+(el.y-cy)*real;el.puntos.forEach(p=>{p.x*=real;p.y*=real;});el.ancho=(Number(el.ancho)||11)*real;});
-  zoomCroquisVial=siguiente;
+  zoomCroquisVial = Math.max(0.7, Math.min(5, Number(valor) || 1));
   actualizarIndicadorZoomCroquis();
   dibujarCroquis();
 }
 function ajustarZoomCalzada(factor) {
-  establecerZoomCalzada(zoomCroquisVial*Number(factor||1));
+  establecerZoomCalzada(zoomCroquisVial * Number(factor || 1));
 }
 function actualizarIndicadorZoomCroquis() {
-  const control=obtenerElemento('zoomCroquisControl');
-  const salida=obtenerElemento('zoomCroquisValor');
-  if(control)control.value=String(zoomCroquisVial);
-  if(salida)salida.textContent=Math.round(zoomCroquisVial*100)+'%';
+  const control = obtenerElemento('zoomCroquisControl');
+  const salida = obtenerElemento('zoomCroquisValor');
+  if (control) control.value = String(zoomCroquisVial);
+  if (salida) salida.textContent = Math.round(zoomCroquisVial * 100) + '%';
 }
+function transformarPuntoVistaAModelo(punto, canvas) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  return {
+    x: cx + (punto.x - cx) / zoomCroquisVial,
+    y: cy + (punto.y - cy) / zoomCroquisVial
+  };
+}
+
+// ------------------------------------------------------------
+// 16. DIBUJO DE SÍMBOLOS
+// ------------------------------------------------------------
+
 
 
 function dibujarFrenada(ctx, el) {
@@ -2013,39 +2098,7 @@ function localizarVerticeViaEnPunto(pt) {
     if (Math.hypot(pt.x - x, pt.y - y) <= tolerancia) return { idx: i, vertice: j };
   }
   return null;
-} 
-// Agrega un vértice en el segmento más cercano al doble clic.
-function insertarVerticeViaEnPunto(pt) {
-  let mejor = null, distanciaMinima = Math.max(3, 12 / zoomCroquisVial);
-  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
-    const el = elementosCroquis[i];
-    if (el.tipo !== 'via' || !Array.isArray(el.puntos) || el.puntos.length < 2) continue;
-    const rad = (Number(el.rotacion) || 0) * Math.PI / 180;
-    const cos = Math.cos(rad), sin = Math.sin(rad);
-    const globales = el.puntos.map(p => ({
-      x: el.x + p.x * cos - p.y * sin,
-      y: el.y + p.x * sin + p.y * cos
-    }));
-    for (let j = 1; j < globales.length; j++) {
-      const a = globales[j - 1], b = globales[j];
-      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
-      if (!l2) continue;
-      const t = Math.max(0, Math.min(1, ((pt.x-a.x)*dx+(pt.y-a.y)*dy)/l2));
-      const q = { x:a.x+t*dx, y:a.y+t*dy };
-      const d = Math.hypot(pt.x-q.x, pt.y-q.y);
-      if (d < distanciaMinima) { distanciaMinima=d; mejor={idx:i, despuesDe:j-1, q, el, rad}; }
-    }
-  }
-  if (!mejor) return false;
-  const dx=mejor.q.x-mejor.el.x, dy=mejor.q.y-mejor.el.y;
-  const c=Math.cos(-mejor.rad), s=Math.sin(-mejor.rad);
-  mejor.el.puntos.splice(mejor.despuesDe+1,0,{x:dx*c-dy*s,y:dx*s+dy*c});
-  elementoSeleccionadoIdx=mejor.idx;
-  verticeViaSeleccionado={idx:mejor.idx,vertice:mejor.despuesDe+1};
-  dibujarCroquis();
-  return true;
 }
-
 function eliminarVerticeViaSeleccionado() {
   if (!verticeViaSeleccionado) { alert('Primero seleccioná un vértice de una calle importada.'); return; }
   const el=elementosCroquis[verticeViaSeleccionado.idx];
@@ -2331,7 +2384,10 @@ function dibujarCroquis() {
       if (el.tipo === 'linea') {
         const dx = Number(el.x2) - Number(el.x), dy = Number(el.y2) - Number(el.y);
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx, dy); ctx.stroke();
-        [[0, 0], [dx, dy]].forEach(([x, y]) => {
+        const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
+        const fin = { x: dx * Math.cos(ang) - dy * Math.sin(ang),
+                      y: dx * Math.sin(ang) + dy * Math.cos(ang) };
+        [[0, 0], [fin.x, fin.y]].forEach(([x, y]) => {
           ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         });
       } else ctx.strokeRect(-45, -30, 90, 60);
