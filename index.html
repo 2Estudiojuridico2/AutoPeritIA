@@ -269,6 +269,12 @@
           <input type="number" id="alcanceRecorteMetros" value="50" min="5" max="500" step="5" style="width:95px;">
           <small style="color:var(--muted);">Estándar: 50 m. Editable entre 5 y 500 m.</small>
         </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0;">
+          <strong style="font-size:0.82rem;">Zoom del trazado:</strong>
+          <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:42px;" onclick="ajustarZoomCalzada(0.833333)">−</button>
+          <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:42px;" onclick="ajustarZoomCalzada(1.2)">+</button>
+          <small style="color:var(--muted);">Acerca o aleja la geometría importada sin deformar sus proporciones.</small>
+        </div>
         <div id="mapaBaseCABA"></div>
         <div class="btn-group">
           <button type="button" class="btn-success" onclick="importarPlanoCallejeroAlLienzo()">🗺️ Tomar Recorte Callejero al Croquis</button>
@@ -286,6 +292,10 @@
           <button type="button" class="tool-btn" id="tool-vestigio" onclick="seleccionarHerramienta('vestigio', this)">🔸 Vestigio / Resto</button>
           <button type="button" class="tool-btn" id="tool-cota" onclick="seleccionarHerramienta('cota', this)">📏 Cota / Medida</button>
           <button type="button" class="tool-btn" id="tool-cartel" onclick="seleccionarHerramienta('cartel', this)">🛑 Cartelería Vial</button>
+          <button type="button" class="tool-btn" id="tool-senda" onclick="seleccionarHerramienta('senda', this)">🚶 Senda peatonal</button>
+          <button type="button" class="tool-btn" id="tool-detencion" onclick="seleccionarHerramienta('detencion', this)">━ Línea de detención</button>
+          <button type="button" class="tool-btn" id="tool-flechaVial" onclick="seleccionarHerramienta('flechaVial', this)">➜ Flecha vial</button>
+          <button type="button" class="tool-btn" id="tool-dobleAmarilla" onclick="seleccionarHerramienta('dobleAmarilla', this)">═ Doble amarilla</button>
           <button type="button" class="tool-btn" id="tool-texto" onclick="seleccionarHerramienta('texto', this)">🏷️ Nota / Referencia</button>
           <button type="button" class="tool-btn" id="tool-linea" onclick="seleccionarHerramienta('linea', this)">／ Línea libre (trazar)</button>
         </div>
