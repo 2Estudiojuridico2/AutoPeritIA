@@ -352,7 +352,7 @@ function descargarWordSoloCroquis() {
   .croquis-rotulo-export{font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1;border:1pt solid #222;border-collapse:collapse;width:48%;margin:4pt 0 0 auto}
   .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
   .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom!important}
-  .croquis-area-rotulo{text-align:center;font-size:8.5pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
+  .croquis-area-rotulo{text-align:center;font-size:9pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
   </style></head><body><div class="SectionCroquis">${htmlCroquis}</div></body></html>`;
   const mhtmlFinal = envolverEnMHTML(htmlCompleto, [{
     dataUrl,
@@ -417,7 +417,7 @@ function imprimirPDFCompleto() {
   .croquis-rotulo-export{font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1;border:1pt solid #222;border-collapse:collapse;width:48%;margin:4pt 0 0 auto}
   .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
   .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom}
-  .croquis-area-rotulo{text-align:center;font-size:8.5pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
+  .croquis-area-rotulo{text-align:center;font-size:9pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
   </style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
   win.document.close();
   win.focus();
