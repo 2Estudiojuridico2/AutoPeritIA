@@ -385,6 +385,8 @@ async function probarConexionGemini() {
   const apiKey = document.getElementById('apiKeyInput')?.value?.trim() || localStorage.getItem('gemini_api_key_caba');
   const estado = document.getElementById('apiStatus');
   const boton = document.querySelector('button[onclick="probarConexionGemini()"]');
+  const modelo = document.getElementById('modeloSelect')?.value || 'gemini-4-hydrogen';
+
   if (!apiKey) {
     if (estado) estado.textContent = 'Ingresá primero la API Key.';
     alert('Ingresá y guardá tu API Key de Google AI Studio.');
@@ -392,26 +394,38 @@ async function probarConexionGemini() {
   }
 
   if (boton) { boton.disabled = true; boton.textContent = 'Probando…'; }
-  if (estado) estado.textContent = 'Verificando clave y acceso a Gemini…';
+  if (estado) estado.textContent = `Probando generación con ${modelo}…`;
+
+  const controlador = new AbortController();
+  const temporizador = window.setTimeout(() => controlador.abort(), 45000);
   try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {
-      method: 'GET',
-      headers: { 'x-goog-api-key': apiKey }
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      signal: controlador.signal,
+      body: JSON.stringify({
+        model: modelo,
+        input: 'Respondé únicamente: CONEXIÓN OK.',
+        store: false
+      })
     });
     const data = await leerRespuestaGemini(response);
-    const modelo = document.getElementById('modeloSelect')?.value || 'gemini-4-hydrogen';
-    const modelos = Array.isArray(data.models) ? data.models : [];
-    const disponible = modelos.some(item => String(item.name || '').endsWith('/' + modelo));
-    if (estado) {
-      estado.textContent = disponible
-        ? `Conexión correcta · ${modelo} disponible`
-        : `Clave válida; el listado no confirmó ${modelo}. Revisá el modelo o sus permisos.`;
-    }
+    const salida = extraerTextoInteraccionGemini(data);
+    if (!salida) throw new Error(`Google aceptó la solicitud, pero no devolvió texto (estado: ${data.status || 'desconocido'}).`);
+    if (estado) estado.textContent = `Conexión correcta · ${modelo} · ${data.status || 'respuesta recibida'}`;
   } catch (error) {
-    if (estado) estado.textContent = error.name === 'TypeError'
-      ? 'No se pudo alcanzar Google. Revisá Internet, VPN, firewall o extensiones del navegador.'
-      : error.message;
+    if (error.name === 'AbortError') {
+      if (estado) estado.textContent = 'Prueba agotó 45 segundos. Revisá conexión o servicio de Google.';
+    } else if (error.name === 'TypeError') {
+      if (estado) estado.textContent = 'No se pudo alcanzar Google. Revisá Internet, VPN, firewall, bloqueadores y acceso a generativelanguage.googleapis.com.';
+    } else if (estado) {
+      estado.textContent = error.message;
+    }
   } finally {
+    window.clearTimeout(temporizador);
     if (boton) { boton.disabled = false; boton.textContent = '🔌 Probar conexión'; }
   }
 }
@@ -527,8 +541,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-          'Api-Revision': '2026-05-20'
+          'x-goog-api-key': apiKey
         },
         signal: controlador.signal,
         body: JSON.stringify({
