@@ -152,7 +152,8 @@ function construirHTMLCuerpoInforme() {
     const l = linea.trim();
     if (!l) return;
 
-    const esNumInforme = l.startsWith('INFORME TÉCNICO');
+    const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
+    const esDatoEncabezado = l.startsWith('BPM:') || l.startsWith('GAP:') || l.startsWith('Ref. Srio.');
     const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
     const esDestinatario = l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
     const esTitulo = l === 'OBJETOS DE LA INSPECCIÓN' || l === 'ELEMENTOS OFRECIDOS PARA ESTUDIO' || l === 'DILIGENCIAS PRACTICADAS' || l === 'CONCLUSIÓN';
@@ -161,6 +162,8 @@ function construirHTMLCuerpoInforme() {
 
     if (esNumInforme) {
       html += `<p style="text-align:right; font-weight:bold; text-indent:0; margin-bottom:2pt;">${escapeHTML(l)}</p>`;
+    } else if (esDatoEncabezado) {
+      html += `<p style="text-align:right; font-weight:normal; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
     } else if (esLugarFecha) {
       html += `<p style="text-align:right; text-indent:0; margin-bottom:16pt;">${escapeHTML(l)}</p>`;
     } else if (esDestinatario) {
