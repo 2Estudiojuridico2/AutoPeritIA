@@ -264,7 +264,7 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
       <div class="croquis-marco">
         <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:145mm; object-fit:contain;">
       </div>
-      <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:10.5pt;line-height:1.5;">
+      <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:12pt;line-height:1.5;">
         <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML(sumInf)}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
         <tr><td colspan="2"><b>Carátula:</b> ${escapeHTML(carat)}</td></tr>
         <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(document.getElementById('fechaInformeInput')?.value||'No consignada')}</td></tr>
