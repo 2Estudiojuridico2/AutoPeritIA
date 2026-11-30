@@ -5,8 +5,8 @@ function calcularPaginacionFotos() {
   const modo = document.getElementById('fotosPorPagina')?.value || '6';
   const cols = Math.max(2, Math.min(3, parseInt(document.getElementById('columnasFoto')?.value || '2', 10)));
   const campoAlto = document.getElementById('altoFotoMM');
-  let altoSolicitado = parseInt(campoAlto?.value || '55', 10);
-  if (!Number.isFinite(altoSolicitado)) altoSolicitado = 55;
+  let altoSolicitado = parseInt(campoAlto?.value || '50', 10);
+  if (!Number.isFinite(altoSolicitado)) altoSolicitado = 50;
 
   // Automático: tres filas de fotografías con epígrafe compacto.
   const porPagina = modo === 'auto'
