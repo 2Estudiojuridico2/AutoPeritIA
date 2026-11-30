@@ -273,18 +273,21 @@ function toggleDictado() {
 }
 
 function construirEncabezadoAdministrativoInforme(fechaEscrito) {
-  const leer = id => document.getElementById(id)?.value?.trim() || '';
-  const numInforme = leer('numInforme') || '[Completar]';
-  const bpm = leer('bpm');
-  const gap = leer('gap');
-  const sumario = leer('sumario') || '[Completar]';
-  const comisaria = leer('comisaria') || '[Completar]';
-  const fiscalia = leer('fiscalia') || '[Completar]';
-  const caratula = leer('caratula') || '[Completar]';
+  const leer = id => document.getElementById(id)?.value ?? '';
+  const numInforme = leer('numInforme').trim() || '[Completar]';
+  const bpm = leer('bpm').trim();
+  const gap = leer('gap').trim();
+  const sumario = leer('sumario').trim() || '[Completar]';
+  const comisaria = leer('comisaria').trim() || '[Completar]';
+  const fiscalia = leer('fiscalia').trim() || '[Completar]';
+  const caratula = leer('caratula').trim() || '[Completar]';
   const tpls = getTemplates();
-  const firma = String(tpls.firma || '').split('\n').map(x => x.trim()).filter(Boolean);
-  const identificacion = firma.slice(0, 2).join(', ') ||
-    'Personal actuante de la Sección Investigación Científica Vial';
+  const identificacion = String(tpls.firma || '')
+    .split('\n')
+    .map(linea => linea.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(', ');
 
   const lineas = [
     `Informe Técnico Vial preliminar Nro. ${numInforme}`,
@@ -295,13 +298,41 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
     `Ciudad Autónoma de Buenos Aires, ${fechaEscrito}.`,
     '',
     'Sr. jefe',
-    'División Ingeniería Vial',
+    'División ingeniería Vial',
     'Ciudad Autónoma de Buenos Aires',
     'S/D',
     '',
-    `Quien suscribe, ${identificacion}, perteneciente a la Sección Investigación Científica Vial de la División Ingeniería Vial de la POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud. en el marco de las actuaciones sumariales Nro. ${sumario}, caratuladas "${caratula}", con intervención de la Fiscalía UFLA ${fiscalia}, Comisaría Vecinal ${comisaria}, a fin de elevar el resultado de la tarea efectuada.`
+    `Quien suscribe, ${identificacion}, perteneciente a la División Ingeniería Vial de la POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud. en el marco de las actuaciones sumariales Nro. ${sumario}, caratuladas "${caratula}", con intervención de la Fiscalía en ${fiscalia}, Comisaría Vecinal ${comisaria}, por ante la Secretaría Única, a fin de elevar el resultado de la tarea efectuada.`
   ];
-  return lineas.filter((linea, indice) => linea !== '' || (indice > 0 && lineas[indice - 1] !== '')).join('\n');
+
+  while (lineas.length && lineas[lineas.length - 1] === '') lineas.pop();
+  return lineas.join('\n');
+}
+
+// La conclusión se fija fuera del modelo para impedir que agregue estudios no realizados.
+function aplicarConclusionDeAlcanceLimitado(texto) {
+  const lineas = String(texto || '').split(/\r?\n/);
+  const indice = lineas.findIndex(linea => /\bCONCLUSI[ÓO]NES?\b/i.test(linea.trim()));
+  const cierre = lineas.find(linea => /^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()));
+  const textoCierre = cierre ? cierre.trim() : 'Es todo cuanto tengo para informar.-';
+  const conclusion = 'En cuanto a los daños observados en el/los rodado/s, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
+
+  if (indice >= 0) {
+    const encabezado = lineas[indice].trim();
+    return [
+      ...lineas.slice(0, indice),
+      encabezado,
+      '',
+      conclusion,
+      '',
+      textoCierre
+    ].join('\n').trim();
+  }
+
+  return [String(texto || '').trim(), '', 'CONCLUSIÓN', '', conclusion, '', textoCierre]
+    .filter((linea, indice, arr) => linea !== '' || (indice > 0 && arr[indice - 1] !== ''))
+    .join('\n')
+    .trim();
 }
 
 function extraerCuerpoInformeGenerado(texto) {
@@ -372,8 +403,7 @@ Tras la correspondiente fijación fotográfica de los rodados, se procedió al e
 La totalidad de las constataciones periciales fueron practicadas sobre las unidades inmovilizadas en el lugar de relevamiento.
 
 CONCLUSIÓN
-Redactá únicamente una mención general y breve de los daños visibles que ya fueron descriptos en el apartado correspondiente. No repitas el detalle de cada daño ni agregues daños nuevos. No realices ni afirmes compatibilidad física o mecánica, reconstrucción de la mecánica del hecho, atribución de roles, cálculo de velocidades, causalidad ni conclusiones que no hayan sido objeto de esta intervención.
-La conclusión debe limitarse a dejar constancia de que los daños observados son los descriptos precedentemente en el cuerpo del informe.
+Incluí únicamente una mención general de los daños ya descriptos en el apartado correspondiente. No agregues daños, no repitas su detalle y no incorpores valoración ni análisis de compatibilidad física o mecánica, mecánica secuencial, causalidad, atribución de roles, velocidades ni reconstrucción del hecho. No agregues párrafos de remisión a estudios que no forman parte de esta intervención.
 Es todo cuanto tengo para informar.-`;
 
   const datosUsuario = `
@@ -394,7 +424,7 @@ GAP: ${document.getElementById('gap')?.value || ''}
 Sumario: ${document.getElementById('sumario').value || '[Completar]'}
 Comisaría Vecinal: ${document.getElementById('comisaria').value || '[Completar]'}
 Fiscalía: UFLA ${document.getElementById('fiscalia').value}
-Carátula: ${document.getElementById('caratula').value || 'LESIONES CULPOSAS'}
+Carátula: ${document.getElementById('caratula').value || '[Completar]'}
 Hora de arribo: ${document.getElementById('horaArribo').value || '[Completar]'}
 Consigna policial: ${document.getElementById('consigna').value || '[Completar]'}
 
@@ -437,7 +467,8 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const texto = data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!texto) throw new Error('Respuesta vacía.');
 
-    const cuerpoInforme = extraerCuerpoInformeGenerado(texto);
+    const cuerpoExtraido = extraerCuerpoInformeGenerado(texto);
+    const cuerpoInforme = aplicarConclusionDeAlcanceLimitado(cuerpoExtraido);
     const encabezadoAdministrativo = construirEncabezadoAdministrativoInforme(fechaEscrito);
     const limpio = `${encabezadoAdministrativo}\n\n${cuerpoInforme}`;
     output.textContent = limpio;
