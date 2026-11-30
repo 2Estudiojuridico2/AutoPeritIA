@@ -2561,25 +2561,38 @@ async function guardarCroquisEnAnexo() {
 // ------------------------------------------------------------
 
 function actualizarFichaCroquis() {
-  const leer=id=>document.getElementById(id)?.value?.trim()||'—';
-  const fechaRaw=leer('fechaInformeInput');
-  let fecha=fechaRaw;
-  if(fechaRaw!=='—' && /^\\d{4}-\\d{2}-\\d{2}$/.test(fechaRaw)){
-    const [y,m,d]=fechaRaw.split('-');fecha=d+'/'+m+'/'+y;
-  } else if(document.getElementById('usarFechaSistema')?.checked) {
-    fecha=new Intl.DateTimeFormat('es-AR').format(new Date());
+  const leer = id => document.getElementById(id)?.value?.trim() || '—';
+  const fechaRaw = leer('fechaInformeInput');
+  let fecha = fechaRaw;
+  if (fechaRaw !== '—' && /^\\d{4}-\\d{2}-\\d{2}$/.test(fechaRaw)) {
+    const [y, m, d] = fechaRaw.split('-');
+    fecha = d + '/' + m + '/' + y;
+  } else if (document.getElementById('usarFechaSistema')?.checked) {
+    fecha = new Intl.DateTimeFormat('es-AR').format(new Date());
   }
-  const cooperacion=leer('croquisCooperacion');
-  const sumario=leer('sumario');
-  const datos={sumario:[cooperacion!=='—'?cooperacion:'',sumario!=='—'?'Sumario '+sumario:''].filter(Boolean).join(' / ')||'—',comisaria:leer('comisaria'),caratula:leer('caratula'),fecha,actuante:leer('croquisActuante'),lugar:leer('lugarHecho')};
-  document.querySelectorAll('#croquisFichaVista [data-ficha]').forEach(el=>{el.textContent=datos[el.dataset.ficha]||'—';});
-  const ficha=obtenerElemento('croquisFichaVista');
-  if(ficha)ficha.classList.toggle('horizontal',leer('croquisOrientacion')==='landscape');
+  const datos = {
+    informe: leer('numInforme'),
+    fecha,
+    sumario: leer('sumario'),
+    comisaria: leer('comisaria'),
+    fiscalia: leer('fiscalia') === '—' ? '—' : 'UFLA ' + leer('fiscalia'),
+    caratula: leer('caratula'),
+    cooperacion: leer('croquisCooperacion'),
+    actuante: leer('croquisActuante'),
+    consigna: leer('consigna'),
+    lugar: leer('lugarHecho'),
+    condicion: leer('croquisCondicion')
+  };
+  document.querySelectorAll('#croquisFichaVista [data-ficha]').forEach(el => {
+    el.textContent = datos[el.dataset.ficha] || '—';
+  });
+  const ficha = obtenerElemento('croquisFichaVista');
+  if (ficha) ficha.classList.toggle('horizontal', leer('croquisOrientacion') === 'landscape');
 }
 function inicializarMotorCroquis() {
   inicializarEventosCanvas();
   configurarNivelDetalleCroquis('simple');
-  ['sumario','comisaria','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','croquisActuante','croquisCooperacion','croquisOrientacion'].forEach(id=>{
+  ['numInforme','sumario','comisaria','fiscalia','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','consigna','croquisActuante','croquisCooperacion','croquisOrientacion','croquisCondicion'].forEach(id=>{
     const campo=obtenerElemento(id);
     if(campo)campo.addEventListener('input',actualizarFichaCroquis);
     if(campo)campo.addEventListener('change',actualizarFichaCroquis);
