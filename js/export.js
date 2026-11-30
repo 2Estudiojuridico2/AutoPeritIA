@@ -155,7 +155,6 @@ function construirHTMLCuerpoInforme() {
     if (!l) return;
 
     const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
-    const esDatoEncabezado = l.startsWith('BPM:') || l.startsWith('GAP:');
     const esReferenciaSrio = l.startsWith('Ref. Srio.');
     const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
     const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' ||
@@ -165,7 +164,7 @@ function construirHTMLCuerpoInforme() {
     const esSubtitulo = l.startsWith('Relevamiento del Escenario');
     const esItemVehiculo = l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
 
-    if (esNumInforme || esDatoEncabezado) {
+    if (esNumInforme) {
       html += `<p style="text-align:right; font-weight:normal; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
     } else if (esReferenciaSrio) {
       html += `<p style="text-align:right; font-weight:bold; text-decoration:underline; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
@@ -189,6 +188,9 @@ function construirHTMLCuerpoInforme() {
 }
 
 function construirHTMLAnexoFotos(usarRutasMHTML) {
+  const tpls = getTemplates();
+  const headerHTML = generarHeaderHTML();
+  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((linea, indice) => indice === 0 ? `<b>${linea}</b>` : linea).join('<br>');
   const { porPagina, cols, altoMM } = calcularPaginacionFotos();
   const anchoPct = Math.floor(100 / cols);
   const altoImgPx = Math.floor(altoMM * 3.78);
@@ -200,6 +202,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
     const grupo = fotosAnexo.slice(p, p + porPagina);
     const salto = (usarRutasMHTML && p === 0) ? 'auto' : 'always';
     htmlAnexo += `<div class="anexo-fotos-pagina" style="page-break-before:${salto};break-before:${salto === 'auto' ? 'auto' : 'page'};page-break-inside:avoid;break-inside:avoid;">`;
+    htmlAnexo += `<div class="anexo-fotos-encabezado">${headerHTML}</div>`;
     htmlAnexo += '<p class="anexo-fotos-titulo">ANEXO I — REGISTRO FOTOGRÁFICO</p>';
     htmlAnexo += `<p class="anexo-fotos-referencia">Informe Técnico N° ${escapeHTML(numInf)} · Sumario N° ${escapeHTML(sumInf)}</p>`;
     htmlAnexo += '<table class="anexo-fotos-tabla" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt;">';
@@ -216,16 +219,18 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
         const mime = String(foto.dataUrl || '').split(';')[0].slice(5) || 'image/jpeg';
         const extension = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
         const srcImg = usarRutasMHTML ? `file:///C:/pericia_img_${idxGlobal + 1}.${extension}` : foto.dataUrl;
-        const imgStyle = `display:block;width:100%;height:${altoMM}mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;`;
+        const imgStyle = `display:block;width:auto;max-width:100%;height:${altoMM}mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;`;
         htmlAnexo += `
           <td style="width:${anchoPct}%;padding:2pt 3pt;text-align:center;vertical-align:top;page-break-inside:avoid;break-inside:avoid;">
-            <img class="anexo-foto-img" src="${srcImg}" ${usarRutasMHTML ? `width="620" height="${altoImgPx}"` : ''} style="${imgStyle}">
+            <img class="anexo-foto-img" src="${srcImg}" ${usarRutasMHTML ? `height="${altoImgPx}"` : ''} style="${imgStyle}">
             <p class="anexo-foto-epigrafe" style="font-family:'Times New Roman',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
           </td>`;
       }
       htmlAnexo += '</tr>';
     }
-    htmlAnexo += '</table></div>';
+    htmlAnexo += '</table>';
+    htmlAnexo += `<div class="anexo-fotos-firma">${firmaHTML}</div>`;
+    htmlAnexo += '</div>';
   }
   return htmlAnexo;
 }
@@ -321,7 +326,9 @@ function descargarWordSoloAnexo() {
   div.SectionAnexo { page:SectionAnexo; }
   body { font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;color:#000; }
   .anexo-fotos-pagina { page-break-inside:avoid;break-inside:avoid;width:100%; }
+  .anexo-fotos-encabezado { text-align:center;font-size:9pt;line-height:1.05;margin:0 0 3pt; }
   .anexo-fotos-titulo { text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 3pt; }
+  .anexo-fotos-firma { text-align:right;font-size:9pt;line-height:1;margin-top:3pt; }
   .anexo-fotos-referencia { text-align:center;font-size:9pt;line-height:1;margin:0 0 5pt; }
   .anexo-fotos-tabla { width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt; }
   .anexo-fotos-tabla tr,.anexo-fotos-tabla td { page-break-inside:avoid;break-inside:avoid; }
@@ -435,7 +442,9 @@ function imprimirPDFCompleto() {
   .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom}
   .croquis-area-rotulo{text-align:center;font-size:9pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
   .anexo-fotos-pagina{page-break-inside:avoid;break-inside:avoid;width:100%}
+  .anexo-fotos-encabezado{text-align:center;font-size:9pt;line-height:1.05;margin:0 0 3pt}
   .anexo-fotos-titulo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 3pt}
+  .anexo-fotos-firma{text-align:right;font-size:9pt;line-height:1;margin-top:3pt}
   .anexo-fotos-referencia{text-align:center;font-size:9pt;line-height:1;margin:0 0 5pt}
   .anexo-fotos-tabla{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt}
   .anexo-fotos-tabla tr,.anexo-fotos-tabla td{page-break-inside:avoid;break-inside:avoid}
