@@ -153,7 +153,8 @@ function construirHTMLCuerpoInforme() {
     if (!l) return;
 
     const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
-    const esDatoEncabezado = l.startsWith('BPM:') || l.startsWith('GAP:') || l.startsWith('Ref. Srio.');
+    const esDatoEncabezado = l.startsWith('BPM:') || l.startsWith('GAP:');
+    const esReferenciaSrio = l.startsWith('Ref. Srio.');
     const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
     const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' ||
       l === 'Ciudad Autónoma de Buenos Aires' || l === 'S/D' ||
@@ -162,10 +163,10 @@ function construirHTMLCuerpoInforme() {
     const esSubtitulo = l.startsWith('Relevamiento del Escenario');
     const esItemVehiculo = l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
 
-    if (esNumInforme) {
-      html += `<p style="text-align:right; font-weight:bold; text-indent:0; margin-bottom:2pt;">${escapeHTML(l)}</p>`;
-    } else if (esDatoEncabezado) {
+    if (esNumInforme || esDatoEncabezado) {
       html += `<p style="text-align:right; font-weight:normal; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
+    } else if (esReferenciaSrio) {
+      html += `<p style="text-align:right; font-weight:bold; text-decoration:underline; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
     } else if (esLugarFecha) {
       html += `<p style="text-align:right; text-indent:0; margin-bottom:16pt;">${escapeHTML(l)}</p>`;
     } else if (esDestinatario) {
