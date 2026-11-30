@@ -261,10 +261,18 @@ function construirHTMLCroquisAnexo(usarRutaMHTML) {
         ${cond ? `<br><b>Condición constatada:</b> ${escapeHTML(cond)}` : ''}
         ${coop ? `<br><b>Cooperación / Diligencia:</b> ${escapeHTML(coop)}` : ''}
       </p>
-      <div style="text-align:center; border:1pt solid #000; padding:4pt;">
+      <div class="croquis-marco">
         <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:145mm; object-fit:contain;">
       </div>
-      <div style="text-align:right; font-size:10pt; line-height:1.15; margin-top:10pt;">${firmaHTML}</div>
+      <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:10.5pt;line-height:1.5;">
+        <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML(sumInf)}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
+        <tr><td colspan="2"><b>Carátula:</b> ${escapeHTML(carat)}</td></tr>
+        <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(document.getElementById('fechaInformeInput')?.value||'No consignada')}</td></tr>
+        <tr><td colspan="2"><b>Actuante / Perito:</b> ${escapeHTML(document.getElementById('croquisActuante')?.value||'')}</td></tr>
+        <tr><td colspan="2"><b>Lugar del relevamiento:</b> ${escapeHTML(lugar)}</td></tr>
+        <tr><td colspan="2" class="croquis-firma-word" style="height:48pt;text-align:right;vertical-align:bottom;"><b>Firma:</b><br>____________________________</td></tr>
+        <tr><td colspan="2" class="croquis-area-word" style="text-align:center;font-weight:bold;">SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL</td></tr>
+      </table>
     </div>`;
 }
 
@@ -314,9 +322,14 @@ function descargarWordSoloAnexo() {
 
 function descargarWordSoloCroquis() {
   dibujarCroquis();
-  const dataUrl = croquisFijadoDataUrl || document.getElementById('canvasCroquis').toDataURL('image/png');
+  if(typeof actualizarFichaCroquis==='function')actualizarFichaCroquis();
+  const dataUrl = document.getElementById('canvasCroquis').toDataURL('image/png');
   const htmlCroquis = construirHTMLCroquisAnexo(true);
-  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionCroquis { size: 21.0cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; } div.SectionCroquis { page: SectionCroquis; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000; }</style></head><body><div class="SectionCroquis">${htmlCroquis}</div></body></html>`;
+  const papel=document.getElementById('croquisPapel')?.value||'A4';
+  const orientacion=document.getElementById('croquisOrientacion')?.value||'portrait';
+  const dimensiones={A4:'21cm 29.7cm',A3:'29.7cm 42cm',A5:'14.8cm 21cm',Letter:'21.59cm 27.94cm',Legal:'21.59cm 35.56cm'};
+  const tamano=dimensiones[papel]||dimensiones.A4;
+  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionCroquis { size: ${tamano} ${orientacion}; margin: 1.2cm; } div.SectionCroquis { page: SectionCroquis; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height:1.5; color: #000; } .pagina-anexo{font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5}.croquis-marco{border:1.5pt solid #111;padding:5pt;text-align:center}.croquis-marco img{width:100%;max-height: ${orientacion==='landscape'?'155mm':'185mm'};object-fit:contain}.croquis-datos{border:1pt solid #111;padding:7pt;margin-top:7pt;display:table;width:100%;border-collapse:collapse}.croquis-datos td{border:.5pt solid #777;padding:4pt;vertical-align:top}.croquis-firma-word{height:45pt;text-align:right;vertical-align:bottom}.croquis-area-word{text-align:center;font-weight:bold;border-top:1pt solid #111;padding-top:5pt}</style></head><body><div class="SectionCroquis">${htmlCroquis}</div></body></html>`;
   const mhtmlFinal = envolverEnMHTML(htmlCompleto, [{
     dataUrl,
     location: 'file:///C:/pericia_croquis_anexo2.png',
