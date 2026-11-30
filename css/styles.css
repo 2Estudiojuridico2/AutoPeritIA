@@ -129,3 +129,5 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .croquis-firma span{display:block;width:48%;border-top:1px solid #111827;margin-left:auto}
 .croquis-area{grid-column:1/-1;text-align:center;border-top:1px solid #111827;padding-top:6px;font-weight:700;letter-spacing:.04em}
 @media(max-width:650px){.croquis-ficha{grid-template-columns:1fr}}
+
+.croquis-ficha.horizontal{grid-template-columns:repeat(3,minmax(0,1fr))}.croquis-ficha.horizontal .croquis-firma,.croquis-ficha.horizontal .croquis-area{grid-column:1/-1}
