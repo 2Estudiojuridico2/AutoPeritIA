@@ -379,7 +379,7 @@ DATOS IDENTIFICATORIOS DEL ACTUANTE:
 La identificación institucional y profesional del actuante se incorpora automáticamente en el encabezado desde la plantilla configurada de firma. No agregues ni sustituyas jerarquía, legajo, nombre, título o dependencia dentro del cuerpo del informe.
 
 ESTRUCTURA Y ORDEN OBLIGATORIO DEL CUERPO:
-NO redactes ni repitas el encabezado administrativo, los números de informe, BPM, GAP, referencia de sumario, fecha, destinatario ni párrafo introductorio. Esos datos se insertan automáticamente desde el formulario y no deben ser generados por IA.
+NO redactes ni repitas el encabezado administrativo, los números de informe, la referencia de sumario, la fecha, el destinatario ni el párrafo introductorio. Esos datos se insertan automáticamente desde el formulario y no deben ser generados por IA.
 Comenzá directamente con el título "OBJETOS DE LA INSPECCIÓN" y continuá con las secciones siguientes, respetando su orden.
 No agregues membretes, datos identificatorios ni líneas administrativas dentro del cuerpo.
 [Texto genérico]
