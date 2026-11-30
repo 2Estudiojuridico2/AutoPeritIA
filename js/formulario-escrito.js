@@ -197,11 +197,7 @@ TEXTOS GENÉRICOS LITERALES OBLIGATORIOS:
 - En OBJETOS DE LA INSPECCIÓN:
 ${tpls.objetos}
 
-- En CONCLUSIÓN, conservá el cierre de anexo:
-Se adjunta el correspondiente Anexo I (Plantilla Fotográfica Ilustrativa) en foja aparte.-
-
-- Y el párrafo de remisión:
-${tpls.remision}
+- En CONCLUSIÓN, limitate a mencionar en forma general los daños descriptos previamente. No agregues análisis de compatibilidad física o mecánica ni remisiones a estudios ajenos a esta intervención.
 
 - Al final del informe NO incluyas firma; termina exactamente con:
 Es todo cuanto tengo para informar.-
