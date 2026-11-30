@@ -439,6 +439,138 @@ function construirVariantesBusquedaCABA(consulta) {
   return [...variantes];
 }
 
+
+// ------------------------------------------------------------
+// BÚSQUEDA DE INTERSECCIONES REALES EN OPENSTREETMAP
+// ------------------------------------------------------------
+
+function extraerCallesInterseccion(consulta) {
+  const limpio = String(consulta || '')
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/,\s*(?:caba|ciudad aut[oó]noma de buenos aires|capital federal|buenos aires|argentina).*$/i, ' ')
+    .replace(/\s+(?:caba|ciudad aut[oó]noma de buenos aires|capital federal|argentina)\s*$/i, '')
+    .trim();
+
+  const partes = limpio
+    .split(/\s+(?:y|e|&|\/|esquina|esq\.?|cruce)\s+/i)
+    .map(parte => parte.trim())
+    .filter(Boolean);
+
+  return partes.length === 2 ? partes : [];
+}
+
+function crearRegexNombreCalle(calle) {
+  let nombre = String(calle || '').toLowerCase();
+
+  nombre = nombre
+    .replace(/\bav(?:enida|da)?\.?/g, ' avenida ')
+    .replace(/\bgral\.?/g, ' general ')
+    .replace(/\bdr\.?/g, ' doctor ')
+    .replace(/\bdiag(?:onal)?\.?/g, ' diagonal ')
+    .replace(/\bbv\.?/g, ' boulevard ')
+    .replace(/\bpje\.?/g, ' pasaje ')
+    .replace(/\bing\.?/g, ' ingeniero ')
+    .replace(/\btte\.?/g, ' teniente ');
+
+  nombre = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+  const palabras = nombre.split(/\s+/).filter(Boolean);
+  if (!palabras.length) return '';
+
+  // Las clases contemplan nombres con y sin tildes en los datos OSM.
+  const equivalencias = {
+    a: '[aáàäâã]',
+    e: '[eéèëê]',
+    i: '[iíìïî]',
+    o: '[oóòöôõ]',
+    u: '[uúùüû]',
+    n: '[nñ]',
+    c: '[cç]'
+  };
+
+  const palabrasRegex = palabras.map(palabra =>
+    Array.from(palabra)
+      .map(letra => equivalencias[letra] || letra)
+      .join('')
+  );
+
+  // No se exige prefijo de tipo de vía: por ejemplo, "Rivadavia"
+  // también puede encontrar el nombre oficial "Avenida Rivadavia".
+  return '.*' + palabrasRegex.join('.*') + '.*';
+}
+
+async function buscarInterseccionOverpass(calleA, calleB, signal) {
+  const regexA = crearRegexNombreCalle(calleA);
+  const regexB = crearRegexNombreCalle(calleB);
+
+  if (!regexA || !regexB) return [];
+
+  // Overpass recibe el bbox en orden: sur, oeste, norte, este.
+  const bbox = '(-34.7052,-58.5315,-34.5265,-58.3351)';
+
+  const query = [
+    '[out:json][timeout:20];',
+    'way["highway"]["name"~"' + regexA + '",i]' + bbox + '->.via1;',
+    'way["highway"]["name"~"' + regexB + '",i]' + bbox + '->.via2;',
+    'node(w.via1)(w.via2);',
+    'out body;'
+  ].join('\n');
+
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
+
+  const controlador = new AbortController();
+  const temporizador = setTimeout(() => controlador.abort(), 22000);
+  const abortarPorBusqueda = () => controlador.abort();
+
+  if (signal) {
+    if (signal.aborted) controlador.abort();
+    else signal.addEventListener('abort', abortarPorBusqueda, { once: true });
+  }
+
+  try {
+    for (const endpoint of endpoints) {
+      try {
+        const respuesta = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+          },
+          body: 'data=' + encodeURIComponent(query),
+          signal: controlador.signal
+        });
+
+        if (!respuesta.ok) continue;
+
+        const datos = await respuesta.json();
+        const nodos = Array.isArray(datos.elements)
+          ? datos.elements.filter(elemento =>
+              elemento.type === 'node' &&
+              Number.isFinite(Number(elemento.lat)) &&
+              Number.isFinite(Number(elemento.lon))
+            )
+          : [];
+
+        if (nodos.length) return nodos;
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        console.warn('Falló un servidor Overpass:', endpoint, error);
+      }
+    }
+
+    return [];
+  } finally {
+    clearTimeout(temporizador);
+    if (signal) signal.removeEventListener('abort', abortarPorBusqueda);
+  }
+}
+
 async function consultarNominatimCABA(
   textoConsulta,
   signal
@@ -491,13 +623,11 @@ async function consultarNominatimCABA(
 
 async function buscarEnMapaCallejero() {
   const input = obtenerElemento('buscarCalleMapa');
-
   const consulta = input?.value?.trim();
 
   if (!consulta) return;
 
   inicializarMapaCallejero();
-
   if (!mapaLeaflet) return;
 
   const idBusqueda = ++secuenciaBusquedaMapa;
@@ -507,48 +637,96 @@ async function buscarEnMapaCallejero() {
   }
 
   controladorBusquedaMapa = new AbortController();
-
   const signal = controladorBusquedaMapa.signal;
 
-  setEstadoMapa(
-    'Buscando ubicación e intersección...',
-    'var(--warning)'
-  );
+  setEstadoMapa('Buscando ubicación e intersección...', 'var(--warning)');
 
   try {
+    const calles = extraerCallesInterseccion(consulta);
+
+    // Si se ingresan dos calles, se busca el nodo compartido por ambas.
+    // No se confunde la ubicación aproximada de una vía con el cruce exacto.
+    if (calles.length === 2) {
+      setEstadoMapa(
+        'Buscando el cruce exacto de ambas calles en OpenStreetMap...',
+        'var(--warning)'
+      );
+
+      const nodos = await buscarInterseccionOverpass(
+        calles[0],
+        calles[1],
+        signal
+      );
+
+      if (idBusqueda !== secuenciaBusquedaMapa) return;
+
+      if (!nodos.length) {
+        setEstadoMapa(
+          'No se encontró un cruce conectado para esas dos calles en CABA. Verificá los nombres o marcá el punto manualmente.',
+          'var(--warning)'
+        );
+        return;
+      }
+
+      const centroActual = mapaLeaflet.getCenter();
+
+      // Si hay más de un nodo común, se elige el más cercano al centro
+      // actual del mapa; el usuario puede modificarlo con un clic manual.
+      nodos.sort((a, b) =>
+        mapaLeaflet.distance(
+          [Number(a.lat), Number(a.lon)],
+          centroActual
+        ) -
+        mapaLeaflet.distance(
+          [Number(b.lat), Number(b.lon)],
+          centroActual
+        )
+      );
+
+      const nodo = nodos[0];
+      const etiqueta = calles[0] + ' y ' + calles[1];
+
+      colocarMarcadorEnMapa(
+        Number(nodo.lat),
+        Number(nodo.lon),
+        18,
+        etiqueta
+      );
+
+      setEstadoMapa(
+        'Intersección localizada: ' + etiqueta +
+        (nodos.length > 1
+          ? ' (se seleccionó el cruce más cercano al centro del mapa).'
+          : '.'),
+        'var(--success)'
+      );
+      return;
+    }
+
+    // Para direcciones o búsquedas de una sola calle se conserva Nominatim.
     const variantes = construirVariantesBusquedaCABA(consulta);
 
     for (const variante of variantes) {
       if (idBusqueda !== secuenciaBusquedaMapa) return;
 
-      const hallado = await consultarNominatimCABA(
-        variante,
-        signal
-      );
+      const hallado = await consultarNominatimCABA(variante, signal);
 
       if (hallado) {
         const lat = Number(hallado.lat);
         const lng = Number(hallado.lon);
 
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-          continue;
-        }
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
-        colocarMarcadorEnMapa(
-          lat,
-          lng,
-          18,
-          consulta
-        );
+        colocarMarcadorEnMapa(lat, lng, 18, consulta);
 
         setEstadoMapa(
-          `Ubicación: ${hallado.display_name
+          'Ubicación encontrada: ' + hallado.display_name
             .split(',')
             .slice(0, 4)
-            .join(', ')}`,
+            .join(', ') +
+          '. Para un cruce exacto, ingresá las dos calles separadas por “y”.',
           'var(--success)'
         );
-
         return;
       }
     }
@@ -559,7 +737,6 @@ async function buscarEnMapaCallejero() {
       'No se encontró la ubicación. Podés marcarla manualmente en el mapa.',
       'var(--warning)'
     );
-
   } catch (error) {
     if (error.name === 'AbortError') return;
 
@@ -838,73 +1015,6 @@ function dibujarCallesRealesEnCanvas(
 // 9. PLANO ESQUEMÁTICO DE RESPALDO
 // ------------------------------------------------------------
 
-function dibujarRespaldoEsquematicoEnCanvas(
-  ctx,
-  width,
-  height,
-  latCenter,
-  lngCenter,
-  zoom,
-  lugarTexto
-) {
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.strokeStyle = '#e2e8f0';
-
-  for (let x = 0; x < width; x += 40) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-
-  for (let y = 0; y < height; y += 40) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-
-  // Esquema de intersección.
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(0, 190, width, 140);
-  ctx.fillRect(340, 0, 140, height);
-
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 2;
-
-  ctx.strokeRect(0, 190, width, 140);
-  ctx.strokeRect(340, 0, 140, height);
-
-  ctx.save();
-
-  ctx.setLineDash([10, 8]);
-  ctx.strokeStyle = '#64748b';
-
-  ctx.beginPath();
-  ctx.moveTo(0, 260);
-  ctx.lineTo(width, 260);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(410, 0);
-  ctx.lineTo(410, height);
-  ctx.stroke();
-
-  ctx.restore();
-
-  const referencia = lugarTexto ||
-    `Coord. ${latCenter.toFixed(5)}, ${lngCenter.toFixed(5)} (Z${zoom})`;
-
-  dibujarEncabezadoPlano(
-    ctx,
-    width,
-    referencia,
-    'PLANO ESQUEMÁTICO DE RESPALDO — NO GEORREFERENCIADO'
-  );
-}
-
 function dibujarEncabezadoPlano(ctx, width, lugar, titulo) {
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 12px Arial';
@@ -929,83 +1039,101 @@ async function importarPlanoCallejeroAlLienzo() {
     return;
   }
 
-  const centro = mapaLeaflet.getCenter();
-  const zoom = mapaLeaflet.getZoom();
+  const hayPuntoSeleccionado =
+    ultimaInterseccionInfo &&
+    normalizarCoordenada(ultimaInterseccionInfo.lat) !== null &&
+    normalizarCoordenada(ultimaInterseccionInfo.lng) !== null;
+
+  // Prioridad al marcador elegido. Solo si no existe se usa el centro
+  // visible del mapa.
+  const centro = hayPuntoSeleccionado
+    ? {
+        lat: Number(ultimaInterseccionInfo.lat),
+        lng: Number(ultimaInterseccionInfo.lng)
+      }
+    : mapaLeaflet.getCenter();
 
   const lugarTexto = obtenerTextoLugar();
 
   setEstadoMapa(
-    'Obteniendo geometría de las calles...',
+    'Obteniendo las calles reales alrededor del punto seleccionado...',
     'var(--warning)'
   );
 
   const canvasTemp = document.createElement('canvas');
-
   canvasTemp.width = 1200;
   canvasTemp.height = 760;
 
   const ctx = canvasTemp.getContext('2d');
 
   if (!ctx) {
-    setEstadoMapa('No se pudo crear el lienzo auxiliar.',
-      'var(--danger)');
+    setEstadoMapa('No se pudo crear el lienzo auxiliar.', 'var(--danger)');
     return;
   }
 
-  const ways = await obtenerCallesCercanasOverpass(
-    centro.lat,
-    centro.lng,
-    180
-  );
+  try {
+    const ways = await obtenerCallesCercanasOverpass(
+      centro.lat,
+      centro.lng,
+      180
+    );
 
-  if (ways.length > 0) {
+    const waysValidas = ways.filter(way =>
+      Array.isArray(way.geometry) &&
+      way.geometry.filter(punto =>
+        Number.isFinite(Number(punto.lat)) &&
+        Number.isFinite(Number(punto.lon))
+      ).length >= 2
+    );
+
+    // No se reemplaza una descarga fallida por una cruz ficticia.
+    if (!waysValidas.length) {
+      setEstadoMapa(
+        'No se pudo obtener la geometría vial real para este punto. No se modificó el lienzo. Probá nuevamente o seleccioná otro punto.',
+        'var(--danger)'
+      );
+      return;
+    }
+
     dibujarCallesRealesEnCanvas(
       ctx,
       canvasTemp.width,
       canvasTemp.height,
       centro.lat,
       centro.lng,
-      ways,
+      waysValidas,
       lugarTexto
     );
 
+    const imagen = new Image();
+
+    imagen.onload = () => {
+      fondoPlanoImg = imagen;
+      dibujarCroquis();
+
+      setEstadoMapa(
+        'Trazado vial real transferido al Anexo II: ' +
+        waysValidas.length + ' segmentos. Centro: ' +
+        centro.lat.toFixed(5) + ', ' + centro.lng.toFixed(5) + '.',
+        'var(--success)'
+      );
+    };
+
+    imagen.onerror = () => {
+      setEstadoMapa(
+        'No se pudo cargar el trazado vial en el lienzo.',
+        'var(--danger)'
+      );
+    };
+
+    imagen.src = canvasTemp.toDataURL('image/png');
+  } catch (error) {
+    console.error('Error importando el trazado vial:', error);
     setEstadoMapa(
-      `Trazado obtenido: ${ways.length} segmentos viales.`,
-      'var(--success)'
-    );
-
-  } else {
-    dibujarRespaldoEsquematicoEnCanvas(
-      ctx,
-      canvasTemp.width,
-      canvasTemp.height,
-      centro.lat,
-      centro.lng,
-      zoom,
-      lugarTexto
-    );
-
-    setEstadoMapa(
-      'Se utilizó el plano esquemático de respaldo.',
-      'var(--warning)'
-    );
-  }
-
-  const imagen = new Image();
-
-  imagen.onload = () => {
-    fondoPlanoImg = imagen;
-    dibujarCroquis();
-  };
-
-  imagen.onerror = () => {
-    setEstadoMapa(
-      'No se pudo cargar el plano en el lienzo.',
+      'Falló la descarga de la geometría vial. No se insertó un esquema ficticio.',
       'var(--danger)'
     );
-  };
-
-  imagen.src = canvasTemp.toDataURL('image/png');
+  }
 }
 
 function limpiarFondoCroquis() {
