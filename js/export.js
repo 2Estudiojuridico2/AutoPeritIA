@@ -338,9 +338,11 @@ function descargarWordSoloCroquis() {
   const papel=document.getElementById('croquisPapel')?.value||'A4';
   const orientacion=document.getElementById('croquisOrientacion')?.value||'portrait';
   const dimensiones={A4:'21cm 29.7cm',A3:'29.7cm 42cm',A5:'14.8cm 21cm',Letter:'21.59cm 27.94cm',Legal:'21.59cm 35.56cm'};
-  const tamano=dimensiones[papel]||dimensiones.A4;
+  const tamanoBase=dimensiones[papel]||dimensiones.A4;
+  const [anchoBase,altoBase]=tamanoBase.split(' ');
+  const tamano=orientacion==='landscape' ? `${altoBase} ${anchoBase}` : tamanoBase;
   const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>
-  @page SectionCroquis { size: ${tamano} ${orientacion}; margin: 1.2cm; }
+  @page SectionCroquis { size: ${tamano}; margin: 1.2cm; }
   div.SectionCroquis { page: SectionCroquis; }
   body { font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;color:#000;margin:0; }
   .pagina-anexo{font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;page-break-inside:avoid}
@@ -404,9 +406,19 @@ function imprimirPDFCompleto() {
   const papelCroquis = document.getElementById('croquisPapel')?.value || 'A4';
   const orientacionCroquis = document.getElementById('croquisOrientacion')?.value || 'portrait';
   const dimensionesCroquis = { A4: '21cm 29.7cm', A3: '29.7cm 42cm', A5: '14.8cm 21cm', Letter: '21.59cm 27.94cm', Legal: '21.59cm 35.56cm' };
-  const tamanoCroquis = dimensionesCroquis[papelCroquis] || dimensionesCroquis.A4;
+  const tamanoBaseCroquis = dimensionesCroquis[papelCroquis] || dimensionesCroquis.A4;
+  const [anchoBaseCroquis,altoBaseCroquis] = tamanoBaseCroquis.split(' ');
+  const tamanoCroquis = orientacionCroquis === 'landscape' ? `${altoBaseCroquis} ${anchoBaseCroquis}` : tamanoBaseCroquis;
   const win = window.open('', '_blank', 'width=900,height=1100');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page anexo { size: ${tamanoCroquis} ${orientacionCroquis}; margin: 1.2cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }</style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Informe Técnico</title><style>@page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } @page anexo { size: ${tamanoCroquis}; margin: 1.2cm; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } .pagina-anexo { page: anexo; page-break-before: always; break-before: page; width: 100%; }
+  .croquis-encabezado{text-align:center;font-size:10pt;line-height:1.1;margin-bottom:3pt}
+  .croquis-titulo-anexo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 4pt}
+  .croquis-marco-export{border:1pt solid #111;padding:3pt;text-align:center;width:100%;box-sizing:border-box}
+  .croquis-rotulo-export{font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1;border:1pt solid #222;border-collapse:collapse;width:48%;margin:4pt 0 0 auto}
+  .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
+  .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom}
+  .croquis-area-rotulo{text-align:center;font-size:8.5pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
+  </style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
   win.document.close();
   win.focus();
   setTimeout(() => { win.print(); }, 450);
