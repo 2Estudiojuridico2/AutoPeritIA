@@ -278,8 +278,6 @@ function toggleDictado() {
 function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const leer = id => document.getElementById(id)?.value ?? '';
   const numInforme = leer('numInforme').trim() || '[Completar]';
-  const bpm = leer('bpm').trim();
-  const gap = leer('gap').trim();
   const sumario = leer('sumario').trim() || '[Completar]';
   const comisaria = leer('comisaria').trim() || '[Completar]';
   const fiscalia = leer('fiscalia').trim() || '[Completar]';
@@ -294,8 +292,6 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
 
   const lineas = [
     `Informe Técnico Vial preliminar Nro. ${numInforme}`,
-    bpm ? `BPM: ${bpm}` : '',
-    gap ? `GAP: ${gap}` : '',
     `Ref. Srio. ${sumario}`,
     '',
     `Ciudad Autónoma de Buenos Aires, ${fechaEscrito}.`,
@@ -409,8 +405,6 @@ Es todo cuanto tengo para informar.-`;
   const datosUsuario = `
 DATOS ADMINISTRATIVOS LITERALES — NO MODIFICAR, NORMALIZAR, COMPLETAR NI REESCRIBIR:
 - Número de Informe Técnico: ${document.getElementById('numInforme').value || '[Completar]'}
-- BPM: ${document.getElementById('bpm')?.value || ''}
-- GAP: ${document.getElementById('gap')?.value || ''}
 - Referencia de Sumario: ${document.getElementById('sumario').value || '[Completar]'}
 - Comisaría Vecinal: ${document.getElementById('comisaria').value || '[Completar]'}
 - Fiscalía: UFLA ${document.getElementById('fiscalia').value}
@@ -419,8 +413,6 @@ Conservá exactamente cada número, guion, sigla, nombre propio, patente, fecha,
 
 Fecha del informe: ${fechaEscrito}
 N° Informe Técnico: ${document.getElementById('numInforme').value || '[Completar]'}
-BPM: ${document.getElementById('bpm')?.value || ''}
-GAP: ${document.getElementById('gap')?.value || ''}
 Sumario: ${document.getElementById('sumario').value || '[Completar]'}
 Comisaría Vecinal: ${document.getElementById('comisaria').value || '[Completar]'}
 Fiscalía: UFLA ${document.getElementById('fiscalia').value}
