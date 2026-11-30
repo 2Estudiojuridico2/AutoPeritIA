@@ -1334,44 +1334,41 @@ function actualizarValorCotaSeleccionada(valor) {
 }
 
 function localizarElementoEnPunto(pt) {
-  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
-    const el = elementosCroquis[i];
-
-    const dx = pt.x - el.x;
-    const dy = pt.y - el.y;
-
-    const angulo = -((el.rotacion || 0) * Math.PI / 180);
-
-    const localX =
-      dx * Math.cos(angulo) - dy * Math.sin(angulo);
-
-    const localY =
-      dx * Math.sin(angulo) + dy * Math.cos(angulo);
-
-    if (el.tipo === 'via' && Array.isArray(el.puntos)) {
-      const puntos = el.puntos.map(p => ({
-        x: p.x * Math.cos(-angulo) - p.y * Math.sin(-angulo) + el.x,
-        y: p.x * Math.sin(-angulo) + p.y * Math.cos(-angulo) + el.y
-      }));
-      for (let j = 1; j < puntos.length; j++) {
-        if (distanciaPuntoSegmento(pt, puntos[j - 1], puntos[j]) <= 9) return i;
+  const tolerancia = Math.max(2, 10 / zoomCroquisVial);
+  const buscar = (esVia) => {
+    for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+      const el = elementosCroquis[i];
+      if ((el.tipo === 'via') !== esVia) continue;
+      const dx = pt.x - el.x, dy = pt.y - el.y;
+      const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+      const local = { x: dx * Math.cos(ang) - dy * Math.sin(ang),
+                      y: dx * Math.sin(ang) + dy * Math.cos(ang) };
+      if (el.tipo === 'via' && Array.isArray(el.puntos) && el.puntos.length >= 2) {
+        for (let j = 1; j < el.puntos.length; j++) {
+          if (distanciaPuntoSegmento(local, el.puntos[j-1], el.puntos[j]) <=
+              Math.max(tolerancia, (Number(el.ancho)||11)/2+4)) return i;
+        }
+        continue;
       }
-      continue;
+      if (el.tipo === 'linea') {
+        const fin = { x: Number(el.x2)-Number(el.x), y: Number(el.y2)-Number(el.y) };
+        if (distanciaPuntoSegmento(local, {x:0,y:0}, fin) <= tolerancia+2) return i;
+        continue;
+      }
+      if (el.tipo === 'cota') {
+        const a={x:Number.isFinite(Number(el.ax))?Number(el.ax):-34,y:Number(el.ay)||0};
+        const b={x:Number.isFinite(Number(el.bx))?Number(el.bx):34,y:Number(el.by)||0};
+        if (distanciaPuntoSegmento(local,a,b)<=tolerancia+3 || (Math.abs(local.x)<=42&&local.y>=-35&&local.y<=8)) return i;
+        continue;
+      }
+      const radio = Math.max(12, obtenerRadioSeleccion(el));
+      if (Math.abs(local.x)<=radio && Math.abs(local.y)<=radio) return i;
     }
-
-    const radio = obtenerRadioSeleccion(el);
-
-    if (
-      Math.abs(localX) <= radio &&
-      Math.abs(localY) <= radio
-    ) {
-      return i;
-    }
-  }
-
-  return -1;
+    return -1;
+  };
+  // Los objetos se dibujan después de las calzadas: deben recibir prioridad al hacer clic.
+  return buscar(false) >= 0 ? buscar(false) : buscar(true);
 }
-
 // ------------------------------------------------------------
 // 15. EVENTOS DEL LIENZO — POINTER EVENTS
 // ------------------------------------------------------------
@@ -1397,8 +1394,8 @@ function inicializarEventosCanvas() {
     // Vértices y extremos editables tienen prioridad sobre el cuerpo.
     verticeViaArrastrado = localizarVerticeViaEnPunto(pt);
     if (verticeViaArrastrado) {
-      verticeViaSeleccionado = { ...verticeViaArrastrado };
       seleccionarElementoParaEdicion(verticeViaArrastrado.idx);
+      verticeViaSeleccionado = { ...verticeViaArrastrado };
       canvas.setPointerCapture(e.pointerId);
       dibujarCroquis();
       return;
@@ -2004,20 +2001,19 @@ function distanciaPuntoSegmento(p, a, b) {
 }
 
 function localizarVerticeViaEnPunto(pt) {
-  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
-    const el = elementosCroquis[i];
-    if (el.tipo !== 'via' || !Array.isArray(el.puntos)) continue;
-    const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
-    for (let j = el.puntos.length - 1; j >= 0; j--) {
-      const p = el.puntos[j];
-      const x = el.x + p.x * Math.cos(-ang) - p.y * Math.sin(-ang);
-      const y = el.y + p.x * Math.sin(-ang) + p.y * Math.cos(-ang);
-      if (Math.hypot(pt.x - x, pt.y - y) <= Math.max(2, 10 / zoomCroquisVial)) return { idx: i, vertice: j };
-    }
+  const i = elementoSeleccionadoIdx;
+  const el = elementosCroquis[i];
+  if (!el || el.tipo !== 'via' || !Array.isArray(el.puntos)) return null;
+  const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+  const tolerancia = Math.max(2, 10 / zoomCroquisVial);
+  for (let j = el.puntos.length - 1; j >= 0; j--) {
+    const p = el.puntos[j];
+    const x = el.x + p.x * Math.cos(-ang) - p.y * Math.sin(-ang);
+    const y = el.y + p.x * Math.sin(-ang) + p.y * Math.cos(-ang);
+    if (Math.hypot(pt.x - x, pt.y - y) <= tolerancia) return { idx: i, vertice: j };
   }
   return null;
-}
- 
+} 
 // Agrega un vértice en el segmento más cercano al doble clic.
 function insertarVerticeViaEnPunto(pt) {
   let mejor = null, distanciaMinima = Math.max(3, 12 / zoomCroquisVial);
