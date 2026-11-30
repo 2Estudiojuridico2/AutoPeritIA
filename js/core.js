@@ -143,7 +143,10 @@ function toggleFechaSistema() {
   const inputDate = document.getElementById('fechaInformeInput');
   if (usarSys) {
     const hoy = new Date();
-    inputDate.value = hoy.toISOString().slice(0, 10);
+    const anio = hoy.getFullYear();
+    const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoy.getDate()).padStart(2, '0');
+    inputDate.value = `${anio}-${mes}-${dia}`;
     inputDate.disabled = true;
   } else {
     inputDate.disabled = false;
@@ -376,8 +379,8 @@ ${tpls.objetos}
 - Al final del informe NO incluyas firma; termina exactamente con:
 Es todo cuanto tengo para informar.-
 
-DATOS FIJOS DEL PERITO:
-Oficial Mayor, Legajo N° 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES.
+DATOS IDENTIFICATORIOS DEL ACTUANTE:
+La identificación institucional y profesional del actuante se incorpora automáticamente en el encabezado desde la plantilla configurada de firma. No agregues ni sustituyas jerarquía, legajo, nombre, título o dependencia dentro del cuerpo del informe.
 
 ESTRUCTURA Y ORDEN OBLIGATORIO DEL CUERPO:
 NO redactes ni repitas el encabezado administrativo, los números de informe, BPM, GAP, referencia de sumario, fecha, destinatario ni párrafo introductorio. Esos datos se insertan automáticamente desde el formulario y no deben ser generados por IA.
