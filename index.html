@@ -269,11 +269,13 @@
           <input type="number" id="alcanceRecorteMetros" value="50" min="5" max="500" step="5" style="width:95px;">
           <small style="color:var(--muted);">Estándar: 50 m. Editable entre 5 y 500 m.</small>
         </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0;">
-          <strong style="font-size:0.82rem;">Zoom del trazado:</strong>
-          <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:42px;" onclick="ajustarZoomCalzada(0.833333)">−</button>
-          <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:42px;" onclick="ajustarZoomCalzada(1.2)">+</button>
-          <small style="color:var(--muted);">Acerca o aleja la geometría importada sin deformar sus proporciones.</small>
+        <div class="zoom-croquis-control">
+          <strong>Zoom continuo del trazado:</strong>
+          <button type="button" class="btn-voice" onclick="establecerZoomCalzada(zoomCroquisVial/1.15)" aria-label="Alejar">−</button>
+          <input id="zoomCroquisControl" type="range" min="0.7" max="5" step="0.05" value="1" oninput="establecerZoomCalzada(this.value)" aria-label="Nivel de zoom del trazado">
+          <button type="button" class="btn-voice" onclick="establecerZoomCalzada(zoomCroquisVial*1.15)" aria-label="Acercar">+</button>
+          <output id="zoomCroquisValor">100%</output>
+          <small>Rango 70–500 %. Conserva proporciones; el ajuste se aplica a la geometría vial importada.</small>
         </div>
         <div id="mapaBaseCABA"></div>
         <div class="btn-group">
@@ -347,6 +349,24 @@
     <div class="croquis-canvas-wrap">
       <canvas id="canvasCroquis" width="820" height="520"></canvas>
       <div class="croquis-sin-escala">CROQUIS ILUSTRATIVO DE EMPLAZAMIENTO, VESTIGIOS, COTAS Y CARTELERÍA VIAL — SIN ESCALA</div>
+    </div>
+    <div class="croquis-formato-panel">
+      <strong>Presentación del Anexo II</strong>
+      <div class="row-3">
+        <div><label for="croquisOrientacion">Orientación</label><select id="croquisOrientacion" onchange="actualizarFichaCroquis()"><option value="portrait">Vertical</option><option value="landscape">Horizontal</option></select></div>
+        <div><label for="croquisPapel">Tamaño de hoja</label><select id="croquisPapel" onchange="actualizarFichaCroquis()"><option value="A4" selected>A4</option><option value="A3">A3</option><option value="A5">A5</option><option value="Letter">Carta</option><option value="Legal">Oficio / Legal</option></select></div>
+        <div><label for="croquisActuante">Actuante / Perito</label><input id="croquisActuante" type="text" placeholder="Jerarquía, nombre y matrícula / LP" oninput="actualizarFichaCroquis()"></div>
+      </div>
+      <div class="croquis-ficha" id="croquisFichaVista">
+        <div><b>Cooperación / Sumario:</b> <span data-ficha="sumario">—</span></div>
+        <div><b>Comisaría:</b> <span data-ficha="comisaria">—</span></div>
+        <div><b>Carátula:</b> <span data-ficha="caratula">—</span></div>
+        <div><b>Fecha:</b> <span data-ficha="fecha">—</span></div>
+        <div><b>Actuante / Perito:</b> <span data-ficha="actuante">—</span></div>
+        <div><b>Lugar del relevamiento:</b> <span data-ficha="lugar">—</span></div>
+        <div class="croquis-firma"><b>Firma:</b><span></span></div>
+        <div class="croquis-area">SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL</div>
+      </div>
     </div>
   </div>
 
