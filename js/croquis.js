@@ -16,6 +16,7 @@ let elementosCroquis = [];
 let elementoSeleccionadoIdx = -1;
 let arrastrandoIdx = -1;
 let verticeViaSeleccionado = null;
+let zoomCroquisVial = 1;
 let offsetArrastre = { x: 0, y: 0 };
 
 let fondoPlanoImg = null;
@@ -31,7 +32,7 @@ const CONFIG_CROQUIS = {
     nombre: 'Simple',
     descripcion: 'Croquis básico de ubicación y elementos principales.',
     herramientas: [
-      'mover', 'vehiculo', 'flecha', 'vestigio',
+      'mover', 'vehiculo', 'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla',
       'cota', 'cartel', 'texto', 'linea', 'via'
     ],
     escalaGrafica: false,
@@ -44,7 +45,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Croquis con cotas, trayectorias y elementos viales.',
     herramientas: [
       'mover', 'vehiculo', 'moto', 'peaton',
-      'flecha', 'vestigio', 'cota', 'cartel',
+      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
       'frenada', 'impacto', 'texto', 'linea', 'via'
     ],
     escalaGrafica: true,
@@ -57,7 +58,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Representación técnica con referencias y mayor detalle.',
     herramientas: [
       'mover', 'vehiculo', 'moto', 'camion', 'peaton',
-      'flecha', 'vestigio', 'cota', 'cartel',
+      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
       'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via'
     ],
     escalaGrafica: true,
@@ -81,6 +82,10 @@ const TIPOS_CROQUIS = {
   impacto: { nombre: 'Punto de impacto', radio: 24 },
   texto: { nombre: 'Referencia', radio: 40 },
   linea: { nombre: 'Línea', radio: 12 },
+  senda: { nombre: 'Senda peatonal', radio: 42 },
+  detencion: { nombre: 'Línea de detención', radio: 30 },
+  flechaVial: { nombre: 'Flecha direccional vial', radio: 38 },
+  dobleAmarilla: { nombre: 'Doble línea amarilla', radio: 42 },
   via: { nombre: 'Tramo vial importado', radio: 20 }
 };
 
@@ -1083,7 +1088,7 @@ async function importarPlanoCallejeroAlLienzo() {
     const metersLng = 111320 * Math.cos(centro.lat * Math.PI / 180);
     // Zoom moderado sobre la intersección: conserva proporciones y centra el punto.
     // 1.35x permite distinguir mejor la calzada sin perder demasiado entorno.
-    const zoomCalzada = 1.35;
+    const zoomCalzada = 1.35 * zoomCroquisVial;
     const escala = Math.min(drawW / (alcanceMetros * 2), drawH / (alcanceMetros * 2)) * zoomCalzada;
 
     const aPuntoCanvas = p => ({
@@ -1817,19 +1822,62 @@ function dibujarRosaNorte(ctx, el) {
 }
 
 function dibujarCartel(ctx, el) {
-  ctx.fillStyle = '#f59e0b';
-  ctx.strokeStyle = '#78350f';
-  ctx.lineWidth = 2;
-
-  ctx.fillRect(-38, -12, 76, 24);
-  ctx.strokeRect(-38, -12, 76, 24);
-
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 10px Arial';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(el.texto, 0, 0, 70);
+  const tipo = String(el.texto || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  ctx.save();
+  ctx.lineWidth = 2.5; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (tipo.includes('PARE')) {
+    ctx.beginPath();
+    for (let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4,x=Math.cos(a)*29,y=Math.sin(a)*29;if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+    ctx.closePath(); ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();
+    ctx.lineWidth=1;ctx.strokeStyle='#991b1b';ctx.stroke();ctx.fillStyle='#ffffff';ctx.font='bold 13px Arial';ctx.fillText('PARE',0,1);
+  } else if (tipo.includes('CEDA')) {
+    ctx.beginPath();ctx.moveTo(-32,-22);ctx.lineTo(32,-22);ctx.lineTo(0,34);ctx.closePath();
+    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 7px Arial';ctx.fillText('CEDA EL',0,-2);ctx.fillText('PASO',0,7);
+  } else if (tipo.includes('CONTRAMANO')) {
+    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();ctx.fillStyle='#ffffff';ctx.fillRect(-18,-5,36,10);
+  } else if (tipo.includes('PROHIBIDO GIRAR')) {
+    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
+    ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(13,10);ctx.lineTo(13,-8);ctx.lineTo(-11,-8);ctx.lineTo(-4,-15);ctx.moveTo(-11,-8);ctx.lineTo(-4,-1);ctx.stroke();
+    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-20,20);ctx.lineTo(20,-20);ctx.stroke();
+  } else if (tipo.includes('VEL. MAXIMA') || tipo.includes('VEL MAXIMA')) {
+    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
+    const numero=(String(el.texto).match(/\d+/)||['40'])[0];ctx.fillStyle='#111827';ctx.font='bold 19px Arial';ctx.fillText(numero,0,1);
+  } else if (tipo.includes('CURVA') || tipo.includes('TRAZA')) {
+    ctx.rotate(Math.PI/4);ctx.fillStyle='#facc15';ctx.strokeStyle='#111827';ctx.fillRect(-22,-22,44,44);ctx.strokeRect(-22,-22,44,44);ctx.rotate(-Math.PI/4);
+    ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-10,12);ctx.quadraticCurveTo(12,12,10,-11);ctx.stroke();ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(10,-14);ctx.lineTo(17,-5);ctx.stroke();
+  } else if (tipo.includes('SEMAFORO')) {
+    ctx.fillStyle='#1f2937';ctx.strokeStyle='#111827';ctx.fillRect(-13,-32,26,64);ctx.strokeRect(-13,-32,26,64);
+    [['#ef4444',-20],['#facc15',0],['#22c55e',20]].forEach(([color,y])=>{ctx.beginPath();ctx.arc(0,y,7,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();});
+  } else if (tipo.includes('SENDA')) {
+    ctx.fillStyle='#2563eb';ctx.strokeStyle='#ffffff';ctx.fillRect(-29,-29,58,58);ctx.strokeRect(-29,-29,58,58);ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(0,-14,5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,9);ctx.moveTo(0,-2);ctx.lineTo(-10,5);ctx.moveTo(0,-2);ctx.lineTo(9,4);ctx.moveTo(0,9);ctx.lineTo(-8,20);ctx.moveTo(0,9);ctx.lineTo(8,20);ctx.stroke();
+  } else {
+    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 8px Arial';ctx.fillText(String(el.texto||'SEÑAL'),0,0,48);
+  }
+  ctx.restore();
 }
+function dibujarSendaPeatonal(ctx) {
+  ctx.save();ctx.fillStyle='#ffffff';ctx.strokeStyle='#d1d5db';ctx.lineWidth=0.8;
+  for(let i=0;i<8;i++){const x=-39+i*11;ctx.fillRect(x,-19,6,38);ctx.strokeRect(x,-19,6,38);}ctx.restore();
+}
+function dibujarLineaDetencion(ctx) {
+  ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(0,24);ctx.stroke();ctx.restore();
+}
+function dibujarFlechaVial(ctx) {
+  ctx.save();ctx.strokeStyle='#ffffff';ctx.fillStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-28,0);ctx.lineTo(25,0);ctx.stroke();ctx.beginPath();ctx.moveTo(9,-13);ctx.lineTo(26,0);ctx.lineTo(9,13);ctx.closePath();ctx.fill();ctx.restore();
+}
+function dibujarDobleAmarilla(ctx) {
+  ctx.save();ctx.strokeStyle='#facc15';ctx.lineWidth=2.5;[-4,4].forEach(y=>{ctx.beginPath();ctx.moveTo(-40,y);ctx.lineTo(40,y);ctx.stroke();});ctx.restore();
+}
+function ajustarZoomCalzada(factor) {
+  const vias=elementosCroquis.filter(el=>el.tipo==='via'&&Array.isArray(el.puntos));
+  if(!vias.length){setEstadoMapa('Primero importá la geometría vial al Anexo II.','var(--warning)');return;}
+  const siguiente=Math.max(0.7,Math.min(3,zoomCroquisVial*factor)),real=siguiente/zoomCroquisVial;
+  const canvas=obtenerElemento('canvasCroquis'),cx=canvas.width/2,cy=canvas.height/2;
+  vias.forEach(el=>{el.x=cx+(el.x-cx)*real;el.y=cy+(el.y-cy)*real;el.puntos.forEach(p=>{p.x*=real;p.y*=real;});el.ancho=(Number(el.ancho)||11)*real;});
+  zoomCroquisVial=siguiente;dibujarCroquis();
+}
+
 
 function dibujarFrenada(ctx, el) {
   ctx.save();
@@ -2128,6 +2176,23 @@ function dibujarLeyendaCroquis(ctx, canvas) {
 // 18. MOTOR PRINCIPAL DE DIBUJO
 // ------------------------------------------------------------
 
+function dibujarEncuentrosCordones(ctx) {
+  const nodos=new Map();
+  elementosCroquis.forEach(el=>{
+    if(el.tipo!=='via'||!Array.isArray(el.puntos))return;
+    const rad=(Number(el.rotacion)||0)*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
+    el.puntos.forEach(p=>{
+      const x=el.x+p.x*c-p.y*s,y=el.y+p.x*s+p.y*c,clave=Math.round(x*2)+':'+Math.round(y*2);
+      if(!nodos.has(clave))nodos.set(clave,{x,y,vias:new Set(),radio:0});
+      const n=nodos.get(clave);n.vias.add(el.id);n.radio=Math.max(n.radio,(Number(el.ancho)||11)/2+2);
+    });
+  });
+  nodos.forEach(n=>{
+    if(n.vias.size<2)return;
+    ctx.save();ctx.beginPath();ctx.arc(n.x,n.y,n.radio,0,Math.PI*2);ctx.fillStyle='#f1f5f9';ctx.fill();ctx.restore();
+  });
+}
+
 function dibujarCroquis() {
   const canvas = obtenerElemento('canvasCroquis');
 
@@ -2192,8 +2257,17 @@ function dibujarCroquis() {
     });
   }
 
-  // Elementos.
+  // Se dibujan primero todas las calzadas.
   elementosCroquis.forEach((el, idx) => {
+    if(el.tipo!=='via')return;
+    ctx.save();ctx.translate(el.x,el.y);ctx.rotate(((el.rotacion||0)*Math.PI)/180);
+    dibujarVia(ctx,el,idx===elementoSeleccionadoIdx);ctx.restore();
+  });
+  dibujarEncuentrosCordones(ctx);
+
+  // El resto de los elementos queda por encima de la calzada.
+  elementosCroquis.forEach((el, idx) => {
+    if(el.tipo==='via')return;
     ctx.save();
 
     ctx.translate(el.x, el.y);
@@ -2259,9 +2333,10 @@ function dibujarCroquis() {
         dibujarLinea(ctx, el);
         break;
 
-      case 'via':
-        dibujarVia(ctx, el, idx === elementoSeleccionadoIdx);
-        break;
+      case 'senda': dibujarSendaPeatonal(ctx); break;
+      case 'detencion': dibujarLineaDetencion(ctx); break;
+      case 'flechaVial': dibujarFlechaVial(ctx); break;
+      case 'dobleAmarilla': dibujarDobleAmarilla(ctx); break;
     }
 
     // Selección visual.
