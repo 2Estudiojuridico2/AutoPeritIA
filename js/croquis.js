@@ -31,7 +31,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Croquis básico de ubicación y elementos principales.',
     herramientas: [
       'mover', 'vehiculo', 'flecha', 'vestigio',
-      'cota', 'cartel', 'texto', 'linea'
+      'cota', 'cartel', 'texto', 'linea', 'via'
     ],
     escalaGrafica: false,
     leyenda: false,
@@ -44,7 +44,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'peaton',
       'flecha', 'vestigio', 'cota', 'cartel',
-      'frenada', 'impacto', 'texto', 'linea'
+      'frenada', 'impacto', 'texto', 'linea', 'via'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -57,7 +57,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'camion', 'peaton',
       'flecha', 'vestigio', 'cota', 'cartel',
-      'frenada', 'arrastre', 'impacto', 'texto', 'linea'
+      'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -79,7 +79,8 @@ const TIPOS_CROQUIS = {
   arrastre: { nombre: 'Arrastre', radio: 40 },
   impacto: { nombre: 'Punto de impacto', radio: 24 },
   texto: { nombre: 'Referencia', radio: 40 },
-  linea: { nombre: 'Línea', radio: 12 }
+  linea: { nombre: 'Línea', radio: 12 },
+  via: { nombre: 'Tramo vial importado', radio: 20 }
 };
 
 
@@ -1049,89 +1050,91 @@ async function importarPlanoCallejeroAlLienzo() {
     return;
   }
 
-  const hayPuntoSeleccionado =
-    ultimaInterseccionInfo &&
+  const hayPuntoSeleccionado = ultimaInterseccionInfo &&
     normalizarCoordenada(ultimaInterseccionInfo.lat) !== null &&
     normalizarCoordenada(ultimaInterseccionInfo.lng) !== null;
 
-  // Prioridad al marcador elegido. Solo si no existe se usa el centro
-  // visible del mapa.
   const centro = hayPuntoSeleccionado
-    ? {
-        lat: Number(ultimaInterseccionInfo.lat),
-        lng: Number(ultimaInterseccionInfo.lng)
-      }
+    ? { lat: Number(ultimaInterseccionInfo.lat), lng: Number(ultimaInterseccionInfo.lng) }
     : mapaLeaflet.getCenter();
 
-  const lugarTexto = obtenerTextoLugar();
-
-  setEstadoMapa(
-    'Obteniendo las calles reales alrededor del punto seleccionado...',
-    'var(--warning)'
-  );
-
-  const canvasTemp = document.createElement('canvas');
-  canvasTemp.width = 1200;
-  canvasTemp.height = 760;
-
-  const ctx = canvasTemp.getContext('2d');
-
-  if (!ctx) {
-    setEstadoMapa('No se pudo crear el lienzo auxiliar.', 'var(--danger)');
-    return;
-  }
+  setEstadoMapa('Obteniendo geometría vial editable...', 'var(--warning)');
 
   try {
     const inputAlcance = obtenerElemento('alcanceRecorteMetros');
-    const alcanceMetros = Math.max(5, Math.min(500,
-      Number(inputAlcance?.value) || 50
-    ));
+    const alcanceMetros = Math.max(5, Math.min(500, Number(inputAlcance?.value) || 50));
     if (inputAlcance) inputAlcance.value = String(alcanceMetros);
 
-    const ways = await obtenerCallesCercanasOverpass(
-      centro.lat,
-      centro.lng,
-      alcanceMetros
+    const ways = await obtenerCallesCercanasOverpass(centro.lat, centro.lng, alcanceMetros);
+    const validas = ways.filter(w =>
+      Array.isArray(w.geometry) &&
+      w.geometry.filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))).length >= 2
     );
+    if (!validas.length) throw new Error('No se encontraron segmentos viales editables para el punto.');
 
-    const waysValidas = ways.filter(way =>
-      Array.isArray(way.geometry) &&
-      way.geometry.filter(punto =>
-        Number.isFinite(Number(punto.lat)) &&
-        Number.isFinite(Number(punto.lon))
-      ).length >= 2
-    );
+    const width = 1200, height = 760;
+    const topMargin = 42, bottomMargin = 48, sideMargin = 35;
+    const drawW = width - sideMargin * 2;
+    const drawH = height - topMargin - bottomMargin;
+    const metersLat = 111320;
+    const metersLng = 111320 * Math.cos(centro.lat * Math.PI / 180);
+    const escala = Math.min(drawW / (alcanceMetros * 2), drawH / (alcanceMetros * 2));
 
-    // Nunca se modifica el lienzo con una respuesta vacía.
-    if (!waysValidas.length) {
-      throw new Error('Overpass no devolvió segmentos viales utilizables para el punto seleccionado.');
-    }
+    const aPuntoCanvas = p => ({
+      x: sideMargin + drawW / 2 + (Number(p.lon) - centro.lng) * metersLng * escala,
+      y: topMargin + drawH / 2 - (Number(p.lat) - centro.lat) * metersLat * escala
+    });
 
-    dibujarCallesRealesEnCanvas(
-      ctx,
-      canvasTemp.width,
-      canvasTemp.height,
-      centro.lat,
-      centro.lng,
-      waysValidas,
-      lugarTexto,
-      alcanceMetros
-    );
+    const nuevos = [];
+    validas.forEach((way, indice) => {
+      const puntosAbsolutos = way.geometry
+        .filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)))
+        .map(aPuntoCanvas);
+      if (puntosAbsolutos.length < 2) return;
 
-    // Transferencia directa canvas-a-canvas: elimina la etapa asíncrona
-    // canvas -> PNG data URL -> Image que podía dejar el fondo sin cargar.
-    fondoPlanoImg = canvasTemp;
+      const minX = Math.min(...puntosAbsolutos.map(p => p.x));
+      const maxX = Math.max(...puntosAbsolutos.map(p => p.x));
+      const minY = Math.min(...puntosAbsolutos.map(p => p.y));
+      const maxY = Math.max(...puntosAbsolutos.map(p => p.y));
+      const x = (minX + maxX) / 2;
+      const y = (minY + maxY) / 2;
+      const highway = way.tags?.highway || 'residential';
+      const ancho = /^(motorway|trunk|primary|secondary)$/.test(highway) ? 18 : 11;
+
+      nuevos.push({
+        id: 'via-osm-' + (way.id || indice) + '-' + Date.now(),
+        tipo: 'via',
+        x, y,
+        puntos: puntosAbsolutos.map(p => ({ x: p.x - x, y: p.y - y })),
+        nombre: way.tags?.name || '',
+        highway,
+        ancho,
+        texto: way.tags?.name || '',
+        rotacion: 0,
+        origen: 'OpenStreetMap',
+        osmId: way.id || null
+      });
+    });
+
+    if (!nuevos.length) throw new Error('La respuesta cartográfica no contiene geometrías válidas.');
+
+    // El mapa se incorpora como objetos vectoriales independientes.
+    // Cada tramo conserva sus vértices y puede moverse o editarse.
+    elementosCroquis.push(...nuevos);
+    elementoSeleccionadoIdx = -1;
+    fondoPlanoImg = null;
     dibujarCroquis();
+
     setEstadoMapa(
-      'Trazado vial real transferido al Anexo II: ' +
-      waysValidas.length + ' segmentos. Centro: ' +
-      centro.lat.toFixed(5) + ', ' + centro.lng.toFixed(5) + '.',
+      'Se incorporaron ' + nuevos.length +
+      ' tramos viales editables. Seleccioná Mover / Arrastrar para desplazar un tramo o uno de sus vértices.',
       'var(--success)'
     );
   } catch (error) {
-    console.error('Error importando el trazado vial:', error);
+    console.error('Error importando geometría vial editable:', error);
     setEstadoMapa(
-      'No se obtuvo el trazado vial: ' + (error.message || 'error desconocido') + '. El lienzo no fue modificado.',
+      'No se pudo importar el trazado editable: ' + (error.message || 'error desconocido') +
+      '. No se modificó el croquis.',
       'var(--danger)'
     );
   }
@@ -1333,6 +1336,17 @@ function localizarElementoEnPunto(pt) {
     const localY =
       dx * Math.sin(angulo) + dy * Math.cos(angulo);
 
+    if (el.tipo === 'via' && Array.isArray(el.puntos)) {
+      const puntos = el.puntos.map(p => ({
+        x: p.x * Math.cos(-angulo) - p.y * Math.sin(-angulo) + el.x,
+        y: p.x * Math.sin(-angulo) + p.y * Math.cos(-angulo) + el.y
+      }));
+      for (let j = 1; j < puntos.length; j++) {
+        if (distanciaPuntoSegmento(pt, puntos[j - 1], puntos[j]) <= 9) return i;
+      }
+      continue;
+    }
+
     const radio = obtenerRadioSeleccion(el);
 
     if (
@@ -1360,6 +1374,7 @@ function inicializarEventosCanvas() {
   canvas.style.touchAction = 'none';
 
   let extremoCotaArrastrado = null;
+  let verticeViaArrastrado = null;
 
   function onDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
@@ -1371,6 +1386,13 @@ function inicializarEventosCanvas() {
     if (!pt) return;
 
     if (herramientaActual === 'mover') {
+      verticeViaArrastrado = localizarVerticeViaEnPunto(pt);
+      if (verticeViaArrastrado) {
+        elementoSeleccionadoIdx = verticeViaArrastrado.idx;
+        canvas.setPointerCapture(e.pointerId);
+        dibujarCroquis();
+        return;
+      }
       extremoCotaArrastrado = localizarExtremoCotaEnPunto(pt);
       if (extremoCotaArrastrado) {
         elementoSeleccionadoIdx = extremoCotaArrastrado.idx;
@@ -1462,6 +1484,20 @@ function inicializarEventosCanvas() {
   }
 
   function onMove(e) {
+    if (verticeViaArrastrado) {
+      e.preventDefault();
+      const p = getCanvasCoords(e);
+      if (!p) return;
+      const el = elementosCroquis[verticeViaArrastrado.idx];
+      if (!el) return;
+      const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+      const dx = p.x - el.x, dy = p.y - el.y;
+      const localX = dx * Math.cos(ang) - dy * Math.sin(ang);
+      const localY = dx * Math.sin(ang) + dy * Math.cos(ang);
+      el.puntos[verticeViaArrastrado.vertice] = { x: localX, y: localY };
+      dibujarCroquis();
+      return;
+    }
     if (extremoCotaArrastrado) {
       e.preventDefault();
       const p = getCanvasCoords(e);
@@ -1508,6 +1544,7 @@ function inicializarEventosCanvas() {
 
   function onUp(e) {
     extremoCotaArrastrado = null;
+    verticeViaArrastrado = null;
     if (lineaEnCurso) {
       const linea = lineaEnCurso;
       lineaEnCurso = null;
@@ -1843,6 +1880,83 @@ function dibujarImpacto(ctx, el) {
   ctx.fillText(el.texto, 0, 25);
 }
 
+function dibujarVia(ctx, el, seleccionado = false) {
+  if (!Array.isArray(el.puntos) || el.puntos.length < 2) return;
+  const avenida = /^(motorway|trunk|primary|secondary)$/.test(el.highway || '');
+  const ancho = Number(el.ancho) || (avenida ? 18 : 11);
+  const trazar = () => {
+    ctx.beginPath();
+    el.puntos.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+  };
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  trazar();
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = ancho + 3;
+  ctx.stroke();
+  trazar();
+  ctx.strokeStyle = avenida ? '#e2e8f0' : '#f1f5f9';
+  ctx.lineWidth = ancho;
+  ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([7, 6]);
+  trazar();
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  if (el.nombre) {
+    const medio = el.puntos[Math.floor(el.puntos.length / 2)];
+    ctx.font = 'bold 10px Arial';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.strokeText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
+    ctx.fillStyle = '#334155';
+    ctx.fillText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
+  }
+  if (seleccionado) {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 1.5;
+    el.puntos.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+  ctx.restore();
+}
+
+function distanciaPuntoSegmento(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const largo2 = dx * dx + dy * dy;
+  if (!largo2) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / largo2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function localizarVerticeViaEnPunto(pt) {
+  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+    const el = elementosCroquis[i];
+    if (el.tipo !== 'via' || !Array.isArray(el.puntos)) continue;
+    const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+    for (let j = el.puntos.length - 1; j >= 0; j--) {
+      const p = el.puntos[j];
+      const x = el.x + p.x * Math.cos(-ang) - p.y * Math.sin(-ang);
+      const y = el.y + p.x * Math.sin(-ang) + p.y * Math.cos(-ang);
+      if (Math.hypot(pt.x - x, pt.y - y) <= 9) return { idx: i, vertice: j };
+    }
+  }
+  return null;
+}
+
 function dibujarLinea(ctx, el) {
   ctx.save();
   ctx.strokeStyle = '#0f172a';
@@ -2071,10 +2185,14 @@ function dibujarCroquis() {
       case 'linea':
         dibujarLinea(ctx, el);
         break;
+
+      case 'via':
+        dibujarVia(ctx, el, idx === elementoSeleccionadoIdx);
+        break;
     }
 
     // Selección visual.
-    if (idx === elementoSeleccionadoIdx) {
+    if (idx === elementoSeleccionadoIdx && el.tipo !== 'via') {
       ctx.strokeStyle = '#ef4444';
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1.5;
