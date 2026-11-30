@@ -327,6 +327,16 @@
           </div>
         </div>
 
+        <div class="row-2 croquis-escala-control">
+          <div>
+            <label for="croquisEscala">Tamaño gráfico del elemento seleccionado</label>
+            <input type="range" id="croquisEscala" min="50" max="150" step="5" value="100" oninput="actualizarEscalaVisualSeleccionada(this.value)">
+          </div>
+          <div class="croquis-escala-valor">
+            <label>Escala individual</label>
+            <output id="croquisEscalaValor">100%</output>
+          </div>
+        </div>
         <div class="row-2">
           <div>
             <label>Condición / Observación del Croquis:</label>
@@ -358,12 +368,17 @@
         <div><label for="croquisActuante">Actuante / Perito</label><input id="croquisActuante" type="text" placeholder="Jerarquía, nombre y matrícula / LP" oninput="actualizarFichaCroquis()"></div>
       </div>
       <div class="croquis-ficha" id="croquisFichaVista">
-        <div><b>Cooperación / Sumario:</b> <span data-ficha="sumario">—</span></div>
-        <div><b>Comisaría:</b> <span data-ficha="comisaria">—</span></div>
-        <div><b>Carátula:</b> <span data-ficha="caratula">—</span></div>
+        <div><b>Informe:</b> <span data-ficha="informe">—</span></div>
         <div><b>Fecha:</b> <span data-ficha="fecha">—</span></div>
-        <div><b>Actuante / Perito:</b> <span data-ficha="actuante">—</span></div>
-        <div><b>Lugar del relevamiento:</b> <span data-ficha="lugar">—</span></div>
+        <div><b>Sumario:</b> <span data-ficha="sumario">—</span></div>
+        <div><b>Comisaría:</b> <span data-ficha="comisaria">—</span></div>
+        <div><b>Fiscalía:</b> <span data-ficha="fiscalia">—</span></div>
+        <div><b>Carátula:</b> <span data-ficha="caratula">—</span></div>
+        <div class="croquis-ficha-completo"><b>Cooperación:</b> <span data-ficha="cooperacion">—</span></div>
+        <div class="croquis-ficha-completo"><b>Actuante / Perito:</b> <span data-ficha="actuante">—</span></div>
+        <div class="croquis-ficha-completo"><b>Efectivo de consigna:</b> <span data-ficha="consigna">—</span></div>
+        <div class="croquis-ficha-completo"><b>Lugar:</b> <span data-ficha="lugar">—</span></div>
+        <div class="croquis-ficha-completo"><b>Condición:</b> <span data-ficha="condicion">—</span></div>
         <div class="croquis-firma"><b>Firma:</b><span></span></div>
         <div class="croquis-area">SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL</div>
       </div>
