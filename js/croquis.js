@@ -1924,9 +1924,15 @@ function dibujarVia(ctx, el, seleccionado = false) {
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#dc2626';
     ctx.lineWidth = 1.5;
-    el.puntos.forEach(p => {
+    el.puntos.forEach((p, indice) => {
+      const esVerticeActivo =
+        verticeViaSeleccionado &&
+        elementosCroquis[verticeViaSeleccionado.idx] === el &&
+        verticeViaSeleccionado.vertice === indice;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, esVerticeActivo ? 6 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = esVerticeActivo ? '#facc15' : '#ffffff';
+      ctx.strokeStyle = esVerticeActivo ? '#92400e' : '#dc2626';
       ctx.fill();
       ctx.stroke();
     });
