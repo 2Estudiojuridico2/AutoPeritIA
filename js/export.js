@@ -230,56 +230,58 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
 }
 
 function construirHTMLCroquisAnexo(usarRutaMHTML) {
-  dibujarCroquis();
-  const imgData = document.getElementById('canvasCroquis').toDataURL('image/png');
-  const tpls = getTemplates();
+  const imgData = capturarCroquisParaExportacion();
   const headerHTML = generarHeaderHTML();
-  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
-
-  const numInf = document.getElementById('numInforme').value || '[XXXX]';
-  const sumInf = document.getElementById('sumario').value || 'N/A';
-  const cv = document.getElementById('comisaria').value || '[XX]';
-  const fisc = document.getElementById('fiscalia').value || 'OESTE';
-  const carat = document.getElementById('caratula').value || 'LESIONES CULPOSAS';
-  const lugar = document.getElementById('lugarHecho').value || '[Completar]';
-  const cond = document.getElementById('croquisCondicion').value || '';
-  const coop = document.getElementById('croquisCooperacion').value || '';
-  const orientacionCroquis = document.getElementById('croquisOrientacion')?.value || 'portrait';
-  const maxAlturaImagen = orientacionCroquis === 'landscape' ? '100mm' : '130mm';
-  const fechaOriginal = document.getElementById('fechaInformeInput')?.value || '';
-  const fechaCroquis = fechaOriginal
-    ? fechaOriginal.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$3/$2/$1')
+  const leer = id => document.getElementById(id)?.value?.trim() || '';
+  const numInf = leer('numInforme') || '[XXXX]';
+  const sumInf = leer('sumario') || 'N/A';
+  const cv = leer('comisaria') || '[XX]';
+  const fisc = leer('fiscalia') || '—';
+  const carat = leer('caratula') || '—';
+  const lugar = leer('lugarHecho') || '—';
+  const cond = leer('croquisCondicion') || '—';
+  const coop = leer('croquisCooperacion') || '—';
+  const consigna = leer('consigna') || '—';
+  const actuante = leer('croquisActuante') || '—';
+  const orientacionCroquis = leer('croquisOrientacion') || 'portrait';
+  const anchoRotulo = orientacionCroquis === 'landscape' ? '54%' : '48%';
+  const maxAlturaImagen = orientacionCroquis === 'landscape' ? '145mm' : '205mm';
+  const fechaRaw = leer('fechaInformeInput');
+  const fecha = fechaRaw
+    ? fechaRaw.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
     : (document.getElementById('usarFechaSistema')?.checked
         ? new Intl.DateTimeFormat('es-AR').format(new Date())
-        : 'No consignada');
+        : '—');
   const srcImg = usarRutaMHTML ? 'file:///C:/pericia_croquis_anexo2.png' : imgData;
 
   return `
-    <div class="pagina-anexo">
-      <div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:6pt;">${headerHTML}</div>
-      <p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:12pt; margin:0 0 2pt;">ANEXO II — CROQUIS ILUSTRATIVO</p>
-      <p style="text-align:center; font-weight:bold; font-size:12pt; line-height:1.5; margin:0 0 6pt;">(SIN ESCALA — ESQUEMA ORIENTATIVO DE UBICACIÓN, VESTIGIOS, COTAS Y CARTELERÍA)</p>
-      <p style="font-size:12pt; margin:0 0 6pt; line-height:1.5;">
-        <b>Informe Técnico N°:</b> ${escapeHTML(numInf)}/2026 &nbsp;|&nbsp;
-        <b>Sumario N°:</b> ${escapeHTML(sumInf)}/2026 &nbsp;|&nbsp;
-        <b>CV:</b> ${escapeHTML(cv)} &nbsp;|&nbsp;
-        <b>Fiscalía:</b> UFLA ${escapeHTML(fisc)} &nbsp;|&nbsp;
-        <b>Carátula:</b> ${escapeHTML(carat)}<br>
-        <b>Lugar del Relevamiento:</b> ${escapeHTML(lugar)}
-        ${cond ? `<br><b>Condición constatada:</b> ${escapeHTML(cond)}` : ''}
-        ${coop ? `<br><b>Cooperación / Diligencia:</b> ${escapeHTML(coop)}` : ''}
-      </p>
-      <div class="croquis-marco">
-        <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''} style="width:100%; max-height:${maxAlturaImagen}; object-fit:contain;">
+    <div class="pagina-anexo croquis-anexo-pagina">
+      <div class="croquis-encabezado">${headerHTML}</div>
+      <div class="croquis-titulo-anexo">ANEXO II — CROQUIS ILUSTRATIVO</div>
+      <div class="croquis-marco-export">
+        <img src="${srcImg}" ${usarRutaMHTML ? 'width="620" height="390"' : ''}
+          style="display:block;width:100%;height:auto;max-height:${maxAlturaImagen};object-fit:contain;margin:0 auto;">
       </div>
-      <table class="croquis-datos" style="width:100%;border-collapse:collapse;margin-top:7pt;font-size:12pt;line-height:1.5;">
-        <tr><td><b>Cooperación / Sumario:</b> ${escapeHTML([coop, sumInf].filter(Boolean).join(' / '))}</td><td><b>Comisaría:</b> ${escapeHTML(cv)}</td></tr>
-        <tr><td colspan="2"><b>Carátula:</b> ${escapeHTML(carat)}</td></tr>
-        <tr><td colspan="2"><b>Fecha:</b> ${escapeHTML(fechaCroquis)}</td></tr>
-        <tr><td colspan="2"><b>Actuante / Perito:</b> ${escapeHTML(document.getElementById('croquisActuante')?.value||'')}</td></tr>
-        <tr><td colspan="2"><b>Lugar del relevamiento:</b> ${escapeHTML(lugar)}</td></tr>
-        <tr><td colspan="2" class="croquis-firma-word" style="height:48pt;text-align:right;vertical-align:bottom;"><b>Firma:</b><br>____________________________</td></tr>
-        <tr><td colspan="2" class="croquis-area-word" style="text-align:center;font-weight:bold;">SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL</td></tr>
+      <table class="croquis-rotulo-export" style="width:${anchoRotulo};max-width:520px;margin:4pt 0 0 auto;border-collapse:collapse;font-family:'Times New Roman',Times,serif;font-size:9pt;line-height:1;">
+        <tr>
+          <td><b>Informe:</b> ${escapeHTML(numInf)}</td>
+          <td><b>Fecha:</b> ${escapeHTML(fecha)}</td>
+        </tr>
+        <tr>
+          <td><b>Sumario:</b> ${escapeHTML(sumInf)}</td>
+          <td><b>Comisaría:</b> ${escapeHTML(cv)}</td>
+        </tr>
+        <tr>
+          <td><b>Fiscalía:</b> UFLA ${escapeHTML(fisc)}</td>
+          <td><b>Carátula:</b> ${escapeHTML(carat)}</td>
+        </tr>
+        <tr><td colspan="2"><b>Cooperación:</b> ${escapeHTML(coop)}</td></tr>
+        <tr><td colspan="2"><b>Actuante / Perito:</b> ${escapeHTML(actuante)}</td></tr>
+        <tr><td colspan="2"><b>Efectivo de consigna:</b> ${escapeHTML(consigna)}</td></tr>
+        <tr><td colspan="2"><b>Lugar:</b> ${escapeHTML(lugar)}</td></tr>
+        <tr><td colspan="2"><b>Condición:</b> ${escapeHTML(cond)}</td></tr>
+        <tr><td colspan="2" class="croquis-firma-rotulo"><b>Firma:</b> ______________________________</td></tr>
+        <tr><td colspan="2" class="croquis-area-rotulo">SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL</td></tr>
       </table>
     </div>`;
 }
@@ -331,13 +333,25 @@ function descargarWordSoloAnexo() {
 function descargarWordSoloCroquis() {
   dibujarCroquis();
   if(typeof actualizarFichaCroquis==='function')actualizarFichaCroquis();
-  const dataUrl = document.getElementById('canvasCroquis').toDataURL('image/png');
+  const dataUrl = capturarCroquisParaExportacion();
   const htmlCroquis = construirHTMLCroquisAnexo(true);
   const papel=document.getElementById('croquisPapel')?.value||'A4';
   const orientacion=document.getElementById('croquisOrientacion')?.value||'portrait';
   const dimensiones={A4:'21cm 29.7cm',A3:'29.7cm 42cm',A5:'14.8cm 21cm',Letter:'21.59cm 27.94cm',Legal:'21.59cm 35.56cm'};
   const tamano=dimensiones[papel]||dimensiones.A4;
-  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionCroquis { size: ${tamano} ${orientacion}; margin: 1.2cm; } div.SectionCroquis { page: SectionCroquis; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height:1.5; color: #000; } .pagina-anexo{font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5}.croquis-marco{border:1.5pt solid #111;padding:5pt;text-align:center}.croquis-marco img{width:100%;max-height: ${orientacion==='landscape'?'155mm':'185mm'};object-fit:contain}.croquis-datos{border:1pt solid #111;padding:7pt;margin-top:7pt;display:table;width:100%;border-collapse:collapse}.croquis-datos td{border:.5pt solid #777;padding:4pt;vertical-align:top}.croquis-firma-word{height:45pt;text-align:right;vertical-align:bottom}.croquis-area-word{text-align:center;font-weight:bold;border-top:1pt solid #111;padding-top:5pt}</style></head><body><div class="SectionCroquis">${htmlCroquis}</div></body></html>`;
+  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>
+  @page SectionCroquis { size: ${tamano} ${orientacion}; margin: 1.2cm; }
+  div.SectionCroquis { page: SectionCroquis; }
+  body { font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;color:#000;margin:0; }
+  .pagina-anexo{font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;page-break-inside:avoid}
+  .croquis-encabezado{text-align:center;font-size:10pt;line-height:1.1;margin-bottom:3pt}
+  .croquis-titulo-anexo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 4pt}
+  .croquis-marco-export{border:1pt solid #111;padding:3pt;text-align:center;width:100%;box-sizing:border-box}
+  .croquis-rotulo-export{font-family:"Times New Roman",Times,serif;font-size:9pt;line-height:1;border:1pt solid #222;border-collapse:collapse;width:48%;margin:4pt 0 0 auto}
+  .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
+  .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom!important}
+  .croquis-area-rotulo{text-align:center;font-size:8.5pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
+  </style></head><body><div class="SectionCroquis">${htmlCroquis}</div></body></html>`;
   const mhtmlFinal = envolverEnMHTML(htmlCompleto, [{
     dataUrl,
     location: 'file:///C:/pericia_croquis_anexo2.png',
