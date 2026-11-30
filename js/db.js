@@ -129,6 +129,10 @@ function guardarEnBD(silencioso = false) {
     croquisElementos: elementosCroquis,
     croquisCondicion: document.getElementById('croquisCondicion').value,
     croquisCooperacion: document.getElementById('croquisCooperacion').value,
+    croquisActuante: document.getElementById('croquisActuante')?.value || '',
+    croquisOrientacion: document.getElementById('croquisOrientacion')?.value || 'portrait',
+    croquisPapel: document.getElementById('croquisPapel')?.value || 'A4',
+    croquisZoom: Number(document.getElementById('zoomCroquisControl')?.value || 1),
     croquisFijadoDataUrl: croquisFijadoDataUrl
   };
   informeActualId = registro.id;
@@ -222,7 +226,12 @@ function cargarDesdeBD(id) {
     elementosCroquis = r.croquisElementos || [];
     if (r.croquisCondicion) document.getElementById('croquisCondicion').value = r.croquisCondicion;
     if (r.croquisCooperacion) document.getElementById('croquisCooperacion').value = r.croquisCooperacion;
+    if (document.getElementById('croquisActuante')) document.getElementById('croquisActuante').value = r.croquisActuante || '';
+    if (document.getElementById('croquisOrientacion')) document.getElementById('croquisOrientacion').value = r.croquisOrientacion || 'portrait';
+    if (document.getElementById('croquisPapel')) document.getElementById('croquisPapel').value = r.croquisPapel || 'A4';
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
+    if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom || 1);
+    if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
     dibujarCroquis();
     recalcularFojasTotales();
     renderizarGaleria();
@@ -243,7 +252,11 @@ function nuevoInforme() {
   textoEditadoManualmente = false;
   croquisFijadoDataUrl = null;
   elementosCroquis = [];
-  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion'].forEach(id => document.getElementById(id).value = '');
+  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
+  if(document.getElementById('croquisOrientacion'))document.getElementById('croquisOrientacion').value='portrait';
+  if(document.getElementById('croquisPapel'))document.getElementById('croquisPapel').value='A4';
+  if(typeof establecerZoomCalzada==='function')establecerZoomCalzada(1);
+  if(typeof actualizarFichaCroquis==='function')actualizarFichaCroquis();
   document.getElementById('caratula').value = 'LESIONES CULPOSAS';
   document.getElementById('usarFechaSistema').checked = true;
   toggleFechaSistema();
