@@ -272,6 +272,46 @@ function toggleDictado() {
   }
 }
 
+function construirEncabezadoAdministrativoInforme(fechaEscrito) {
+  const leer = id => document.getElementById(id)?.value?.trim() || '';
+  const numInforme = leer('numInforme') || '[Completar]';
+  const bpm = leer('bpm');
+  const gap = leer('gap');
+  const sumario = leer('sumario') || '[Completar]';
+  const comisaria = leer('comisaria') || '[Completar]';
+  const fiscalia = leer('fiscalia') || '[Completar]';
+  const caratula = leer('caratula') || '[Completar]';
+  const tpls = getTemplates();
+  const firma = String(tpls.firma || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const identificacion = firma.slice(0, 2).join(', ') ||
+    'Personal actuante de la Sección Investigación Científica Vial';
+
+  const lineas = [
+    `Informe Técnico Vial preliminar Nro. ${numInforme}`,
+    bpm ? `BPM: ${bpm}` : '',
+    gap ? `GAP: ${gap}` : '',
+    `Ref. Srio. ${sumario}`,
+    '',
+    `Ciudad Autónoma de Buenos Aires, ${fechaEscrito}.`,
+    '',
+    'Sr. jefe',
+    'División Ingeniería Vial',
+    'Ciudad Autónoma de Buenos Aires',
+    'S/D',
+    '',
+    `Quien suscribe, ${identificacion}, perteneciente a la Sección Investigación Científica Vial de la División Ingeniería Vial de la POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud. en el marco de las actuaciones sumariales Nro. ${sumario}, caratuladas "${caratula}", con intervención de la Fiscalía UFLA ${fiscalia}, Comisaría Vecinal ${comisaria}, a fin de elevar el resultado de la tarea efectuada.`
+  ];
+  return lineas.filter((linea, indice) => linea !== '' || (indice > 0 && lineas[indice - 1] !== '')).join('\n');
+}
+
+function extraerCuerpoInformeGenerado(texto) {
+  const limpio = String(texto || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+  const inicio = limpio.search(/(?:^|\n)\s*(?:(?:I|1)\.\s*)?(?:OBJETO DEL INFORME|OBJETOS DE LA INSPECCIÓN)\b/i);
+  if (inicio >= 0) return limpio.slice(inicio).trim();
+  // Compatibilidad con respuestas que omitan el primer título, sin tocar los datos restantes.
+  return limpio.replace(/^\s*(?:INFORME TÉCNICO[^\n]*\n|BPM:[^\n]*\n|GAP:[^\n]*\n|Ref\. Srio\.[^\n]*\n|Ciudad Autónoma de Buenos Aires[^\n]*\n|Sr\. jefe[^\n]*\n|División Ingeniería Vial[^\n]*\n|S\/D[^\n]*\n)+/i, '').trim();
+}
+
 async function generarInforme() {
   if (textoEditadoManualmente) {
     const seguir = confirm('Ya realizaste ediciones manuales en el texto del informe. ¿Deseás regenerar con IA de todos modos?');
@@ -305,25 +345,16 @@ TEXTOS GENÉRICOS LITERALES OBLIGATORIOS:
 - En OBJETOS DE LA INSPECCIÓN:
 ${tpls.objetos}
 
-- En el párrafo de remisión dentro de CONCLUSIÓN:
-${tpls.remision}
-
 - Al final del informe NO incluyas firma; termina exactamente con:
 Es todo cuanto tengo para informar.-
 
 DATOS FIJOS DEL PERITO:
 Oficial Mayor, Legajo N° 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES.
 
-ESTRUCTURA Y ORDEN OBLIGATORIO (SIN membrete superior y SIN asteriscos ni numerales Markdown):
-INFORME TÉCNICO N° [XXXX]/2026.
-Ciudad Autónoma de Buenos Aires, ${fechaEscrito}.
-
-AL SEÑOR JEFE DE SECCIÓN INVESTIGACIÓN CIENTÍFICA VIAL.
-S......................./.......................D.
-
-[Párrafo introductorio completo siguiendo el modelo oficial con sumario, comisaría, carátula, fiscalía y enumeración exacta de los rodados peritados]
-
-OBJETOS DE LA INSPECCIÓN
+ESTRUCTURA Y ORDEN OBLIGATORIO DEL CUERPO:
+NO redactes ni repitas el encabezado administrativo, los números de informe, BPM, GAP, referencia de sumario, fecha, destinatario ni párrafo introductorio. Esos datos se insertan automáticamente desde el formulario y no deben ser generados por IA.
+Comenzá directamente con el título "OBJETOS DE LA INSPECCIÓN" y continuá con las secciones siguientes, respetando su orden.
+No agregues membretes, datos identificatorios ni líneas administrativas dentro del cuerpo.
 [Texto genérico]
 
 ELEMENTOS OFRECIDOS PARA ESTUDIO
@@ -341,14 +372,25 @@ Tras la correspondiente fijación fotográfica de los rodados, se procedió al e
 La totalidad de las constataciones periciales fueron practicadas sobre las unidades inmovilizadas en el lugar de relevamiento.
 
 CONCLUSIÓN
-[Análisis técnico estricto de compatibilidad física y mecánica de los daños constatados]
-Las descripciones vertidas en el presente cuerpo del informe recogen la totalidad de los daños y vestigios constatados en el lugar. Se adjunta el correspondiente anexo fotográfico ilustrativo.-
-[Texto genérico de remisión]
+Redactá únicamente una mención general y breve de los daños visibles que ya fueron descriptos en el apartado correspondiente. No repitas el detalle de cada daño ni agregues daños nuevos. No realices ni afirmes compatibilidad física o mecánica, reconstrucción de la mecánica del hecho, atribución de roles, cálculo de velocidades, causalidad ni conclusiones que no hayan sido objeto de esta intervención.
+La conclusión debe limitarse a dejar constancia de que los daños observados son los descriptos precedentemente en el cuerpo del informe.
 Es todo cuanto tengo para informar.-`;
 
   const datosUsuario = `
+DATOS ADMINISTRATIVOS LITERALES — NO MODIFICAR, NORMALIZAR, COMPLETAR NI REESCRIBIR:
+- Número de Informe Técnico: ${document.getElementById('numInforme').value || '[Completar]'}
+- BPM: ${document.getElementById('bpm')?.value || ''}
+- GAP: ${document.getElementById('gap')?.value || ''}
+- Referencia de Sumario: ${document.getElementById('sumario').value || '[Completar]'}
+- Comisaría Vecinal: ${document.getElementById('comisaria').value || '[Completar]'}
+- Fiscalía: UFLA ${document.getElementById('fiscalia').value}
+- Carátula: ${document.getElementById('caratula').value || '[Completar]'}
+Conservá exactamente cada número, guion, sigla, nombre propio, patente, fecha, denominación y texto tal como fue suministrado. No agregues el año "/2026" ni cambies el formato de un número. Si un dato está vacío, no inventes un valor.
+
 Fecha del informe: ${fechaEscrito}
 N° Informe Técnico: ${document.getElementById('numInforme').value || '[Completar]'}
+BPM: ${document.getElementById('bpm')?.value || ''}
+GAP: ${document.getElementById('gap')?.value || ''}
 Sumario: ${document.getElementById('sumario').value || '[Completar]'}
 Comisaría Vecinal: ${document.getElementById('comisaria').value || '[Completar]'}
 Fiscalía: UFLA ${document.getElementById('fiscalia').value}
@@ -395,7 +437,9 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const texto = data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!texto) throw new Error('Respuesta vacía.');
 
-    const limpio = texto.replace(/\*\*/g, '').replace(/#/g, '').trim();
+    const cuerpoInforme = extraerCuerpoInformeGenerado(texto);
+    const encabezadoAdministrativo = construirEncabezadoAdministrativoInforme(fechaEscrito);
+    const limpio = `${encabezadoAdministrativo}\n\n${cuerpoInforme}`;
     output.textContent = limpio;
     textoEditadoManualmente = false;
 
