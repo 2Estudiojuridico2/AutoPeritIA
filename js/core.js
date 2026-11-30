@@ -418,13 +418,10 @@ async function probarConexionGemini() {
   const controlador = new AbortController();
   const temporizador = window.setTimeout(() => controlador.abort(), 45000);
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
+      headers: { 'Content-Type': 'application/json' },
       signal: controlador.signal,
       body: JSON.stringify({
         contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }]
@@ -558,7 +555,7 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const temporizador = window.setTimeout(() => controlador.abort(), 150000);
     let data;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const response = await fetch(url, {
         method: 'POST',
         headers: {
