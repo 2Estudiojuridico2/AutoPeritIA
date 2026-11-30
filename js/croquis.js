@@ -1869,13 +1869,26 @@ function dibujarFlechaVial(ctx) {
 function dibujarDobleAmarilla(ctx) {
   ctx.save();ctx.strokeStyle='#facc15';ctx.lineWidth=2.5;[-4,4].forEach(y=>{ctx.beginPath();ctx.moveTo(-40,y);ctx.lineTo(40,y);ctx.stroke();});ctx.restore();
 }
-function ajustarZoomCalzada(factor) {
+function establecerZoomCalzada(valor) {
+  const siguiente=Math.max(0.7,Math.min(5,Number(valor)||1));
   const vias=elementosCroquis.filter(el=>el.tipo==='via'&&Array.isArray(el.puntos));
-  if(!vias.length){setEstadoMapa('Primero importá la geometría vial al Anexo II.','var(--warning)');return;}
-  const siguiente=Math.max(0.7,Math.min(3,zoomCroquisVial*factor)),real=siguiente/zoomCroquisVial;
-  const canvas=obtenerElemento('canvasCroquis'),cx=canvas.width/2,cy=canvas.height/2;
+  if(!vias.length){zoomCroquisVial=siguiente;actualizarIndicadorZoomCroquis();setEstadoMapa('El zoom se aplicará al importar la geometría vial.','var(--warning)');return;}
+  const real=siguiente/zoomCroquisVial;
+  const canvas=obtenerElemento('canvasCroquis');
+  const cx=canvas.width/2,cy=canvas.height/2;
   vias.forEach(el=>{el.x=cx+(el.x-cx)*real;el.y=cy+(el.y-cy)*real;el.puntos.forEach(p=>{p.x*=real;p.y*=real;});el.ancho=(Number(el.ancho)||11)*real;});
-  zoomCroquisVial=siguiente;dibujarCroquis();
+  zoomCroquisVial=siguiente;
+  actualizarIndicadorZoomCroquis();
+  dibujarCroquis();
+}
+function ajustarZoomCalzada(factor) {
+  establecerZoomCalzada(zoomCroquisVial*Number(factor||1));
+}
+function actualizarIndicadorZoomCroquis() {
+  const control=obtenerElemento('zoomCroquisControl');
+  const salida=obtenerElemento('zoomCroquisValor');
+  if(control)control.value=String(zoomCroquisVial);
+  if(salida)salida.textContent=Math.round(zoomCroquisVial*100)+'%';
 }
 
 
@@ -2452,9 +2465,28 @@ async function guardarCroquisEnAnexo() {
 // 20. INICIALIZACIÓN SEGURA
 // ------------------------------------------------------------
 
+function actualizarFichaCroquis() {
+  const leer=id=>document.getElementById(id)?.value?.trim()||'—';
+  const fechaRaw=leer('fechaInformeInput');
+  let fecha=fechaRaw;
+  if(fechaRaw!=='—' && /^\\d{4}-\\d{2}-\\d{2}$/.test(fechaRaw)){
+    const [y,m,d]=fechaRaw.split('-');fecha=d+'/'+m+'/'+y;
+  } else if(document.getElementById('usarFechaSistema')?.checked) {
+    fecha=new Intl.DateTimeFormat('es-AR').format(new Date());
+  }
+  const datos={sumario:leer('sumario'),comisaria:leer('comisaria'),caratula:leer('caratula'),fecha,actuante:leer('croquisActuante'),lugar:leer('lugarHecho')};
+  document.querySelectorAll('#croquisFichaVista [data-ficha]').forEach(el=>{el.textContent=datos[el.dataset.ficha]||'—';});
+}
 function inicializarMotorCroquis() {
   inicializarEventosCanvas();
   configurarNivelDetalleCroquis('simple');
+  ['sumario','comisaria','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','croquisActuante'].forEach(id=>{
+    const campo=obtenerElemento(id);
+    if(campo)campo.addEventListener('input',actualizarFichaCroquis);
+    if(campo)campo.addEventListener('change',actualizarFichaCroquis);
+  });
+  actualizarFichaCroquis();
+  actualizarIndicadorZoomCroquis();
   dibujarCroquis();
 }
 
