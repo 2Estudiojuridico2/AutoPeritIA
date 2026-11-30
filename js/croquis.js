@@ -2099,6 +2099,45 @@ function localizarVerticeViaEnPunto(pt) {
   }
   return null;
 }
+// Inserta un vértice en el tramo más cercano al doble clic (coordenadas del modelo).
+function insertarVerticeViaEnPunto(pt) {
+  let mejor = null;
+  let distanciaMinima = Math.max(3, 12 / zoomCroquisVial);
+  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+    const el = elementosCroquis[i];
+    if (el.tipo !== 'via' || !Array.isArray(el.puntos) || el.puntos.length < 2) continue;
+    const ang = (Number(el.rotacion) || 0) * Math.PI / 180;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const globales = el.puntos.map(p => ({
+      x: el.x + p.x * c - p.y * s,
+      y: el.y + p.x * s + p.y * c
+    }));
+    for (let j = 1; j < globales.length; j++) {
+      const a = globales[j - 1], b = globales[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy;
+      if (!l2) continue;
+      const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2));
+      const q = { x: a.x + t * dx, y: a.y + t * dy };
+      const d = Math.hypot(pt.x - q.x, pt.y - q.y);
+      if (d < distanciaMinima) {
+        distanciaMinima = d;
+        mejor = { idx: i, posicion: j, q, el, ang };
+      }
+    }
+  }
+  if (!mejor) return false;
+  const dx = mejor.q.x - mejor.el.x, dy = mejor.q.y - mejor.el.y;
+  const c = Math.cos(-mejor.ang), s = Math.sin(-mejor.ang);
+  const puntoLocal = { x: dx * c - dy * s, y: dx * s + dy * c };
+  mejor.el.puntos.splice(mejor.posicion, 0, puntoLocal);
+  elementoSeleccionadoIdx = mejor.idx;
+  seleccionarElementoParaEdicion(mejor.idx);
+  verticeViaSeleccionado = { idx: mejor.idx, vertice: mejor.posicion };
+  dibujarCroquis();
+  return true;
+}
+
 function eliminarVerticeViaSeleccionado() {
   if (!verticeViaSeleccionado) { alert('Primero seleccioná un vértice de una calle importada.'); return; }
   const el=elementosCroquis[verticeViaSeleccionado.idx];
