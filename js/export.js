@@ -2,24 +2,26 @@
 // 3. FOJAS, ANEXOS, NOTA DE ELEVACIÓN Y DOC/PDF
 // ==========================================
 function calcularPaginacionFotos() {
-  const modo = document.getElementById('fotosPorPagina').value;
-  const cols = parseInt(document.getElementById('columnasFoto').value || '2', 10);
-  let altoMM = parseInt(document.getElementById('altoFotoMM').value || '78', 10);
-  let porPagina = 4;
+  const modo = document.getElementById('fotosPorPagina')?.value || '6';
+  const cols = Math.max(2, Math.min(3, parseInt(document.getElementById('columnasFoto')?.value || '2', 10)));
+  const campoAlto = document.getElementById('altoFotoMM');
+  let altoSolicitado = parseInt(campoAlto?.value || '55', 10);
+  if (!Number.isFinite(altoSolicitado)) altoSolicitado = 55;
 
-  if (modo === 'auto') {
-    const espacioVerticalMM = 205;
-    const filasQueEntran = Math.max(2, Math.min(4, Math.floor(espacioVerticalMM / (altoMM + 14))));
-    porPagina = filasQueEntran * cols;
-  } else {
-    porPagina = parseInt(modo, 10);
-    const filas = Math.ceil(porPagina / cols);
-    altoMM = Math.max(45, Math.min(105, Math.floor((205 / filas) - 14)));
-    document.getElementById('altoFotoMM').value = altoMM;
-  }
+  // Automático: tres filas de fotografías con epígrafe compacto.
+  const porPagina = modo === 'auto'
+    ? cols * 3
+    : Math.max(cols, Math.min(8, parseInt(modo, 10) || 6));
 
-  const totalPagsAnexo = fotosAnexo.length > 0 ? Math.ceil(fotosAnexo.length / porPagina) : 0;
-  document.getElementById('paginasAnexoInfo').value = `${totalPagsAnexo} hoja(s) (${porPagina} fotos/hoja)`;
+  const filas = Math.ceil(porPagina / cols);
+  const espacioVerticalMM = 205;
+  const altoMaximo = Math.max(30, Math.floor(espacioVerticalMM / filas - 14));
+  const altoMM = Math.max(30, Math.min(105, altoSolicitado, altoMaximo));
+  if (campoAlto) campoAlto.value = String(altoMM);
+
+  const totalPagsAnexo = fotosAnexo.length ? Math.ceil(fotosAnexo.length / porPagina) : 0;
+  const info = document.getElementById('paginasAnexoInfo');
+  if (info) info.value = `${totalPagsAnexo} hoja(s) (${porPagina} fotos/hoja)`;
   return { porPagina, cols, altoMM, totalPagsAnexo };
 }
 
@@ -187,50 +189,43 @@ function construirHTMLCuerpoInforme() {
 }
 
 function construirHTMLAnexoFotos(usarRutasMHTML) {
-  const tpls = getTemplates();
-  const headerHTML = generarHeaderHTML();
-  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
   const { porPagina, cols, altoMM } = calcularPaginacionFotos();
   const anchoPct = Math.floor(100 / cols);
-  const anchoImgPx = Math.floor(((180 / cols) - 8) * 3.78);
   const altoImgPx = Math.floor(altoMM * 3.78);
   const numInf = document.getElementById('numInforme').value || '[XXXX]';
   const sumInf = document.getElementById('sumario').value || 'N/A';
-
   let htmlAnexo = '';
-  for (let p = 0; p < fotosAnexo.length; p += porPagina) {
-    if (p > 0) htmlAnexo += `<br clear="all" style="page-break-before:always">`;
-    htmlAnexo += `<div class="pagina-anexo">`;
-    htmlAnexo += `<div style="text-align:center; font-size:12pt; line-height:1.5; margin-bottom:6pt;">${headerHTML}</div>`;
-    htmlAnexo += `<p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:12pt; margin:0 0 2pt;">ANEXO I FOTOGRÁFICO</p>`;
-    htmlAnexo += `<p style="text-align:center; font-style:italic; font-size:12pt; line-height:1.5; margin:0 0 8pt;">Informe Técnico N° ${escapeHTML(numInf)}/2026 - Sumario N° ${escapeHTML(sumInf)}/2026</p>`;
-    htmlAnexo += `<table style="width:100%; border-collapse:collapse;">`;
 
+  for (let p = 0; p < fotosAnexo.length; p += porPagina) {
     const grupo = fotosAnexo.slice(p, p + porPagina);
+    const salto = (usarRutasMHTML && p === 0) ? 'auto' : 'always';
+    htmlAnexo += `<div class="anexo-fotos-pagina" style="page-break-before:${salto};break-before:${salto === 'auto' ? 'auto' : 'page'};page-break-inside:avoid;break-inside:avoid;">`;
+    htmlAnexo += '<p class="anexo-fotos-titulo">ANEXO I — REGISTRO FOTOGRÁFICO</p>';
+    htmlAnexo += `<p class="anexo-fotos-referencia">Informe Técnico N° ${escapeHTML(numInf)} · Sumario N° ${escapeHTML(sumInf)}</p>`;
+    htmlAnexo += '<table class="anexo-fotos-tabla" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt;">';
+
     for (let r = 0; r < grupo.length; r += cols) {
-      htmlAnexo += `<tr>`;
+      htmlAnexo += '<tr style="page-break-inside:avoid;break-inside:avoid;">';
       for (let c = 0; c < cols; c++) {
         const idxGlobal = p + r + c;
         const foto = grupo[r + c];
-        if (foto) {
-          const srcImg = usarRutasMHTML ? `file:///C:/pericia_img_${idxGlobal + 1}.jpg` : foto.dataUrl;
-          const styleImg = usarRutasMHTML
-            ? `width:${anchoImgPx}px; height:${altoImgPx}px; border:1px solid #333;`
-            : `width:100%; height:${altoMM}mm; object-fit:cover; border:0.5pt solid #444;`;
-          htmlAnexo += `
-            <td style="width:${anchoPct}%; border:1pt solid #000; padding:4pt; text-align:center; vertical-align:top;">
-              <img src="${srcImg}" ${usarRutasMHTML ? `width="${anchoImgPx}" height="${altoImgPx}"` : ''} style="${styleImg}">
-              <p style="font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; margin:3pt 0 0; text-align:center;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
-            </td>`;
-        } else {
-          htmlAnexo += `<td style="width:${anchoPct}%; border:none;"></td>`;
+        if (!foto) {
+          htmlAnexo += `<td style="width:${anchoPct}%;border:none;"></td>`;
+          continue;
         }
+        const mime = String(foto.dataUrl || '').split(';')[0].slice(5) || 'image/jpeg';
+        const extension = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
+        const srcImg = usarRutasMHTML ? `file:///C:/pericia_img_${idxGlobal + 1}.${extension}` : foto.dataUrl;
+        const imgStyle = `display:block;width:100%;height:${altoMM}mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;`;
+        htmlAnexo += `
+          <td style="width:${anchoPct}%;padding:2pt 3pt;text-align:center;vertical-align:top;page-break-inside:avoid;break-inside:avoid;">
+            <img class="anexo-foto-img" src="${srcImg}" ${usarRutasMHTML ? `width="620" height="${altoImgPx}"` : ''} style="${imgStyle}">
+            <p class="anexo-foto-epigrafe" style="font-family:'Times New Roman',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
+          </td>`;
       }
-      htmlAnexo += `</tr>`;
+      htmlAnexo += '</tr>';
     }
-    htmlAnexo += `</table>`;
-    htmlAnexo += `<div style="text-align:right; font-size:12pt; line-height:1.5; margin-top:10pt;">${firmaHTML}</div>`;
-    htmlAnexo += `</div>`;
+    htmlAnexo += '</table></div>';
   }
   return htmlAnexo;
 }
@@ -321,12 +316,27 @@ function descargarWordSoloInforme() {
 function descargarWordSoloAnexo() {
   if (fotosAnexo.length === 0) return alert('Cargá al menos una fotografía.');
   const htmlAnexo = construirHTMLAnexoFotos(true);
-  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionAnexo { size: 21.0cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; } div.SectionAnexo { page: SectionAnexo; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionAnexo">${htmlAnexo}</div></body></html>`;
-  const imgsMhtml = fotosAnexo.map((f, i) => ({
-    dataUrl: f.dataUrl,
-    location: `file:///C:/pericia_img_${i + 1}.jpg`,
-    mime: 'image/jpeg'
-  }));
+  const htmlCompleto = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>
+  @page SectionAnexo { size:21cm 29.7cm;margin:1.2cm 1.4cm; }
+  div.SectionAnexo { page:SectionAnexo; }
+  body { font-family:"Times New Roman",Times,serif;font-size:12pt;line-height:1.5;color:#000; }
+  .anexo-fotos-pagina { page-break-inside:avoid;break-inside:avoid;width:100%; }
+  .anexo-fotos-titulo { text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 3pt; }
+  .anexo-fotos-referencia { text-align:center;font-size:9pt;line-height:1;margin:0 0 5pt; }
+  .anexo-fotos-tabla { width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt; }
+  .anexo-fotos-tabla tr,.anexo-fotos-tabla td { page-break-inside:avoid;break-inside:avoid; }
+  .anexo-foto-img { display:block;object-fit:contain; }
+  .anexo-foto-epigrafe { font-family:"Times New Roman",serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center; }
+  </style></head><body><div class="SectionAnexo">${htmlAnexo}</div></body></html>`;
+  const imgsMhtml = fotosAnexo.map((f, i) => {
+    const mime = String(f.dataUrl || '').split(';')[0].slice(5) || 'image/jpeg';
+    const extension = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
+    return {
+      dataUrl: f.dataUrl,
+      location: `file:///C:/pericia_img_${i + 1}.${extension}`,
+      mime
+    };
+  });
   const mhtmlFinal = envolverEnMHTML(htmlCompleto, imgsMhtml);
   const numArchivo = (document.getElementById('numInforme').value || 'S-N').replace(/[^a-zA-Z0-9_-]/g, '-');
   const blob = new Blob([mhtmlFinal], { type: 'application/msword;charset=utf-8' });
@@ -424,6 +434,13 @@ function imprimirPDFCompleto() {
   .croquis-rotulo-export td{border:.5pt solid #777;padding:1.5pt 3pt;line-height:1;vertical-align:top}
   .croquis-firma-rotulo{height:18pt;text-align:right;vertical-align:bottom}
   .croquis-area-rotulo{text-align:center;font-size:9pt;font-weight:bold;line-height:1;border-top:1pt solid #111}
+  .anexo-fotos-pagina{page-break-inside:avoid;break-inside:avoid;width:100%}
+  .anexo-fotos-titulo{text-align:center;font-size:12pt;font-weight:bold;text-decoration:underline;margin:0 0 3pt}
+  .anexo-fotos-referencia{text-align:center;font-size:9pt;line-height:1;margin:0 0 5pt}
+  .anexo-fotos-tabla{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt}
+  .anexo-fotos-tabla tr,.anexo-fotos-tabla td{page-break-inside:avoid;break-inside:avoid}
+  .anexo-foto-img{display:block;object-fit:contain}
+  .anexo-foto-epigrafe{font-family:"Times New Roman",serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center}
   </style></head><body>${cuerpoHTML}${anexoFotosHTML}${anexoCroquisHTML}</body></html>`);
   win.document.close();
   win.focus();
