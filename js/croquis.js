@@ -2496,6 +2496,28 @@ function dibujarCroquis() {
 // 19. EXPORTACIÓN Y PERSISTENCIA
 // ------------------------------------------------------------
 
+function capturarCroquisParaExportacion() {
+  const canvas = obtenerElemento('canvasCroquis');
+  if (!canvas) throw new Error('No se encontró el lienzo del croquis.');
+  const zoomAnterior = zoomCroquisVial;
+  const seleccionadoAnterior = elementoSeleccionadoIdx;
+  const verticeAnterior = verticeViaSeleccionado;
+  try {
+    // La ampliación es sólo una lupa de edición: el documento se exporta en encuadre base.
+    zoomCroquisVial = 1;
+    elementoSeleccionadoIdx = -1;
+    verticeViaSeleccionado = null;
+    dibujarCroquis();
+    return canvas.toDataURL('image/png');
+  } finally {
+    zoomCroquisVial = zoomAnterior;
+    elementoSeleccionadoIdx = seleccionadoAnterior;
+    verticeViaSeleccionado = verticeAnterior;
+    actualizarIndicadorZoomCroquis();
+    dibujarCroquis();
+  }
+}
+
 function exportarCroquisPNG() {
   const canvas = obtenerElemento('canvasCroquis');
 
