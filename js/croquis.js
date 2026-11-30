@@ -29,7 +29,8 @@ const CONFIG_CROQUIS = {
     nombre: 'Simple',
     descripcion: 'Croquis básico de ubicación y elementos principales.',
     herramientas: [
-      'mover', 'vehiculo', 'flecha', 'vestigio', 'texto'
+      'mover', 'vehiculo', 'flecha', 'vestigio',
+      'cota', 'cartel', 'texto'
     ],
     escalaGrafica: false,
     leyenda: false,
@@ -115,8 +116,11 @@ function configurarNivelDetalleCroquis(nivel = 'simple') {
 
   // Mantener compatibilidad con botones existentes.
   document.querySelectorAll('.tool-btn').forEach(btn => {
-    const herramienta = btn.dataset.tool || '';
+    const herramienta = obtenerHerramientaDeBoton(btn);
 
+    // El HTML actual identifica las herramientas mediante onclick,
+    // no mediante data-tool. Si no se lee ese atributo, todos los
+    // botones quedan deshabilitados al iniciar el motor.
     btn.disabled = herramienta !== 'mover' &&
       !config.herramientas.includes(herramienta);
 
@@ -128,7 +132,7 @@ function configurarNivelDetalleCroquis(nivel = 'simple') {
     document.querySelectorAll('.tool-btn').forEach(btn => {
       btn.classList.toggle(
         'active',
-        (btn.dataset.tool || '') === 'mover'
+        obtenerHerramientaDeBoton(btn) === 'mover'
       );
     });
   }
@@ -793,10 +797,17 @@ async function obtenerCallesCercanasOverpass(
         if (!resp.ok) continue;
 
         const data = await resp.json();
-
-        return Array.isArray(data.elements)
+        const elementos = Array.isArray(data.elements)
           ? data.elements
           : [];
+
+        // Si el primer servidor responde sin geometrías, probar el
+        // segundo en lugar de aceptar una respuesta vacía como final.
+        if (elementos.some(elemento =>
+          Array.isArray(elemento.geometry) && elemento.geometry.length >= 2
+        )) {
+          return elementos;
+        }
 
       } catch (error) {
         if (error.name === 'AbortError') break;
@@ -891,6 +902,10 @@ function dibujarCallesRealesEnCanvas(
     const ancho = esAvenida ? 18 : 11;
 
     const puntos = way.geometry
+      .map(p => ({
+        lat: Number(p.lat),
+        lon: Number(p.lon)
+      }))
       .filter(p =>
         Number.isFinite(p.lat) &&
         Number.isFinite(p.lon)
