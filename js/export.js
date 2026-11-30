@@ -155,7 +155,9 @@ function construirHTMLCuerpoInforme() {
     const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
     const esDatoEncabezado = l.startsWith('BPM:') || l.startsWith('GAP:') || l.startsWith('Ref. Srio.');
     const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
-    const esDestinatario = l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
+    const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' ||
+      l === 'Ciudad Autónoma de Buenos Aires' || l === 'S/D' ||
+      l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
     const esTitulo = l === 'OBJETOS DE LA INSPECCIÓN' || l === 'ELEMENTOS OFRECIDOS PARA ESTUDIO' || l === 'DILIGENCIAS PRACTICADAS' || l === 'CONCLUSIÓN';
     const esSubtitulo = l.startsWith('Relevamiento del Escenario');
     const esItemVehiculo = l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
@@ -167,7 +169,7 @@ function construirHTMLCuerpoInforme() {
     } else if (esLugarFecha) {
       html += `<p style="text-align:right; text-indent:0; margin-bottom:16pt;">${escapeHTML(l)}</p>`;
     } else if (esDestinatario) {
-      html += `<p style="text-align:left; font-weight:bold; text-indent:0; margin-bottom:4pt;">${escapeHTML(l)}</p>`;
+      html += `<p style="text-align:left; font-weight:normal; text-indent:0; margin:0 0 2pt; line-height:1.15;">${escapeHTML(l)}</p>`;
     } else if (esTitulo) {
       html += `<p style="text-align:left; font-weight:bold; text-indent:0; margin-top:12pt; margin-bottom:6pt; text-transform:uppercase;">${escapeHTML(l)}</p>`;
     } else if (esSubtitulo) {
