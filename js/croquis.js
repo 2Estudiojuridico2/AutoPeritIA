@@ -2586,7 +2586,7 @@ function actualizarFichaCroquis() {
   const leer = id => document.getElementById(id)?.value?.trim() || '—';
   const fechaRaw = leer('fechaInformeInput');
   let fecha = fechaRaw;
-  if (fechaRaw !== '—' && /^\\d{4}-\\d{2}-\\d{2}$/.test(fechaRaw)) {
+  if (fechaRaw !== '—' && /^\d{4}-\d{2}-\d{2}$/.test(fechaRaw)) {
     const [y, m, d] = fechaRaw.split('-');
     fecha = d + '/' + m + '/' + y;
   } else if (document.getElementById('usarFechaSistema')?.checked) {
@@ -2611,6 +2611,7 @@ function actualizarFichaCroquis() {
   const ficha = obtenerElemento('croquisFichaVista');
   if (ficha) ficha.classList.toggle('horizontal', leer('croquisOrientacion') === 'landscape');
 }
+
 function inicializarMotorCroquis() {
   inicializarEventosCanvas();
   configurarNivelDetalleCroquis('simple');
