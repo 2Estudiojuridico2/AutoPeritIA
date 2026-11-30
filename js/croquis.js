@@ -760,62 +760,84 @@ async function buscarEnMapaCallejero() {
 async function obtenerCallesCercanasOverpass(
   lat,
   lng,
-  radioMetros = 160
+  radioMetros = 220
 ) {
+  lat = normalizarCoordenada(lat);
+  lng = normalizarCoordenada(lng);
+  if (lat === null || lng === null) {
+    throw new Error('El punto seleccionado no tiene coordenadas válidas.');
+  }
+
+  // Consultar todas las vías OSM: el filtro anterior excluía categorías
+  // de calles y podía producir respuestas vacías en zonas urbanas.
   const query = `
-    [out:json][timeout:15];
-    way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|footway|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]
-    (around:${radioMetros},${lat},${lng});
+    [out:json][timeout:25];
+    way["highway"](around:${radioMetros},${lat},${lng});
     out body geom;
   `;
 
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
+  const errores = [];
   const controller = new AbortController();
-
-  const timer = setTimeout(
-    () => controller.abort(),
-    15000
-  );
+  const timer = setTimeout(() => controller.abort(), 28000);
 
   try {
-    const endpoints = [
-      'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter'
-    ];
-
     for (const endpoint of endpoints) {
       try {
         const resp = await fetch(endpoint, {
           method: 'POST',
           headers: {
-            'Content-Type':
-              'application/x-www-form-urlencoded;charset=UTF-8'
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'Accept': 'application/json'
           },
           body: 'data=' + encodeURIComponent(query),
           signal: controller.signal
         });
 
-        if (!resp.ok) continue;
-
-        const data = await resp.json();
-        const elementos = Array.isArray(data.elements)
-          ? data.elements
-          : [];
-
-        // Si el primer servidor responde sin geometrías, probar el
-        // segundo en lugar de aceptar una respuesta vacía como final.
-        if (elementos.some(elemento =>
-          Array.isArray(elemento.geometry) && elemento.geometry.length >= 2
-        )) {
-          return elementos;
+        if (!resp.ok) {
+          errores.push(new Error(new URL(endpoint).hostname +
+            ' respondió HTTP ' + resp.status + ' ' + resp.statusText));
+          continue;
         }
 
+        const data = await resp.json();
+        if (data.remark) {
+          errores.push(new Error(new URL(endpoint).hostname +
+            ': ' + String(data.remark).slice(0, 220)));
+        }
+
+        const elementos = Array.isArray(data.elements)
+          ? data.elements.filter(elemento =>
+              elemento.type === 'way' &&
+              Array.isArray(elemento.geometry) &&
+              elemento.geometry.length >= 2 &&
+              elemento.geometry.every(p =>
+                Number.isFinite(Number(p.lat)) &&
+                Number.isFinite(Number(p.lon))
+              )
+            )
+          : [];
+
+        if (elementos.length) return elementos;
+
+        errores.push(new Error(new URL(endpoint).hostname +
+          ' respondió sin vías con geometría dentro de ' +
+          radioMetros + ' metros.'));
       } catch (error) {
-        if (error.name === 'AbortError') break;
+        if (error.name === 'AbortError') {
+          errores.push(new Error('La consulta a Overpass agotó el tiempo de espera.'));
+          break;
+        }
+        errores.push(new Error(new URL(endpoint).hostname +
+          ': ' + (error.message || 'error de red/CORS')));
       }
     }
 
-    return [];
-
+    throw new Error(errores.map(e => e.message).join(' | ') ||
+      'Los servidores Overpass no devolvieron datos.');
   } finally {
     clearTimeout(timer);
   }
@@ -1090,7 +1112,7 @@ async function importarPlanoCallejeroAlLienzo() {
     const ways = await obtenerCallesCercanasOverpass(
       centro.lat,
       centro.lng,
-      180
+      220
     );
 
     const waysValidas = ways.filter(way =>
@@ -1101,13 +1123,9 @@ async function importarPlanoCallejeroAlLienzo() {
       ).length >= 2
     );
 
-    // No se reemplaza una descarga fallida por una cruz ficticia.
+    // Nunca se modifica el lienzo con una respuesta vacía.
     if (!waysValidas.length) {
-      setEstadoMapa(
-        'No se pudo obtener la geometría vial real para este punto. No se modificó el lienzo. Probá nuevamente o seleccioná otro punto.',
-        'var(--danger)'
-      );
-      return;
+      throw new Error('Overpass no devolvió segmentos viales utilizables para el punto seleccionado.');
     }
 
     dibujarCallesRealesEnCanvas(
@@ -1145,7 +1163,7 @@ async function importarPlanoCallejeroAlLienzo() {
   } catch (error) {
     console.error('Error importando el trazado vial:', error);
     setEstadoMapa(
-      'Falló la descarga de la geometría vial. No se insertó un esquema ficticio.',
+      'No se obtuvo el trazado vial: ' + (error.message || 'error desconocido') + '. El lienzo no fue modificado.',
       'var(--danger)'
     );
   }
