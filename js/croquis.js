@@ -15,6 +15,7 @@ let herramientaActual = 'mover';
 let elementosCroquis = [];
 let elementoSeleccionadoIdx = -1;
 let arrastrandoIdx = -1;
+let verticeViaSeleccionado = null;
 let offsetArrastre = { x: 0, y: 0 };
 
 let fondoPlanoImg = null;
@@ -1072,7 +1073,9 @@ async function importarPlanoCallejeroAlLienzo() {
     );
     if (!validas.length) throw new Error('No se encontraron segmentos viales editables para el punto.');
 
-    const width = 1200, height = 760;
+    const canvas = obtenerElemento('canvasCroquis');
+    if (!canvas) throw new Error('No se encontró el lienzo del Anexo II.');
+    const width = canvas.width, height = canvas.height;
     const topMargin = 42, bottomMargin = 48, sideMargin = 35;
     const drawW = width - sideMargin * 2;
     const drawH = height - topMargin - bottomMargin;
@@ -1387,6 +1390,7 @@ function inicializarEventosCanvas() {
 
     if (herramientaActual === 'mover') {
       verticeViaArrastrado = localizarVerticeViaEnPunto(pt);
+      verticeViaSeleccionado = verticeViaArrastrado ? { ...verticeViaArrastrado } : null;
       if (verticeViaArrastrado) {
         elementoSeleccionadoIdx = verticeViaArrastrado.idx;
         canvas.setPointerCapture(e.pointerId);
@@ -1568,11 +1572,27 @@ function inicializarEventosCanvas() {
     }
   }
 
+  canvas.addEventListener('dblclick', function (e) {
+    if (herramientaActual !== 'mover') return;
+    e.preventDefault();
+    const pt = getCanvasCoords(e);
+    if (pt && !insertarVerticeViaEnPunto(pt)) {
+      const estado = obtenerElemento('estadoBusquedaMapa');
+      if (estado) estado.textContent = 'Hacé doble clic directamente sobre el trazado de una calle importada.';
+    }
+  });
+
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('lostpointercapture', onUp);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+    if (verticeViaSeleccionado) { e.preventDefault(); eliminarVerticeViaSeleccionado(); }
+  });
 }
 
 // ------------------------------------------------------------
@@ -1962,6 +1982,49 @@ function localizarVerticeViaEnPunto(pt) {
   }
   return null;
 }
+ 
+// Agrega un vértice en el segmento más cercano al doble clic.
+function insertarVerticeViaEnPunto(pt) {
+  let mejor = null, distanciaMinima = 12;
+  for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+    const el = elementosCroquis[i];
+    if (el.tipo !== 'via' || !Array.isArray(el.puntos) || el.puntos.length < 2) continue;
+    const rad = (Number(el.rotacion) || 0) * Math.PI / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const globales = el.puntos.map(p => ({
+      x: el.x + p.x * cos - p.y * sin,
+      y: el.y + p.x * sin + p.y * cos
+    }));
+    for (let j = 1; j < globales.length; j++) {
+      const a = globales[j - 1], b = globales[j];
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      if (!l2) continue;
+      const t = Math.max(0, Math.min(1, ((pt.x-a.x)*dx+(pt.y-a.y)*dy)/l2));
+      const q = { x:a.x+t*dx, y:a.y+t*dy };
+      const d = Math.hypot(pt.x-q.x, pt.y-q.y);
+      if (d < distanciaMinima) { distanciaMinima=d; mejor={idx:i, despuesDe:j-1, q, el, rad}; }
+    }
+  }
+  if (!mejor) return false;
+  const dx=mejor.q.x-mejor.el.x, dy=mejor.q.y-mejor.el.y;
+  const c=Math.cos(-mejor.rad), s=Math.sin(-mejor.rad);
+  mejor.el.puntos.splice(mejor.despuesDe+1,0,{x:dx*c-dy*s,y:dx*s+dy*c});
+  elementoSeleccionadoIdx=mejor.idx;
+  verticeViaSeleccionado={idx:mejor.idx,vertice:mejor.despuesDe+1};
+  dibujarCroquis();
+  return true;
+}
+
+function eliminarVerticeViaSeleccionado() {
+  if (!verticeViaSeleccionado) { alert('Primero seleccioná un vértice de una calle importada.'); return; }
+  const el=elementosCroquis[verticeViaSeleccionado.idx];
+  if (!el || el.tipo!=='via' || !Array.isArray(el.puntos)) { verticeViaSeleccionado=null; return; }
+  if (el.puntos.length<=2) { alert('Un tramo vial debe conservar al menos dos vértices.'); return; }
+  el.puntos.splice(verticeViaSeleccionado.vertice,1);
+  verticeViaSeleccionado=null;
+  dibujarCroquis();
+}
+
 
 function dibujarLinea(ctx, el) {
   ctx.save();
