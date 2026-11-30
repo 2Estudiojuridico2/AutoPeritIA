@@ -18,6 +18,7 @@ let arrastrandoIdx = -1;
 let offsetArrastre = { x: 0, y: 0 };
 
 let fondoPlanoImg = null;
+let lineaEnCurso = null;
 
 let nivelDetalleCroquis = 'simple';
 let secuenciaBusquedaMapa = 0;
@@ -30,7 +31,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Croquis básico de ubicación y elementos principales.',
     herramientas: [
       'mover', 'vehiculo', 'flecha', 'vestigio',
-      'cota', 'cartel', 'texto'
+      'cota', 'cartel', 'texto', 'linea'
     ],
     escalaGrafica: false,
     leyenda: false,
@@ -43,7 +44,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'peaton',
       'flecha', 'vestigio', 'cota', 'cartel',
-      'frenada', 'impacto', 'texto'
+      'frenada', 'impacto', 'texto', 'linea'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -56,7 +57,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'camion', 'peaton',
       'flecha', 'vestigio', 'cota', 'cartel',
-      'frenada', 'arrastre', 'impacto', 'texto'
+      'frenada', 'arrastre', 'impacto', 'texto', 'linea'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -76,7 +77,8 @@ const TIPOS_CROQUIS = {
   frenada: { nombre: 'Huella de frenado', radio: 40 },
   arrastre: { nombre: 'Arrastre', radio: 40 },
   impacto: { nombre: 'Punto de impacto', radio: 24 },
-  texto: { nombre: 'Referencia', radio: 40 }
+  texto: { nombre: 'Referencia', radio: 40 },
+  linea: { nombre: 'Línea', radio: 12 }
 };
 
 
@@ -757,87 +759,56 @@ async function buscarEnMapaCallejero() {
 // 7. CONSULTA OVERPASS: GEOMETRÍA DE CALLES
 // ------------------------------------------------------------
 
-async function obtenerCallesCercanasOverpass(
-  lat,
-  lng,
-  radioMetros = 220
-) {
+async function obtenerCallesCercanasOverpass(lat, lng, radioMetros = 220) {
   lat = normalizarCoordenada(lat);
   lng = normalizarCoordenada(lng);
-  if (lat === null || lng === null) {
-    throw new Error('El punto seleccionado no tiene coordenadas válidas.');
-  }
-
-  // Consultar todas las vías OSM: el filtro anterior excluía categorías
-  // de calles y podía producir respuestas vacías en zonas urbanas.
+  if (lat === null || lng === null) throw new Error('Coordenadas inválidas.');
   const query = `
     [out:json][timeout:25];
     way["highway"](around:${radioMetros},${lat},${lng});
     out body geom;
   `;
-
   const endpoints = [
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter'
   ];
   const errores = [];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 28000);
-
+  const timer = setTimeout(() => controller.abort(), 55000);
   try {
     for (const endpoint of endpoints) {
-      try {
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-            'Accept': 'application/json'
-          },
-          body: 'data=' + encodeURIComponent(query),
-          signal: controller.signal
-        });
-
-        if (!resp.ok) {
-          errores.push(new Error(new URL(endpoint).hostname +
-            ' respondió HTTP ' + resp.status + ' ' + resp.statusText));
-          continue;
+      for (const metodo of ['POST', 'GET']) {
+        try {
+          const opciones = metodo === 'POST'
+            ? { method: 'POST', headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+              }, body: 'data=' + encodeURIComponent(query), signal: controller.signal }
+            : { method: 'GET', headers: { 'Accept': 'application/json' }, signal: controller.signal };
+          const url = metodo === 'GET' ? endpoint + '?data=' + encodeURIComponent(query) : endpoint;
+          const resp = await fetch(url, opciones);
+          if (!resp.ok) {
+            errores.push(new Error(new URL(endpoint).hostname + ' ' + metodo + ': HTTP ' + resp.status));
+            continue;
+          }
+          const data = await resp.json();
+          if (data.remark) errores.push(new Error(String(data.remark).slice(0, 180)));
+          const vias = Array.isArray(data.elements) ? data.elements.filter(w =>
+            w.type === 'way' && Array.isArray(w.geometry) && w.geometry.length >= 2 &&
+            w.geometry.every(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)))
+          ) : [];
+          if (vias.length) return vias;
+          errores.push(new Error(new URL(endpoint).hostname + ' respondió sin geometrías viales (método ' + metodo + ').'));
+        } catch (error) {
+          if (error.name === 'AbortError') throw error;
+          errores.push(new Error(new URL(endpoint).hostname + ' ' + metodo + ': ' + (error.message || 'error de red/CORS')));
         }
-
-        const data = await resp.json();
-        if (data.remark) {
-          errores.push(new Error(new URL(endpoint).hostname +
-            ': ' + String(data.remark).slice(0, 220)));
-        }
-
-        const elementos = Array.isArray(data.elements)
-          ? data.elements.filter(elemento =>
-              elemento.type === 'way' &&
-              Array.isArray(elemento.geometry) &&
-              elemento.geometry.length >= 2 &&
-              elemento.geometry.every(p =>
-                Number.isFinite(Number(p.lat)) &&
-                Number.isFinite(Number(p.lon))
-              )
-            )
-          : [];
-
-        if (elementos.length) return elementos;
-
-        errores.push(new Error(new URL(endpoint).hostname +
-          ' respondió sin vías con geometría dentro de ' +
-          radioMetros + ' metros.'));
-      } catch (error) {
-        if (error.name === 'AbortError') {
-          errores.push(new Error('La consulta a Overpass agotó el tiempo de espera.'));
-          break;
-        }
-        errores.push(new Error(new URL(endpoint).hostname +
-          ': ' + (error.message || 'error de red/CORS')));
       }
     }
-
-    throw new Error(errores.map(e => e.message).join(' | ') ||
-      'Los servidores Overpass no devolvieron datos.');
+    throw new Error(errores.map(e => e.message).join(' | ') || 'Los servidores cartográficos no devolvieron datos.');
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Overpass superó el tiempo máximo de espera (55 segundos).');
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -868,7 +839,7 @@ function dibujarCallesRealesEnCanvas(
   const metersPerDegLng =
     111320 * Math.cos(latCenter * Math.PI / 180);
 
-  const halfSpanMeters = 180;
+  const halfSpanMeters = 220;
 
   // MISMA ESCALA EN LOS DOS EJES.
   const escala = Math.min(
@@ -1138,28 +1109,16 @@ async function importarPlanoCallejeroAlLienzo() {
       lugarTexto
     );
 
-    const imagen = new Image();
-
-    imagen.onload = () => {
-      fondoPlanoImg = imagen;
-      dibujarCroquis();
-
-      setEstadoMapa(
-        'Trazado vial real transferido al Anexo II: ' +
-        waysValidas.length + ' segmentos. Centro: ' +
-        centro.lat.toFixed(5) + ', ' + centro.lng.toFixed(5) + '.',
-        'var(--success)'
-      );
-    };
-
-    imagen.onerror = () => {
-      setEstadoMapa(
-        'No se pudo cargar el trazado vial en el lienzo.',
-        'var(--danger)'
-      );
-    };
-
-    imagen.src = canvasTemp.toDataURL('image/png');
+    // Transferencia directa canvas-a-canvas: elimina la etapa asíncrona
+    // canvas -> PNG data URL -> Image que podía dejar el fondo sin cargar.
+    fondoPlanoImg = canvasTemp;
+    dibujarCroquis();
+    setEstadoMapa(
+      'Trazado vial real transferido al Anexo II: ' +
+      waysValidas.length + ' segmentos. Centro: ' +
+      centro.lat.toFixed(5) + ', ' + centro.lng.toFixed(5) + '.',
+      'var(--success)'
+    );
   } catch (error) {
     console.error('Error importando el trazado vial:', error);
     setEstadoMapa(
@@ -1399,6 +1358,13 @@ function inicializarEventosCanvas() {
       return;
     }
 
+    if (herramientaActual === 'linea') {
+      lineaEnCurso = { x: pt.x, y: pt.y, x2: pt.x, y2: pt.y };
+      canvas.setPointerCapture(e.pointerId);
+      dibujarCroquis();
+      return;
+    }
+
     const etiqueta =
       obtenerElemento('croquisEtiqueta')?.value?.trim() || 'ITEM';
 
@@ -1444,6 +1410,15 @@ function inicializarEventosCanvas() {
   }
 
   function onMove(e) {
+    if (lineaEnCurso) {
+      e.preventDefault();
+      const punto = getCanvasCoords(e);
+      if (!punto) return;
+      lineaEnCurso.x2 = punto.x;
+      lineaEnCurso.y2 = punto.y;
+      dibujarCroquis();
+      return;
+    }
     if (arrastrandoIdx < 0) return;
 
     e.preventDefault();
@@ -1466,6 +1441,19 @@ function inicializarEventosCanvas() {
   }
 
   function onUp(e) {
+    if (lineaEnCurso) {
+      const linea = lineaEnCurso;
+      lineaEnCurso = null;
+      if (Math.hypot(linea.x2 - linea.x, linea.y2 - linea.y) >= 3) {
+        elementosCroquis.push({
+          id: 'linea-' + Date.now(), tipo: 'linea',
+          x: linea.x, y: linea.y, x2: linea.x2, y2: linea.y2,
+          texto: '', rotacion: 0, ancho: 1
+        });
+        elementoSeleccionadoIdx = elementosCroquis.length - 1;
+      }
+      dibujarCroquis();
+    }
     arrastrandoIdx = -1;
 
     if (
@@ -1730,6 +1718,19 @@ function dibujarImpacto(ctx, el) {
   ctx.fillText(el.texto, 0, 25);
 }
 
+function dibujarLinea(ctx, el) {
+  ctx.save();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(Number(el.x2) - Number(el.x), Number(el.y2) - Number(el.y));
+  ctx.stroke();
+  ctx.restore();
+}
+
 function dibujarTexto(ctx, el) {
   ctx.fillStyle = '#fef9c3';
   ctx.strokeStyle = '#ca8a04';
@@ -1856,6 +1857,19 @@ function dibujarCroquis() {
     }
   }
 
+  // Previsualización de línea mientras se traza con el puntero.
+  if (lineaEnCurso) {
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(lineaEnCurso.x, lineaEnCurso.y);
+    ctx.lineTo(lineaEnCurso.x2, lineaEnCurso.y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Flecha norte.
   ctx.save();
 
@@ -1934,6 +1948,10 @@ function dibujarCroquis() {
 
       case 'texto':
         dibujarTexto(ctx, el);
+        break;
+
+      case 'linea':
+        dibujarLinea(ctx, el);
         break;
     }
 
