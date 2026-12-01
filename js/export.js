@@ -190,10 +190,8 @@ function construirHTMLCuerpoInforme() {
 function construirHTMLAnexoFotos(usarRutasMHTML) {
   const tpls = getTemplates();
   const headerHTML = generarHeaderHTML();
-  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((linea, indice) => indice === 0 ? `<b>${linea}</b>` : linea).join('<br>');
+  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((linea, indice) => indice === 0 ? '<b>' + linea + '</b>' : linea).join('<br>');
   const { porPagina, cols, altoMM } = calcularPaginacionFotos();
-  const anchoPct = Math.floor(100 / cols);
-  const altoImgPx = Math.floor(altoMM * 3.78);
   const numInf = document.getElementById('numInforme').value || '[XXXX]';
   const sumInf = document.getElementById('sumario').value || 'N/A';
   let htmlAnexo = '';
@@ -201,40 +199,74 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
   for (let p = 0; p < fotosAnexo.length; p += porPagina) {
     const grupo = fotosAnexo.slice(p, p + porPagina);
     const salto = (usarRutasMHTML && p === 0) ? 'auto' : 'always';
-    htmlAnexo += `<div class="anexo-fotos-pagina" style="page-break-before:${salto};break-before:${salto === 'auto' ? 'auto' : 'page'};page-break-inside:avoid;break-inside:avoid;">`;
-    htmlAnexo += `<div class="anexo-fotos-encabezado">${headerHTML}</div>`;
+    htmlAnexo += '<div class="anexo-fotos-pagina" style="page-break-before:' + salto + ';break-before:' + (salto === 'auto' ? 'auto' : 'page') + ';page-break-inside:avoid;break-inside:avoid;width:100%;">';
+    htmlAnexo += '<div class="anexo-fotos-encabezado">' + headerHTML + '</div>';
     htmlAnexo += '<p class="anexo-fotos-titulo">ANEXO I — REGISTRO FOTOGRÁFICO</p>';
-    htmlAnexo += `<p class="anexo-fotos-referencia">Informe Técnico N° ${escapeHTML(numInf)} · Sumario N° ${escapeHTML(sumInf)}</p>`;
-    htmlAnexo += '<table class="anexo-fotos-tabla" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt;">';
+    htmlAnexo += '<p class="anexo-fotos-referencia">Informe Técnico N° ' + escapeHTML(numInf) + ' · Sumario N° ' + escapeHTML(sumInf) + '</p>';
 
+    // Cada fila usa una tabla independiente: permite variar anchos y alturas
+    // sin perder compatibilidad con Word ni alterar el orden correlativo.
     for (let r = 0; r < grupo.length; r += cols) {
-      htmlAnexo += '<tr style="page-break-inside:avoid;break-inside:avoid;">';
-      for (let c = 0; c < cols; c++) {
+      const fila = grupo.slice(r, r + cols);
+      const fase = Math.floor(r / cols) % 3;
+      let proporciones;
+      let alturas;
+
+      if (fila.length === 1) {
+        proporciones = [100];
+        alturas = [1.18];
+      } else if (cols === 2) {
+        proporciones = fase % 2 === 0 ? [62, 38] : [38, 62];
+        alturas = fase % 2 === 0 ? [1.08, 0.84] : [0.84, 1.08];
+      } else if (fila.length === 2) {
+        proporciones = fase % 2 === 0 ? [60, 40] : [40, 60];
+        alturas = fase % 2 === 0 ? [1.05, 0.86] : [0.86, 1.05];
+      } else {
+        const patronesAncho = [
+          [46, 31, 23],
+          [25, 43, 32],
+          [32, 24, 44]
+        ];
+        const patronesAlto = [
+          [0.94, 1.08, 0.78],
+          [0.78, 1.05, 0.90],
+          [0.87, 0.76, 1.08]
+        ];
+        proporciones = patronesAncho[fase];
+        alturas = patronesAlto[fase];
+      }
+
+      const anchoTabla = fila.length === 1 ? 72 : 100;
+      const sumaProporciones = proporciones.slice(0, fila.length).reduce((total, valor) => total + valor, 0);
+      htmlAnexo += '<table class="anexo-fotos-tabla" align="center" style="width:' + anchoTabla + '%;table-layout:fixed;border-collapse:separate;border-spacing:5pt 4pt;margin:0 auto 3pt;">';
+      htmlAnexo += '<tbody><tr style="page-break-inside:avoid;break-inside:avoid;">';
+
+      for (let c = 0; c < fila.length; c++) {
         const idxGlobal = p + r + c;
-        const foto = grupo[r + c];
-        if (!foto) {
-          htmlAnexo += `<td style="width:${anchoPct}%;border:none;"></td>`;
-          continue;
-        }
+        const foto = fila[c];
         const mime = String(foto.dataUrl || '').split(';')[0].slice(5) || 'image/jpeg';
         const extension = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
-        const srcImg = usarRutasMHTML ? `file:///C:/pericia_img_${idxGlobal + 1}.${extension}` : foto.dataUrl;
-        const imgStyle = `display:block;width:auto;max-width:100%;height:${altoMM}mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;`;
-        htmlAnexo += `
-          <td style="width:${anchoPct}%;border:0.8pt solid #111;padding:5pt 5pt 6pt;text-align:center;vertical-align:top;page-break-inside:avoid;break-inside:avoid;">
-            <img class="anexo-foto-img" src="${srcImg}" ${usarRutasMHTML ? `height="${altoImgPx}"` : ''} style="${imgStyle}">
-            <p class="anexo-foto-epigrafe" style="font-family:'Times New Roman',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
-          </td>`;
+        const srcImg = usarRutasMHTML ? 'file:///C:/pericia_img_' + (idxGlobal + 1) + '.' + extension : foto.dataUrl;
+        const factorAltura = alturas[c] || 1;
+        const altoImagenMM = Math.max(30, Math.min(105, Math.round(altoMM * factorAltura)));
+        const altoImgPx = Math.floor(altoImagenMM * 3.78);
+        const anchoCelda = Math.round((proporciones[c] / sumaProporciones) * 100);
+        const atributoAlto = usarRutasMHTML ? 'height="' + altoImgPx + '"' : '';
+        const imgStyle = 'display:block;width:auto;max-width:100%;height:' + altoImagenMM + 'mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;';
+        htmlAnexo += '<td width="' + anchoCelda + '%" style="width:' + anchoCelda + '%;border:0.8pt solid #111;padding:5pt 5pt 6pt;text-align:center;vertical-align:middle;page-break-inside:avoid;break-inside:avoid;">';
+        htmlAnexo += '<img class="anexo-foto-img" src="' + srcImg + '" ' + atributoAlto + ' style="' + imgStyle + '">';
+        htmlAnexo += '<p class="anexo-foto-epigrafe" style="font-family:\'Times New Roman\',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ' + (idxGlobal + 1) + ':</b> ' + escapeHTML(foto.epigrafe) + '</p>';
+        htmlAnexo += '</td>';
       }
-      htmlAnexo += '</tr>';
+
+      htmlAnexo += '</tr></tbody></table>';
     }
-    htmlAnexo += '</table>';
-    htmlAnexo += `<div class="anexo-fotos-firma">${firmaHTML}</div>`;
+
+    htmlAnexo += '<div class="anexo-fotos-firma">' + firmaHTML + '</div>';
     htmlAnexo += '</div>';
   }
   return htmlAnexo;
 }
-
 function construirHTMLCroquisAnexo(usarRutaMHTML) {
   const imgData = capturarCroquisParaExportacion();
   const headerHTML = generarHeaderHTML();
