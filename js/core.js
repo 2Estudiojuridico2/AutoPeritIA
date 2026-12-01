@@ -308,13 +308,15 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   return lineas.join('\n');
 }
 
-// La conclusión se fija fuera del modelo para impedir que agregue estudios no realizados.
+// La conclusión se fija fuera del modelo para mantener el alcance de la intervención
+// y conservar la orientación institucional para eventuales estudios complementarios.
 function aplicarConclusionDeAlcanceLimitado(texto) {
   const lineas = String(texto || '').split(/\r?\n/);
   const indice = lineas.findIndex(linea => /\bCONCLUSI[ÓO]NES?\b/i.test(linea.trim()));
   const cierre = lineas.find(linea => /^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()));
   const textoCierre = cierre ? cierre.trim() : 'Es todo cuanto tengo para informar.-';
   const conclusion = 'En cuanto a los daños observados, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
+  const derivacion = 'Se sugiere respetuosamente al magistrado actuante que, de requerirse la determinación de la mecánica secuencial del hecho, atribución de roles (embestidor/embestido) o cálculo de velocidades de impacto, se gire copia íntegra de las actuaciones y material de videograbación disponible a la División Ingeniería Vial (ingenieriavialcaba@gmail.com, Av. Ramón Castillo 1720, 9° piso, CABA).-';
 
   if (indice >= 0) {
     const encabezado = lineas[indice].trim();
@@ -323,6 +325,8 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
       encabezado,
       '',
       conclusion,
+      '',
+      derivacion,
       '',
       textoCierre
     ].join('\n').trim();
@@ -333,7 +337,7 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
     .join('\n')
     .trim();
 
-  return [cuerpoSinCierre, 'CONCLUSIÓN', '', conclusion, '', textoCierre]
+  return [cuerpoSinCierre, 'CONCLUSIÓN', '', conclusion, '', derivacion, '', textoCierre]
     .filter((linea, indice, arr) => linea !== '' || (indice > 0 && arr[indice - 1] !== ''))
     .join('\n')
     .trim();
@@ -529,7 +533,8 @@ Tras la correspondiente fijación fotográfica de los rodados, se procedió al e
 La totalidad de las constataciones periciales fueron practicadas sobre las unidades inmovilizadas en el lugar de relevamiento.
 
 CONCLUSIÓN
-Incluí únicamente una mención general de los daños ya descriptos en el apartado correspondiente. No agregues daños, no repitas su detalle y no incorpores valoración ni análisis de compatibilidad física o mecánica, mecánica secuencial, causalidad, atribución de roles, velocidades ni reconstrucción del hecho. No agregues párrafos de remisión a estudios que no forman parte de esta intervención.
+Incluí únicamente una mención general de los daños ya descriptos en el apartado correspondiente. No agregues daños, no repitas su detalle y no incorpores valoración ni análisis de compatibilidad física o mecánica, mecánica secuencial, causalidad, atribución de roles, velocidades ni reconstrucción del hecho.
+Conservá la recomendación institucional condicional que indica que, si se requiere determinar la mecánica secuencial del hecho, atribuir roles o calcular velocidades de impacto, se remita copia íntegra de las actuaciones y del material de videograbación disponible a la División Ingeniería Vial. Esta recomendación indica dónde continuar los estudios y no constituye una conclusión pericial sobre esos aspectos.
 Es todo cuanto tengo para informar.-`;
 
   const datosUsuario = `
