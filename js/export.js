@@ -133,6 +133,92 @@ function cargarFotos(event) {
 
 // Cámara desplegable para captura directa desde dispositivos móviles.
 let flujoCamaraFotografica = null;
+let colaProcesamientoFotos = Promise.resolve();
+let fotosPendientesProcesamiento = 0;
+let secuenciaCapturaFotos = 0;
+
+function convertirBlobFotoADataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('No se pudo leer la fotografía procesada.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function actualizarEstadoColaFotos() {
+  const estado = document.getElementById('estadoCapturaCamara');
+  if (estado) {
+    estado.textContent = fotosPendientesProcesamiento > 0
+      ? `${fotosPendientesProcesamiento} foto(s) en procesamiento; ${fotosAnexo.length} lista(s) en el Anexo I. Podés seguir tomando fotografías.`
+      : `${fotosAnexo.length} fotografía(s) listas. Cámara disponible para la siguiente toma.`;
+  }
+
+  // Evita guardar o exportar mientras existan capturas todavía no incorporadas.
+  const accionesDependientesDeFotos = /guardarEnBD|descargarWordSoloAnexo|imprimirPDFCompleto|imprimirAnexoFotosSolo/;
+  document.querySelectorAll('button[onclick]').forEach(boton => {
+    if (!accionesDependientesDeFotos.test(boton.getAttribute('onclick') || '')) return;
+
+    if (fotosPendientesProcesamiento > 0) {
+      if (boton.dataset.bloqueadoPorColaFotos !== 'true') {
+        boton.dataset.disabledAntesDeColaFotos = String(boton.disabled);
+        boton.dataset.bloqueadoPorColaFotos = 'true';
+      }
+      boton.disabled = true;
+      boton.title = 'Esperá a que termine el procesamiento de las fotografías.';
+    } else if (boton.dataset.bloqueadoPorColaFotos === 'true') {
+      boton.disabled = boton.dataset.disabledAntesDeColaFotos === 'true';
+      delete boton.dataset.disabledAntesDeColaFotos;
+      delete boton.dataset.bloqueadoPorColaFotos;
+      boton.removeAttribute('title');
+    }
+  });
+}
+
+function encolarProcesamientoFoto(canvas) {
+  const numeroCaptura = ++secuenciaCapturaFotos;
+  fotosPendientesProcesamiento += 1;
+  actualizarEstadoColaFotos();
+
+  // toBlob realiza la codificación JPEG de forma asíncrona sin detener nuevos disparos.
+  const blobPendiente = new Promise(resolve => {
+    if (typeof canvas.toBlob !== 'function') {
+      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.82) });
+      return;
+    }
+    canvas.toBlob(blob => resolve({ blob }), 'image/jpeg', 0.82);
+  });
+
+  // La cola serializa la conversión final y conserva el orden exacto de las tomas.
+  colaProcesamientoFotos = colaProcesamientoFotos.then(async () => {
+    try {
+      const resultado = await blobPendiente;
+      const dataUrl = resultado.dataUrl || (resultado.blob
+        ? await convertirBlobFotoADataURL(resultado.blob)
+        : null);
+
+      if (!dataUrl) throw new Error('El navegador no pudo codificar la fotografía.');
+
+      fotosAnexo.push({
+        id: Date.now() + Math.random(),
+        dataUrl,
+        epigrafe: 'Vista ilustrativa del relevamiento pericial.'
+      });
+
+      recalcularFojasTotales();
+      renderizarGaleria();
+    } catch (error) {
+      console.error('No se pudo procesar la captura fotográfica ' + numeroCaptura + ':', error);
+      const estado = document.getElementById('estadoCapturaCamara');
+      if (estado) estado.textContent = `No se pudo procesar la toma ${numeroCaptura}. La cámara sigue disponible; repetí esa fotografía.`;
+    } finally {
+      fotosPendientesProcesamiento = Math.max(0, fotosPendientesProcesamiento - 1);
+      actualizarEstadoColaFotos();
+    }
+  });
+
+  return colaProcesamientoFotos;
+}
 
 function inicializarCamaraFotografica() {
   const tab = document.getElementById('tab-anexo');
@@ -236,16 +322,10 @@ function capturarFotoDesdeCamara() {
     return;
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
-  fotosAnexo.push({
-    id: Date.now() + Math.random(),
-    dataUrl: compressedUrl,
-    epigrafe: 'Vista ilustrativa del relevamiento pericial.'
-  });
-  recalcularFojasTotales();
-  renderizarGaleria();
+  const numeroCaptura = secuenciaCapturaFotos + fotosPendientesProcesamiento + 1;
+  encolarProcesamientoFoto(canvas);
   const estado = document.getElementById('estadoCapturaCamara');
-  if (estado) estado.textContent = `Fotografía ${fotosAnexo.length} incorporada. Cámara lista para la siguiente toma.`;
+  if (estado) estado.textContent = `Toma ${numeroCaptura} encolada. Podés disparar la siguiente sin esperar el procesamiento.`;
 }
 
 function renderizarGaleria() {
