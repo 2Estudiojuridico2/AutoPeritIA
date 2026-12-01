@@ -2025,7 +2025,128 @@ function dibujarImpacto(ctx, el) {
   ctx.fillText(el.texto, 0, 25);
 }
 
-function dibujarVia(ctx, el, seleccionado = false) {
+function crearMapaNodosCompartidosViales() {
+  const nodos = new Map();
+
+  elementosCroquis.forEach(el => {
+    if (el.tipo !== 'via' || !Array.isArray(el.puntos)) return;
+
+    const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+    const coseno = Math.cos(angulo);
+    const seno = Math.sin(angulo);
+
+    el.puntos.forEach(p => {
+      const x = el.x + p.x * coseno - p.y * seno;
+      const y = el.y + p.x * seno + p.y * coseno;
+      const clave = Math.round(x * 2) + ':' + Math.round(y * 2);
+      const nodo = nodos.get(clave) || { x, y, cantidad: 0 };
+      nodo.cantidad += 1;
+      nodos.set(clave, nodo);
+    });
+  });
+
+  return nodos;
+}
+
+function construirTramosEjeVia(el, nodosCompartidos, ancho) {
+  if (!Array.isArray(el.puntos) || el.puntos.length < 2) return [];
+
+  const puntos = el.puntos;
+  const acumuladas = [0];
+
+  for (let i = 1; i < puntos.length; i++) {
+    acumuladas.push(
+      acumuladas[i - 1] + Math.hypot(
+        puntos[i].x - puntos[i - 1].x,
+        puntos[i].y - puntos[i - 1].y
+      )
+    );
+  }
+
+  const longitud = acumuladas[acumuladas.length - 1];
+  if (!longitud) return [];
+
+  const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+  const coseno = Math.cos(angulo);
+  const seno = Math.sin(angulo);
+  const cortes = [];
+  const semiluz = Math.max(8, ancho * 0.85);
+
+  puntos.forEach((p, indice) => {
+    const x = el.x + p.x * coseno - p.y * seno;
+    const y = el.y + p.x * seno + p.y * coseno;
+    const clave = Math.round(x * 2) + ':' + Math.round(y * 2);
+
+    if (nodosCompartidos.get(clave)?.cantidad > 1) {
+      cortes.push([
+        Math.max(0, acumuladas[indice] - semiluz),
+        Math.min(longitud, acumuladas[indice] + semiluz)
+      ]);
+    }
+  });
+
+  if (!cortes.length) return [puntos];
+
+  cortes.sort((a, b) => a[0] - b[0]);
+  const unidos = [];
+  cortes.forEach(corte => {
+    const ultimo = unidos[unidos.length - 1];
+    if (ultimo && corte[0] <= ultimo[1]) {
+      ultimo[1] = Math.max(ultimo[1], corte[1]);
+    } else {
+      unidos.push([...corte]);
+    }
+  });
+
+  function puntoEnDistancia(distancia) {
+    if (distancia <= 0) return { ...puntos[0] };
+    if (distancia >= longitud) return { ...puntos[puntos.length - 1] };
+
+    for (let i = 1; i < acumuladas.length; i++) {
+      if (distancia <= acumuladas[i]) {
+        const tramo = acumuladas[i] - acumuladas[i - 1];
+        const proporcion = tramo ? (distancia - acumuladas[i - 1]) / tramo : 0;
+        return {
+          x: puntos[i - 1].x + (puntos[i].x - puntos[i - 1].x) * proporcion,
+          y: puntos[i - 1].y + (puntos[i].y - puntos[i - 1].y) * proporcion
+        };
+      }
+    }
+    return { ...puntos[puntos.length - 1] };
+  }
+
+  const tramos = [];
+  let inicio = 0;
+
+  unidos.forEach(([desde, hasta]) => {
+    if (desde - inicio > 1) {
+      const tramo = [puntoEnDistancia(inicio)];
+      for (let i = 1; i < acumuladas.length - 1; i++) {
+        if (acumuladas[i] > inicio && acumuladas[i] < desde) {
+          tramo.push({ ...puntos[i] });
+        }
+      }
+      tramo.push(puntoEnDistancia(desde));
+      tramos.push(tramo);
+    }
+    inicio = Math.max(inicio, hasta);
+  });
+
+  if (longitud - inicio > 1) {
+    const tramo = [puntoEnDistancia(inicio)];
+    for (let i = 1; i < acumuladas.length - 1; i++) {
+      if (acumuladas[i] > inicio && acumuladas[i] < longitud) {
+        tramo.push({ ...puntos[i] });
+      }
+    }
+    tramo.push(puntoEnDistancia(longitud));
+    tramos.push(tramo);
+  }
+
+  return tramos;
+}
+
+function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map()) {
   if (!Array.isArray(el.puntos) || el.puntos.length < 2) return;
   const avenida = /^(motorway|trunk|primary|secondary)$/.test(el.highway || '');
   const ancho = Number(el.ancho) || (avenida ? 18 : 11);
@@ -2047,12 +2168,23 @@ function dibujarVia(ctx, el, seleccionado = false) {
   ctx.strokeStyle = avenida ? '#e2e8f0' : '#f1f5f9';
   ctx.lineWidth = ancho;
   ctx.stroke();
+  // El eje discontinuo se interrumpe alrededor de nodos compartidos:
+  // evita que los ejes de dos calles se crucen visualmente en el centro
+  // de la intersección.
+  const tramosEje = construirTramosEjeVia(el, nodosCompartidos, ancho);
   ctx.save();
   ctx.setLineDash([7, 6]);
-  trazar();
   ctx.strokeStyle = '#94a3b8';
   ctx.lineWidth = 1;
-  ctx.stroke();
+  tramosEje.forEach(tramo => {
+    if (!tramo || tramo.length < 2) return;
+    ctx.beginPath();
+    tramo.forEach((p, indice) => {
+      if (indice === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+  });
   ctx.restore();
 
   if (el.nombre) {
@@ -2355,11 +2487,15 @@ function dibujarCroquis() {
     });
   }
 
+  // Se identifican una sola vez los nodos donde confluyen tramos viales.
+  // El mismo mapa se comparte durante este ciclo de dibujo para evitar trabajo repetido.
+  const nodosCompartidosViales = crearMapaNodosCompartidosViales();
+
   // Se dibujan primero todas las calzadas.
   elementosCroquis.forEach((el, idx) => {
     if(el.tipo!=='via')return;
     ctx.save();ctx.translate(el.x,el.y);ctx.rotate(((el.rotacion||0)*Math.PI)/180);
-    dibujarVia(ctx,el,idx===elementoSeleccionadoIdx);ctx.restore();
+    dibujarVia(ctx,el,idx===elementoSeleccionadoIdx,nodosCompartidosViales);ctx.restore();
   });
   dibujarEncuentrosCordones(ctx);
 
