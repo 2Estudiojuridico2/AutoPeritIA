@@ -216,51 +216,82 @@ function renderizarBD() {
 }
 
 function cargarDesdeBD(id) {
+  if (!db) {
+    alert('La base de datos local todavía no está disponible.');
+    return;
+  }
+
   const tx = db.transaction(["informes"], "readonly");
   const req = tx.objectStore("informes").get(id);
+
   req.onsuccess = () => {
     const r = req.result;
-    if (!r) return;
+    if (!r) {
+      alert('No se encontró el informe solicitado en la base local.');
+      return;
+    }
+
+    const establecerValor = (campoId, valor) => {
+      const campo = document.getElementById(campoId);
+      if (campo) campo.value = valor ?? '';
+    };
+
     informeActualId = r.id;
-    document.getElementById('numInforme').value = r.numInforme || '';
-    document.getElementById('sumario').value = r.sumario || '';
-    document.getElementById('comisaria').value = r.comisaria || '';
-    document.getElementById('fiscalia').value = r.fiscalia || 'OESTE';
-    document.getElementById('caratula').value = r.caratula || '';
-    document.getElementById('horaArribo').value = r.horaArribo || '';
-    document.getElementById('usarFechaSistema').checked = r.usarFechaSistema !== false;
+    establecerValor('numInforme', r.numInforme);
+    establecerValor('sumario', r.sumario);
+    establecerValor('comisaria', r.comisaria);
+    establecerValor('fiscalia', r.fiscalia ?? 'OESTE');
+    establecerValor('caratula', r.caratula);
+    establecerValor('horaArribo', r.horaArribo);
+
+    const usarFechaSistema = r.usarFechaSistema !== false;
+    document.getElementById('usarFechaSistema').checked = usarFechaSistema;
     toggleFechaSistema();
-    if (r.fechaInformeInput) document.getElementById('fechaInformeInput').value = r.fechaInformeInput;
-    document.getElementById('consigna').value = r.consigna || '';
-    document.getElementById('lugarHecho').value = r.lugarHecho || '';
-    if (r.ocularCalzada) document.getElementById('ocularCalzada').value = r.ocularCalzada;
-    if (r.ocularLuz) document.getElementById('ocularLuz').value = r.ocularLuz;
-    if (r.ocularEscena) document.getElementById('ocularEscena').value = r.ocularEscena;
-    document.getElementById('ocularDetalle').value = r.ocularDetalle || '';
-    vehiculosList = r.vehiculosList && r.vehiculosList.length ? r.vehiculosList : [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }];
+    // Restaurar también una fecha vacía: no conservar la del informe abierto antes.
+    establecerValor('fechaInformeInput', r.fechaInformeInput);
+
+    establecerValor('consigna', r.consigna);
+    establecerValor('lugarHecho', r.lugarHecho);
+    establecerValor('ocularCalzada', r.ocularCalzada);
+    establecerValor('ocularLuz', r.ocularLuz);
+    establecerValor('ocularEscena', r.ocularEscena);
+    establecerValor('ocularDetalle', r.ocularDetalle);
+
+    vehiculosList = Array.isArray(r.vehiculosList) && r.vehiculosList.length
+      ? r.vehiculosList
+      : [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }];
     renderizarVehiculos();
-    document.getElementById('notasExtra').value = r.notasExtra || '';
-    document.getElementById('resultadoInforme').innerText = r.textoFinal || '';
+
+    establecerValor('notasExtra', r.notasExtra);
+    document.getElementById('resultadoInforme').innerText = r.textoFinal ?? '';
     textoEditadoManualmente = false;
-    fotosAnexo = r.fotos || [];
-    elementosCroquis = r.croquisElementos || [];
-    if (r.croquisCondicion) document.getElementById('croquisCondicion').value = r.croquisCondicion;
-    if (r.croquisCooperacion) document.getElementById('croquisCooperacion').value = r.croquisCooperacion;
-    if (document.getElementById('croquisActuante')) document.getElementById('croquisActuante').value = r.croquisActuante || '';
-    if (document.getElementById('croquisOrientacion')) document.getElementById('croquisOrientacion').value = r.croquisOrientacion || 'portrait';
-    if (document.getElementById('croquisPapel')) document.getElementById('croquisPapel').value = r.croquisPapel || 'A4';
+
+    fotosAnexo = Array.isArray(r.fotos) ? r.fotos : [];
+    elementosCroquis = Array.isArray(r.croquisElementos) ? r.croquisElementos : [];
+
+    establecerValor('croquisCondicion', r.croquisCondicion);
+    establecerValor('croquisCooperacion', r.croquisCooperacion);
+    establecerValor('croquisActuante', r.croquisActuante);
+    establecerValor('croquisOrientacion', r.croquisOrientacion ?? 'portrait');
+    establecerValor('croquisPapel', r.croquisPapel ?? 'A4');
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
-    if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom || 1);
+
+    if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom ?? 1);
     if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
     if (typeof actualizarIndicadorZoomCroquis === 'function') actualizarIndicadorZoomCroquis();
     if (typeof dibujarCroquis === 'function') dibujarCroquis();
+
     recalcularFojasTotales();
     renderizarGaleria();
     actualizarNotaElevacion();
     cambiarTab('editor', document.querySelectorAll('.tab-btn')[0]);
   };
-}
 
+  req.onerror = () => {
+    console.error('Error al recuperar el informe desde IndexedDB:', req.error);
+    alert('No se pudo recuperar el informe de la base local. Intentá nuevamente.');
+  };
+}
 function eliminarDeBD(id) {
   if (!confirm('¿Eliminar este informe?')) return;
   const tx = db.transaction(["informes"], "readwrite");
