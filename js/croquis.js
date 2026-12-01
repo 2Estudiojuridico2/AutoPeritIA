@@ -2698,8 +2698,13 @@ async function guardarCroquisEnAnexo() {
       recalcularFojasTotales();
     }
 
-    if (typeof guardarEnBD === 'function') {
-      await guardarEnBD(true);
+    if (typeof guardarEnBD !== 'function') {
+      throw new Error('La función de guardado local no está disponible.');
+    }
+
+    const guardado = await guardarEnBD(true);
+    if (!guardado) {
+      throw new Error('IndexedDB no confirmó la escritura del informe.');
     }
 
     alert('Croquis del Anexo II fijado y guardado.');

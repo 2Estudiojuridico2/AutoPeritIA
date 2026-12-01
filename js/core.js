@@ -666,7 +666,10 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
       document.getElementById('elevacionResumenVehiculos').value = lineasElem;
     }
     recalcularFojasTotales();
-    guardarEnBD(true);
+    const guardado = await guardarEnBD(true);
+    if (!guardado) {
+      alert('El informe fue redactado, pero no pudo guardarse en la base local. Conservá o exportá el texto antes de cerrar la aplicación.');
+    }
   } catch (error) {
     output.textContent = `No se pudo completar la redacción:\n${error.message}`;
   } finally {

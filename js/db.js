@@ -99,8 +99,12 @@ async function sincronizarAhora(silencioso = false) {
   }
 }
 
-function guardarEnBD(silencioso = false) {
-  if (!db) return;
+async function guardarEnBD(silencioso = false) {
+  if (!db) {
+    if (!silencioso) alert('La base de datos local todavía no está disponible. Esperá a que termine de inicializarse y volvé a guardar.');
+    return false;
+  }
+
   const ahoraTs = Date.now();
   const registro = {
     id: informeActualId || ahoraTs,
@@ -135,16 +139,32 @@ function guardarEnBD(silencioso = false) {
     croquisZoom: Number(document.getElementById('zoomCroquisControl')?.value || 1),
     croquisFijadoDataUrl: croquisFijadoDataUrl
   };
-  informeActualId = registro.id;
 
-  const tx = db.transaction(["informes"], "readwrite");
-  tx.objectStore("informes").put(registro);
-  tx.oncomplete = () => {
+  try {
+    const tx = db.transaction(["informes"], "readwrite");
+
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('Error durante la transacción de guardado.'));
+      tx.onabort = () => reject(tx.error || new Error('La transacción de guardado fue cancelada.'));
+
+      tx.objectStore("informes").put(registro);
+    });
+
+    // El identificador solo queda asignado después de confirmar la escritura.
+    informeActualId = registro.id;
     actualizarContadorBD();
     if (!silencioso) alert('Informe guardado en la base local.');
-  };
+    return true;
+  } catch (error) {
+    console.error('Error al guardar el informe en IndexedDB:', error);
+    const detalle = error?.name === 'QuotaExceededError'
+      ? 'El almacenamiento local no tiene espacio suficiente.'
+      : (error?.message || 'Error desconocido de almacenamiento.');
+    if (!silencioso) alert('No se pudo guardar el informe. ' + detalle);
+    return false;
+  }
 }
-
 function actualizarContadorBD() {
   if (!db) return;
   const tx = db.transaction(["informes"], "readonly");
