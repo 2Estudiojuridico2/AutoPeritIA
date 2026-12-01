@@ -221,7 +221,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
         const srcImg = usarRutasMHTML ? `file:///C:/pericia_img_${idxGlobal + 1}.${extension}` : foto.dataUrl;
         const imgStyle = `display:block;width:auto;max-width:100%;height:${altoMM}mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;`;
         htmlAnexo += `
-          <td style="width:${anchoPct}%;padding:2pt 3pt;text-align:center;vertical-align:top;page-break-inside:avoid;break-inside:avoid;">
+          <td style="width:${anchoPct}%;border:0.8pt solid #111;padding:5pt 5pt 6pt;text-align:center;vertical-align:top;page-break-inside:avoid;break-inside:avoid;">
             <img class="anexo-foto-img" src="${srcImg}" ${usarRutasMHTML ? `height="${altoImgPx}"` : ''} style="${imgStyle}">
             <p class="anexo-foto-epigrafe" style="font-family:'Times New Roman',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ${idxGlobal + 1}:</b> ${escapeHTML(foto.epigrafe)}</p>
           </td>`;
