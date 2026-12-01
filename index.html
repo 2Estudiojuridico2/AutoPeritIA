@@ -211,6 +211,7 @@
           <input type="file" id="inputFotos" accept="image/*" multiple style="display:none;" onchange="cargarFotos(event)">
         </label>
         <button type="button" class="btn-primary" style="padding:8px 14px; min-width:auto;" onclick="descargarWordSoloAnexo()">📷 Descargar Anexo (.doc)</button>
+        <button type="button" class="btn-warning" style="padding:8px 14px; min-width:auto;" onclick="imprimirAnexoFotosSolo()">🖨️ Imprimir Anexo I</button>
       </div>
     </h2>
 
@@ -487,5 +488,72 @@
 <script src="./js/croquis.js?v=20261130-gemini3-generatecontent"></script>
 <script src="./js/export.js?v=20261130-imprimir-informe-individual"></script>
 <script src="./js/db.js?v=20261130-gemini3-generatecontent"></script>
+
+<script>
+function imprimirAnexoFotosSolo() {
+  if (typeof fotosAnexo === 'undefined' || !Array.isArray(fotosAnexo) || fotosAnexo.length === 0) {
+    alert('Cargá al menos una fotografía para imprimir el Anexo I.');
+    return;
+  }
+  if (typeof construirHTMLAnexoFotos !== 'function') {
+    alert('No está disponible el generador del Anexo I. Actualizá la aplicación y volvé a intentar.');
+    return;
+  }
+
+  const ventana = window.open('', '_blank', 'width=900,height=1100');
+  if (!ventana) {
+    alert('El navegador bloqueó la ventana de impresión. Permití las ventanas emergentes para este sitio y volvé a intentarlo.');
+    return;
+  }
+
+  // El Anexo I comienza en la primera página de esta impresión independiente.
+  // Los saltos posteriores se conservan para continuar en páginas sucesivas.
+  const htmlAnexo = construirHTMLAnexoFotos(false)
+    .replace('page-break-before:always;break-before:page;', 'page-break-before:auto;break-before:auto;');
+
+  ventana.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Anexo I — Registro fotográfico</title>
+<style>
+  @page { size: A4 portrait; margin: 1.2cm 1.4cm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 12pt;
+    line-height: 1.5;
+    color: #000;
+  }
+  .anexo-fotos-pagina { page-break-inside: avoid; break-inside: avoid; width: 100%; }
+  .anexo-fotos-encabezado { text-align: center; font-size: 9pt; line-height: 1.05; margin: 0 0 3pt; }
+  .anexo-fotos-titulo { text-align: center; font-size: 12pt; font-weight: bold; text-decoration: underline; margin: 0 0 3pt; }
+  .anexo-fotos-firma { text-align: right; font-size: 9pt; line-height: 1; margin-top: 3pt; }
+  .anexo-fotos-referencia { text-align: center; font-size: 9pt; line-height: 1; margin: 0 0 5pt; }
+  .anexo-fotos-tabla { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5pt 4pt; }
+  .anexo-fotos-tabla tr, .anexo-fotos-tabla td { page-break-inside: avoid; break-inside: avoid; }
+  .anexo-foto-img { display: block; object-fit: contain; }
+  .anexo-foto-epigrafe { font-family: "Times New Roman", serif; font-size: 9pt; line-height: 1.1; margin: 2pt 0 0; text-align: center; }
+  @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>${htmlAnexo}</body>
+</html>`);
+  ventana.document.close();
+
+  const imprimirCuandoCarguenLasFotos = () => {
+    if (ventana.closed) return;
+    ventana.focus();
+    ventana.print();
+  };
+  const imagenes = Array.from(ventana.document.images);
+  Promise.all(imagenes.map(img => img.complete
+    ? Promise.resolve()
+    : new Promise(resolve => { img.onload = resolve; img.onerror = resolve; })
+  )).then(imprimirCuandoCarguenLasFotos);
+}
+</script>
 </body>
 </html>
