@@ -255,6 +255,13 @@ function inicializarCamaraFotografica() {
       <label for="sectorTomaFotografica" style="display:block;margin-bottom:5px;font-weight:700;">Punto / sector activo para las próximas tomas</label>
       <select id="sectorTomaFotografica" style="width:100%;max-width:440px;padding:9px;background:#0f172a;color:#f8fafc;border:1px solid var(--border);border-radius:6px;">
         <option value="Lugar del relevamiento" selected>Lugar del relevamiento</option>
+        <option value="Frente">Frente</option>
+        <option value="Posterior">Posterior</option>
+        <option value="Lateral derecho">Lateral derecho</option>
+        <option value="Lateral izquierdo">Lateral izquierdo</option>
+        <option value="Panorámica">Panorámica</option>
+        <option value="Vista general">Vista general</option>
+        <option value="Varios">Varios</option>
         <option value="Calzada">Calzada</option>
         <option value="Vereda">Vereda</option>
         <option value="Intersección">Intersección</option>
