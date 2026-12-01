@@ -389,22 +389,72 @@ function renderizarGaleria() {
   document.getElementById('fotoCount').textContent = fotosAnexo.length;
   const galeria = document.getElementById('galeriaFotos');
   galeria.innerHTML = '';
+  const sectoresDisponibles = [
+    'Lugar del relevamiento',
+    'Frente',
+    'Posterior',
+    'Lateral derecho',
+    'Lateral izquierdo',
+    'Panorámica',
+    'Vista general',
+    'Varios',
+    'Calzada',
+    'Vereda',
+    'Intersección',
+    'Zona de impacto',
+    'Posición final',
+    'Entorno / perímetro',
+    'Sector del vehículo'
+  ];
+
   fotosAnexo.forEach((foto, idx) => {
     const div = document.createElement('div');
     div.className = 'photo-item';
+    const sectorActual = String(foto.sectorToma || '');
+    const sectoresFoto = sectoresDisponibles.slice();
+    // Conserva y muestra cualquier clasificación personalizada ya existente.
+    if (sectorActual && !sectoresFoto.includes(sectorActual)) sectoresFoto.push(sectorActual);
+    const opcionesSector = [
+      `<option value="" ${sectorActual ? '' : 'selected'}>Sin clasificar</option>`,
+      ...sectoresFoto.map(sector =>
+        `<option value="${escapeAttr(sector)}" ${sector === sectorActual ? 'selected' : ''}>${escapeHTML(sector)}</option>`
+      )
+    ].join('');
+
     div.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <strong style="font-size:0.85rem; color:var(--accent);">PLACA N° ${idx + 1}</strong>
         <button type="button" class="btn-danger" onclick="eliminarFoto(${idx})">✕</button>
       </div>
       <img src="${foto.dataUrl}">
-      <input type="text" value="${escapeAttr(foto.epigrafe)}" onchange="actualizarEpigrafe(${idx}, this.value)">
+      <label for="clasificacionFoto-${idx}" style="display:block;margin:7px 0 4px;font-size:0.8rem;font-weight:700;">Vista / sector de toma</label>
+      <select id="clasificacionFoto-${idx}" onchange="actualizarSectorTomaFoto(${idx}, this.value)" style="width:100%;margin-bottom:7px;padding:8px;">
+        ${opcionesSector}
+      </select>
+      <input type="text" value="${escapeAttr(foto.epigrafe)}" aria-label="Epígrafe de la placa ${idx + 1}" onchange="actualizarEpigrafe(${idx}, this.value)">
     `;
     galeria.appendChild(div);
   });
 }
 
-function actualizarEpigrafe(idx, val) { fotosAnexo[idx].epigrafe = val; }
+function actualizarSectorTomaFoto(idx, val) {
+  const foto = fotosAnexo[idx];
+  if (!foto) return;
+
+  const epigrafeAutomaticoAnterior = construirEpigrafeFoto(foto.sectorToma || '');
+  const epigrafeSinEdicionManual = !foto.epigrafe || foto.epigrafe === epigrafeAutomaticoAnterior;
+
+  foto.sectorToma = String(val || '').trim();
+  // Actualiza el texto generado automáticamente, pero nunca pisa un epígrafe editado.
+  if (epigrafeSinEdicionManual) {
+    foto.epigrafe = construirEpigrafeFoto(foto.sectorToma);
+  }
+  renderizarGaleria();
+}
+
+function actualizarEpigrafe(idx, val) {
+  if (fotosAnexo[idx]) fotosAnexo[idx].epigrafe = val;
+}
 function eliminarFoto(idx) {
   fotosAnexo.splice(idx, 1);
   recalcularFojasTotales();
