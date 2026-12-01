@@ -261,7 +261,7 @@ function nuevoInforme() {
   document.getElementById('caratula').value = 'LESIONES CULPOSAS';
   document.getElementById('usarFechaSistema').checked = true;
   toggleFechaSistema();
-  vehiculosList = [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: 'Los sistemas de seguridad activa y pasiva evaluados estáticamente se hallaban en condiciones operativas.' }];
+  vehiculosList = [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }];
   renderizarVehiculos();
   document.getElementById('resultadoInforme').innerText = 'Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...';
   fotosAnexo = [];

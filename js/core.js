@@ -15,7 +15,7 @@ let croquisFijadoDataUrl = null;
 let textoEditadoManualmente = false;
 
 let vehiculosList = [
-  { tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: 'Los sistemas de seguridad activa y pasiva evaluados estáticamente se hallaban en condiciones operativas.' }
+  { tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }
 ];
 
 function detectarOrigenDispositivo() {
@@ -98,7 +98,7 @@ function renderizarVehiculos() {
       </div>
       <div>
         <label>Sistemas de Seguridad / Estado Mecánico</label>
-        <input type="text" value="${escapeAttr(v.sistemas)}" oninput="actualizarCampoVehiculo(${idx}, 'sistemas', this.value, false)">
+        <input type="text" value="${escapeAttr(v.sistemas)}" placeholder="Consignar solo sistemas efectivamente examinados; dejar vacío si no fueron evaluados" oninput="actualizarCampoVehiculo(${idx}, 'sistemas', this.value, false)">
       </div>
     `;
     cont.appendChild(box);
@@ -117,7 +117,7 @@ function actualizarCampoVehiculo(idx, campo, valor, actualizaResumen) {
 function agregarVehiculo() {
   vehiculosList.push({
     tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '',
-    sistemas: 'Los sistemas de seguridad activa y pasiva evaluados estáticamente se hallaban en condiciones operativas.'
+    sistemas: ''
   });
   renderizarVehiculos();
 }
@@ -522,7 +522,7 @@ VEHÍCULO ${i + 1}:
 - Marca y Modelo: ${v.marcaModelo || '[Completar]'}
 - Dominio colocado: ${v.dominio || '[Completar]'}
 - Posición final: ${v.posicionFinal || 'No consignada'}
-- Daños constatados: ${v.danos || 'Sin daños constatados'}
+- Daños constatados: ${v.danos || 'No se aportaron datos sobre daños.'}
 - Sistemas de seguridad / mecánica: ${v.sistemas || 'No evaluados'}
 `).join('\n');
 
@@ -567,7 +567,7 @@ CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
 2. En DILIGENCIAS PRACTICADAS, narrá cronológicamente la comisión, el arribo, el contacto con la consigna y el inicio de las tareas, utilizando exclusivamente los datos proporcionados. No inventes fechas, horarios, nombres, jerarquías ni circunstancias.
 3. En el Relevamiento del Escenario e Infraestructura Vial, desarrollá por separado y con orden lógico la ubicación, las características de la calzada, sus condiciones, la iluminación, el estado de preservación y los vestigios observados, únicamente cuando esos datos estén informados. No supongas señalización, sentidos de circulación, dimensiones, visibilidad, clima ni condiciones que no hayan sido consignadas.
 4. En la inspección de cada vehículo, mantené un apartado o viñeta independiente y respetá exactamente la cantidad y numeración de unidades cargadas. Identificá el tipo, marca, modelo y dominio con los datos suministrados. A continuación describí la posición final y orientación, solo si fueron informadas.
-5. Desarrollá cada daño de manera individual y precisa: componente o pieza afectada, sector o lateral, ubicación y características morfológicas —por ejemplo, deformación, hundimiento, abrasión, roce o transferencia de material— únicamente cuando esos datos surjan de la observación cargada. Conservá la terminología y los detalles originales; no cambies la ubicación ni atribuyas una causa al daño.
+5. Desarrollá cada daño de manera individual y precisa: componente o pieza afectada, sector o lateral, ubicación y características morfológicas —por ejemplo, deformación, hundimiento, abrasión, roce o transferencia de material— únicamente cuando esos datos surjan de la observación cargada. Conservá la terminología y los detalles originales; no cambies la ubicación ni atribuyas una causa al daño. Si el campo está vacío, indicá que no se aportaron datos sobre daños; nunca lo interpretes como ausencia de daños.
 6. Describí los sistemas de seguridad, frenos, dirección, iluminación y neumáticos solo en la medida en que hayan sido efectivamente consignados como examinados. Diferenciá expresamente entre un sistema evaluado y uno no evaluado. La falta de información nunca permite afirmar que funciona correctamente.
 7. Incorporá las notas adicionales o el dictado de campo en la sección que corresponda por su contenido, sin duplicarlas ni alterar su sentido. Si una nota no permite determinar con certeza dónde ubicarla, conservá su contenido sin asignarle una interpretación técnica.
 8. Diferenciá lo observado directamente de la información aportada por terceros. No transformes una referencia de la consigna policial o de otra persona en una constatación propia del perito.
