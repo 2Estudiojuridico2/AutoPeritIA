@@ -279,32 +279,66 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const leer = id => document.getElementById(id)?.value ?? '';
   const numInforme = leer('numInforme').trim() || '[Completar]';
   const sumario = leer('sumario').trim() || '[Completar]';
-  const comisaria = leer('comisaria').trim() || '[Completar]';
-  const fiscalia = leer('fiscalia').trim() || '[Completar]';
+  const comisariaRaw = leer('comisaria').trim() || '[Completar]';
   const caratula = leer('caratula').trim() || '[Completar]';
+  const fiscaliaRaw = leer('fiscalia').trim() || '[Completar]';
   const tpls = getTemplates();
-  const identificacion = String(tpls.firma || '')
+
+  // El modelo utiliza "22 Mayo del 2026": se conserva el mes y el año,
+  // sin alterar la fecha que el usuario seleccionó.
+  const fechaModelo = String(fechaEscrito || '').replace(/^(\d{1,2}) de /, '$1 ');
+
+  const comisaria = /^(CV|Comisaría Vecinal)\b/i.test(comisariaRaw)
+    ? comisariaRaw
+    : 'CV ' + comisariaRaw;
+
+  const fiscalia = /^Fiscalía/i.test(fiscaliaRaw)
+    ? fiscaliaRaw
+    : 'Fiscalía de Flagrancia ' + fiscaliaRaw.charAt(0).toUpperCase() + fiscaliaRaw.slice(1).toLowerCase();
+
+  const rodados = vehiculosList.map((vehiculo, indice) => {
+    const tipo = String(vehiculo.tipo || '').trim();
+    const marcaModelo = String(vehiculo.marcaModelo || '').trim();
+    const dominio = String(vehiculo.dominio || '').trim();
+
+    const esFemenino = /motocicleta|moto|camioneta|bicicleta/i.test(tipo);
+    const articulo = esFemenino ? 'una' : 'un';
+    const partes = [];
+
+    if (tipo) partes.push(articulo + ' ' + tipo.toLowerCase());
+    if (marcaModelo) {
+      partes.push(/^marca\s/i.test(marcaModelo) ? marcaModelo : 'marca ' + marcaModelo);
+    }
+    if (dominio) partes.push('dominio colocado ' + dominio);
+
+    return partes.length
+      ? partes.join(' ')
+      : 'vehículo ' + (indice + 1) + ' [identificación pendiente]';
+  });
+
+  const descripcionRodados = rodados.length > 1
+    ? rodados.slice(0, -1).join('; ') + ' y ' + rodados[rodados.length - 1]
+    : (rodados[0] || '[Identificación pendiente]');
+
+  const identificacionActuante = String(tpls.firma || '')
     .split('\n')
     .map(linea => linea.trim())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(', ');
+    .filter(Boolean);
 
   const lineas = [
-    `Informe Técnico Vial preliminar Nro. ${numInforme}`,
-    `Ref. Srio. ${sumario}`,
+    'Ciudad Autónoma de Buenos Aires, ' + fechaModelo + '.',
     '',
-    `Ciudad Autónoma de Buenos Aires, ${fechaEscrito}.`,
+    'INFORME TECNICO Nº ' + numInforme + '.',
     '',
-    'Sr. jefe',
-    'División ingeniería Vial',
-    'Ciudad Autónoma de Buenos Aires',
-    'S/D',
+    'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL.',
     '',
-    `Quien suscribe, ${identificacion}, perteneciente a la División Ingeniería Vial de la POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud. en el marco de las actuaciones sumariales Nro. ${sumario}, caratuladas "${caratula}", con intervención de la Fiscalía en ${fiscalia}, Comisaría Vecinal ${comisaria}, por ante la Secretaría Única, a fin de elevar el resultado de la tarea efectuada.`
+    'S…………./…………….D.',
+    '',
+    ...identificacionActuante,
+    '',
+    'Quien suscribe, Oficial Mayor, Legajo Nº 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud., en el marco de las actuaciones sumariales N° ' + sumario + ', instruidas por la ' + comisaria + ', de la Policía de la Ciudad de Buenos Aires, caratuladas: “' + caratula + '”, con intervención de la ' + fiscalia + '. Atento a lo ordenado por el magistrado actuante, se procede a efectuar el Informe Técnico de los siguientes rodados: ' + descripcionRodados + '.'
   ];
 
-  while (lineas.length && lineas[lineas.length - 1] === '') lineas.pop();
   return lineas.join('\n');
 }
 
