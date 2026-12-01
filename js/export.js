@@ -322,10 +322,7 @@ function capturarFotoDesdeCamara() {
     return;
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const numeroCaptura = secuenciaCapturaFotos + fotosPendientesProcesamiento + 1;
   encolarProcesamientoFoto(canvas);
-  const estado = document.getElementById('estadoCapturaCamara');
-  if (estado) estado.textContent = `Toma ${numeroCaptura} encolada. Podés disparar la siguiente sin esperar el procesamiento.`;
 }
 
 function renderizarGaleria() {
