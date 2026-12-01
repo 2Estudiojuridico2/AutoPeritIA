@@ -34,14 +34,18 @@ function recalcularFojasTotales() {
   const texto = document.getElementById('resultadoInforme')?.innerText || '';
   const lineasEstimadas = texto.split('\n').reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / 72)), 0);
 
-  // Cada página impresa representa una cara (anverso o reverso).
-  // La foja corresponde a la hoja física: sus dos caras no se cuentan por separado.
+  // Solo se computan los anexos seleccionados para la elevación e impresión conjunta.
   const paginasInforme = texto.startsWith('Completá los datos')
     ? 1
     : Math.max(1, Math.ceil((lineasEstimadas + 8) / 25));
   const { totalPagsAnexo } = calcularPaginacionFotos();
-  const paginasCroquis = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? 1 : 0;
-  const totalCarasImpresas = paginasInforme + totalPagsAnexo + paginasCroquis;
+  const opciones = obtenerSeleccionDocumentalElevacion();
+  const paginasFotosSeleccionadas = opciones.fotos ? totalPagsAnexo : 0;
+  const hayCroquis = Boolean(croquisFijadoDataUrl || (Array.isArray(elementosCroquis) && elementosCroquis.length > 0));
+  const paginasCroquisSeleccionadas = opciones.croquis && hayCroquis ? 1 : 0;
+
+  // Anverso y reverso son caras de una misma foja física.
+  const totalCarasImpresas = paginasInforme + paginasFotosSeleccionadas + paginasCroquisSeleccionadas;
   const totalFojasFisicas = Math.max(1, Math.ceil(totalCarasImpresas / 2));
 
   const campoFojas = document.getElementById('cantFojas');
@@ -55,6 +59,8 @@ function numeroALetrasFojas(n) {
 }
 
 function actualizarNotaElevacion() {
+  actualizarDisponibilidadOpcionesElevacion();
+
   const num = document.getElementById('numInforme').value || '[XXXX]';
   const sum = document.getElementById('sumario').value || '[XXXXXX]';
   const cv = document.getElementById('comisaria').value || '[XX]';
@@ -66,6 +72,15 @@ function actualizarNotaElevacion() {
   const dia = document.getElementById('elevDia').value.trim() || '____';
   const mes = document.getElementById('elevMes').value.trim() || '____________';
   const anio = document.getElementById('elevAnio').value.trim() || '2026';
+
+  const seleccion = obtenerSeleccionDocumentalElevacion();
+  const documentacion = ['[✓] Informe Técnico'];
+  if (seleccion.fotos) documentacion.push('[✓] Anexo I — Registro fotográfico (' + fotosAnexo.length + ' fotografías)');
+  if (seleccion.croquis) documentacion.push('[✓] Anexo II — Croquis ilustrativo');
+  if (seleccion.otros) {
+    const detalleOtros = document.getElementById('elevacionOtrosDetalle')?.value.trim();
+    documentacion.push('[✓] ' + (detalleOtros || 'Otra documentación complementaria (se adjunta por separado)'));
+  }
 
   const nota = `Sección Investigación Científica Vial
 Informe Técnico Nº ${num}/2026
@@ -79,11 +94,13 @@ Tengo el agrado de dirigirme a Ud., en relación al Sumario N° ${sum}/2026, ins
 
 ${resumenLineas}
 
+Documentación que se eleva:
+${documentacion.join('\n')}
+
 En tal sentido se adjunta un Informe Técnico, el cual consta de ${numeroALetrasFojas(fojas)} fojas útiles. Sin otro particular, saludo a Ud. muy atte.-`;
 
   document.getElementById('vistaNotaElevacion').innerText = nota;
 }
-
 function cargarFotos(event) {
   const files = Array.from(event.target.files);
   files.forEach(file => {
@@ -464,8 +481,10 @@ function imprimirPDFCompleto() {
   const texto = document.getElementById('resultadoInforme').innerText;
   if (!texto || texto.startsWith('Completá los datos')) return alert('Primero redactá el informe.');
   const cuerpoHTML = construirHTMLCuerpoInforme();
-  const anexoFotosHTML = fotosAnexo.length > 0 ? construirHTMLAnexoFotos(false) : '';
-  const anexoCroquisHTML = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? construirHTMLCroquisAnexo(false) : '';
+  const opcionesDocumentales = obtenerSeleccionDocumentalElevacion();
+  const anexoFotosHTML = opcionesDocumentales.fotos && fotosAnexo.length > 0 ? construirHTMLAnexoFotos(false) : '';
+  const hayCroquis = Boolean(croquisFijadoDataUrl || (Array.isArray(elementosCroquis) && elementosCroquis.length > 0));
+  const anexoCroquisHTML = opcionesDocumentales.croquis && hayCroquis ? construirHTMLCroquisAnexo(false) : '';
 
   const papelCroquis = document.getElementById('croquisPapel')?.value || 'A4';
   const orientacionCroquis = document.getElementById('croquisOrientacion')?.value || 'portrait';
@@ -523,3 +542,91 @@ function imprimirElevacion() {
   win.focus();
   setTimeout(() => { win.print(); }, 350);
 }
+
+// ==========================================
+// DOCUMENTACIÓN SELECCIONABLE PARA ELEVACIÓN
+// ==========================================
+function obtenerSeleccionDocumentalElevacion() {
+  return {
+    fotos: Boolean(document.getElementById('elevacionIncluirFotos')?.checked),
+    croquis: Boolean(document.getElementById('elevacionIncluirCroquis')?.checked),
+    otros: Boolean(document.getElementById('elevacionIncluirOtros')?.checked)
+  };
+}
+
+function actualizarDisponibilidadOpcionesElevacion() {
+  const fotos = document.getElementById('elevacionIncluirFotos');
+  const croquis = document.getElementById('elevacionIncluirCroquis');
+  if (!fotos || !croquis) return;
+
+  const hayFotos = Array.isArray(fotosAnexo) && fotosAnexo.length > 0;
+  const hayCroquis = Boolean(croquisFijadoDataUrl || (Array.isArray(elementosCroquis) && elementosCroquis.length > 0));
+
+  if (fotos.dataset.disponible !== String(hayFotos)) {
+    fotos.checked = hayFotos;
+    fotos.dataset.disponible = String(hayFotos);
+  }
+  if (croquis.dataset.disponible !== String(hayCroquis)) {
+    croquis.checked = hayCroquis;
+    croquis.dataset.disponible = String(hayCroquis);
+  }
+
+  fotos.disabled = !hayFotos;
+  croquis.disabled = !hayCroquis;
+  const estadoFotos = document.getElementById('elevacionEstadoFotos');
+  const estadoCroquis = document.getElementById('elevacionEstadoCroquis');
+  if (estadoFotos) estadoFotos.textContent = hayFotos ? fotosAnexo.length + ' fotografía(s) disponibles' : 'Sin fotografías cargadas';
+  if (estadoCroquis) estadoCroquis.textContent = hayCroquis ? 'Croquis disponible' : 'Sin croquis fijado';
+}
+
+function inicializarOpcionesDocumentacionElevacion() {
+  const resumen = document.getElementById('elevacionResumenVehiculos');
+  if (!resumen || document.getElementById('elevacionDocumentacionOpciones')) return;
+
+  const panel = document.createElement('div');
+  panel.id = 'elevacionDocumentacionOpciones';
+  panel.style.cssText = 'margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:#172033;';
+  panel.innerHTML = `
+    <div style="font-weight:700;margin-bottom:9px;">Documentación que se incluye en la elevación y en la impresión conjunta</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;">
+      <label style="display:flex;align-items:center;gap:8px;margin:0;">
+        <input type="checkbox" id="elevacionIncluirInforme" checked disabled>
+        <span>Informe Técnico (incluido)</span>
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;margin:0;">
+        <input type="checkbox" id="elevacionIncluirFotos">
+        <span>Anexo I — Registro fotográfico <small id="elevacionEstadoFotos" style="display:block;color:var(--muted);font-weight:400;">Sin fotografías cargadas</small></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;margin:0;">
+        <input type="checkbox" id="elevacionIncluirCroquis">
+        <span>Anexo II — Croquis ilustrativo <small id="elevacionEstadoCroquis" style="display:block;color:var(--muted);font-weight:400;">Sin croquis fijado</small></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;margin:0;">
+        <input type="checkbox" id="elevacionIncluirOtros">
+        <span>Otra documentación (se adjunta por separado)</span>
+      </label>
+    </div>
+    <div style="margin-top:9px;">
+      <input type="text" id="elevacionOtrosDetalle" placeholder="Detalle de la otra documentación (opcional)" disabled style="width:100%;">
+    </div>
+    <small style="display:block;margin-top:7px;color:var(--muted);">Desmarcá los anexos que no correspondan. La selección también determina qué anexos se incorporan al PDF conjunto y al cálculo de fojas.</small>
+  `;
+
+  resumen.parentElement.insertAdjacentElement('beforebegin', panel);
+
+  ['elevacionIncluirFotos', 'elevacionIncluirCroquis', 'elevacionIncluirOtros'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      const otros = document.getElementById('elevacionIncluirOtros');
+      const detalle = document.getElementById('elevacionOtrosDetalle');
+      if (detalle) detalle.disabled = !otros?.checked;
+      recalcularFojasTotales();
+    });
+  });
+  document.getElementById('elevacionOtrosDetalle')?.addEventListener('input', actualizarNotaElevacion);
+
+  actualizarDisponibilidadOpcionesElevacion();
+}
+
+// El script se carga al final del documento; los controles se crean con el DOM disponible.
+inicializarOpcionesDocumentacionElevacion();
+
