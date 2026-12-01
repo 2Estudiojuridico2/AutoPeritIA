@@ -154,6 +154,7 @@ function inicializarCamaraFotografica() {
         <button type="button" id="btnCapturarFoto" class="btn-success" style="min-width:0;">● Tomar fotografía</button>
         <button type="button" id="btnCerrarCamara" class="btn-warning" style="min-width:0;">Cerrar cámara</button>
       </div>
+      <p id="estadoCapturaCamara" aria-live="polite" style="font-size:.85rem;color:var(--muted);margin:8px 0 0;">Cámara lista. Podés realizar varias tomas consecutivas.</p>
     </div>
     <div id="alternativaCamaraFotografica" hidden style="margin-top:10px;">
       <p id="estadoCamaraFotografica" style="font-size:.85rem;color:var(--muted);margin:0 0 8px;"></p>
@@ -241,14 +242,10 @@ function capturarFotoDesdeCamara() {
     dataUrl: compressedUrl,
     epigrafe: 'Vista ilustrativa del relevamiento pericial.'
   });
-  cerrarCamaraFotografica();
   recalcularFojasTotales();
   renderizarGaleria();
-  const estado = document.getElementById('estadoCamaraFotografica');
-  if (estado) {
-    document.getElementById('alternativaCamaraFotografica').hidden = false;
-    estado.textContent = 'Fotografía incorporada al Anexo I.';
-  }
+  const estado = document.getElementById('estadoCapturaCamara');
+  if (estado) estado.textContent = `Fotografía ${fotosAnexo.length} incorporada. Cámara lista para la siguiente toma.`;
 }
 
 function renderizarGaleria() {
