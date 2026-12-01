@@ -253,7 +253,7 @@ function nuevoInforme() {
   textoEditadoManualmente = false;
   croquisFijadoDataUrl = null;
   elementosCroquis = [];
-  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularDetalle', 'notasExtra', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
+  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularCalzada', 'ocularLuz', 'ocularEscena', 'ocularDetalle', 'notasExtra', 'croquisCondicion', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
   if(document.getElementById('croquisOrientacion'))document.getElementById('croquisOrientacion').value='portrait';
   if(document.getElementById('croquisPapel'))document.getElementById('croquisPapel').value='A4';
   if(typeof establecerZoomCalzada==='function')establecerZoomCalzada(1);

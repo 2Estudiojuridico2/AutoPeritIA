@@ -124,6 +124,7 @@
           <div>
             <label>Estado de Calzada</label>
             <select id="ocularCalzada">
+              <option value="" selected disabled>Seleccionar / No informado</option>
               <option value="calzada asfáltica en condiciones operativas y seca">Asfáltica operativa y seca</option>
               <option value="calzada asfáltica en condiciones operativas y húmeda">Asfáltica operativa y húmeda</option>
               <option value="calzada de hormigón en condiciones operativas">Hormigón operativa</option>
@@ -133,6 +134,7 @@
           <div>
             <label>Iluminación</label>
             <select id="ocularLuz">
+              <option value="" selected disabled>Seleccionar / No informado</option>
               <option value="iluminación natural diurna">Natural diurna</option>
               <option value="iluminación artificial funcional">Artificial funcional</option>
               <option value="iluminación artificial deficiente">Artificial deficiente</option>
@@ -142,6 +144,7 @@
           <div>
             <label>Preservación de Escena</label>
             <select id="ocularEscena">
+              <option value="" selected disabled>Seleccionar / No informado</option>
               <option value="removida">Removida al arribo</option>
               <option value="preservada">Preservada sin alterar</option>
               <option value="parcial">Parcialmente removida</option>
@@ -341,7 +344,7 @@
         <div class="row-2">
           <div>
             <label>Condición / Observación del Croquis:</label>
-            <input type="text" id="croquisCondicion" value="Escena removida al arribo • Posición constatada en el lugar" oninput="dibujarCroquis()">
+            <input type="text" id="croquisCondicion" placeholder="Describí únicamente las condiciones y observaciones verificadas" oninput="dibujarCroquis()">
           </div>
           <div>
             <label>Datos recogidos en escena (Sumario / Cooperación):</label>
@@ -485,10 +488,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
-<script src="./js/core.js?v=20261201-vehiculos-neutrales"></script>
+<script src="./js/core.js?v=20261201-ocular-neutral"></script>
 <script src="./js/croquis.js?v=20261130-nodos-interseccion"></script>
 <script src="./js/export.js?v=20261130-imprimir-informe-individual"></script>
-<script src="./js/db.js?v=20261201-vehiculos-neutrales"></script>
+<script src="./js/db.js?v=20261201-ocular-neutral"></script>
 
 <script>
 function imprimirAnexoFotosSolo() {

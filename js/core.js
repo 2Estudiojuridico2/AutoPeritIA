@@ -597,10 +597,10 @@ Consigna policial: ${document.getElementById('consigna').value || '[Completar]'}
 
 INSPECCIÓN OCULAR DEL ESCENARIO:
 - Lugar del relevamiento: ${document.getElementById('lugarHecho').value || '[Completar]'}
-- Calzada: ${document.getElementById('ocularCalzada').value}
-- Iluminación: ${document.getElementById('ocularLuz').value}
-- Estado de preservación de escena: ${document.getElementById('ocularEscena').value}
-- Detalles y vestigios observados en inspección ocular: ${document.getElementById('ocularDetalle').value || 'Sin observaciones adicionales.'}
+- Calzada: ${document.getElementById('ocularCalzada').value || 'No informada'}
+- Iluminación: ${document.getElementById('ocularLuz').value || 'No informada'}
+- Estado de preservación de escena: ${document.getElementById('ocularEscena').value || 'No informado'}
+- Detalles y vestigios observados en inspección ocular: ${document.getElementById('ocularDetalle').value || 'No se aportó información adicional sobre observaciones o vestigios.'}
 
 VEHÍCULOS PERITADOS (TOTAL: ${vehiculosList.length}):
 ${bloquesVehiculos}
