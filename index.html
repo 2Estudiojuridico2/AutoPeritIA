@@ -6,7 +6,7 @@
   <title>Pericias Viales CABA - Sistema Integral v6</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261201-a4-vista-previa" />
 </head>
 <body>
 
@@ -186,11 +186,13 @@
 
     <div class="card">
       <h2>
-        <span>Vista Previa Oficial (Interlineado 1.5 • Sangría 1ª Línea • Márgenes 3/1/4/2 cm)</span>
+        <span>Vista Previa Oficial — A4 vertical • Interlineado 1.5 • Márgenes: superior 4 cm, derecho 1 cm, inferior 2 cm, izquierdo 3 cm</span>
       </h2>
-      <div class="paper-sheet" id="hojaOficial">
-        <div class="first-page-banner" id="bannerPrimeraPagina"></div>
-        <div class="body-content" id="resultadoInforme" contenteditable="true" oninput="textoEditadoManualmente=true; recalcularFojasTotales();">Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...</div>
+      <div class="paper-sheet-scroll">
+        <div class="paper-sheet" id="hojaOficial">
+          <div class="first-page-banner" id="bannerPrimeraPagina"></div>
+          <div class="body-content" id="resultadoInforme" contenteditable="true" oninput="textoEditadoManualmente=true; recalcularFojasTotales();">Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...</div>
+        </div>
       </div>
 
       <div class="btn-group">
