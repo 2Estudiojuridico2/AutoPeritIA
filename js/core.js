@@ -445,11 +445,11 @@ function extraerTextoGenerateContent(data) {
 function extraerCuerpoInformeGenerado(texto) {
   let cuerpo = String(texto || '').trim();
   cuerpo = cuerpo
-    .replace(/^\`\`\`(?:markdown|md|text)?\\s*/i, '')
-    .replace(/\\s*\`\`\`$/, '')
+    .replace(/^```(?:markdown|md|text)?\s*/i, '')
+    .replace(/\s*```$/, '')
     .trim();
 
-  const inicio = cuerpo.search(/(?:^|\\n)\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?OBJETOS\\s+DE\\s+LA\\s+INSPECCI[ÓO]N\\b/i);
+  const inicio = cuerpo.search(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?OBJETOS\s+DE\s+LA\s+INSPECCI[ÓO]N\b/i);
   if (inicio >= 0) return cuerpo.slice(inicio).trim();
 
   // Si el modelo no devuelve el título esperado, conservar íntegra la respuesta.
