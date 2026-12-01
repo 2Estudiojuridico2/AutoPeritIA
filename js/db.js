@@ -414,12 +414,49 @@ async function compartirBackupMovil() {
 }
 
 function importarBackupJSON(event) {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
+  if (!db) {
+    alert('La base de datos local todavía no está disponible.');
+    event.target.value = '';
+    return;
+  }
+
   const reader = new FileReader();
   reader.onload = (e) => {
+    let datos;
     try {
-      const datos = JSON.parse(e.target.result);
+      datos = JSON.parse(e.target.result);
+      const esIdValido = id =>
+        (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
+        (typeof id === 'string' && id.trim().length > 0);
+      const esFotoValida = foto =>
+        foto && typeof foto === 'object' && !Array.isArray(foto) &&
+        typeof foto.dataUrl === 'string' &&
+        /^data:image\/(?:jpeg|png|webp);base64,/i.test(foto.dataUrl);
+
+      const estructuraValida = Array.isArray(datos) && datos.every(item =>
+        item && typeof item === 'object' && !Array.isArray(item) &&
+        esIdValido(item.id) &&
+        (item.fotos === undefined || (
+          Array.isArray(item.fotos) && item.fotos.every(esFotoValida)
+        )) &&
+        (item.vehiculosList === undefined || Array.isArray(item.vehiculosList)) &&
+        (item.croquisElementos === undefined || Array.isArray(item.croquisElementos))
+      );
+
+      if (!estructuraValida) {
+        alert('El respaldo no tiene una estructura válida. No se importó ningún informe.');
+        event.target.value = '';
+        return;
+      }
+    } catch (err) {
+      alert('Archivo de respaldo inválido. No se importó ningún informe.');
+      event.target.value = '';
+      return;
+    }
+
+    try {
       const tx = db.transaction(["informes"], "readwrite");
       const store = tx.objectStore("informes");
       datos.forEach(item => {
@@ -429,10 +466,27 @@ function importarBackupJSON(event) {
         actualizarContadorBD();
         renderizarBD();
         alert(`Se importaron ${datos.length} informes correctamente.`);
+        event.target.value = '';
+      };
+      tx.onerror = () => {
+        console.error('Error al importar el respaldo:', tx.error);
+        alert('No se pudo completar la importación. La base local no confirmó los cambios.');
+        event.target.value = '';
+      };
+      tx.onabort = () => {
+        console.error('Importación cancelada:', tx.error);
+        alert('La importación fue cancelada. No se confirmó ningún cambio.');
+        event.target.value = '';
       };
     } catch (err) {
-      alert('Archivo de respaldo inválido.');
+      console.error('No se pudo iniciar la importación:', err);
+      alert('No se pudo iniciar la importación del respaldo.');
+      event.target.value = '';
     }
+  };
+  reader.onerror = () => {
+    alert('No se pudo leer el archivo de respaldo.');
+    event.target.value = '';
   };
   reader.readAsText(file);
 }
