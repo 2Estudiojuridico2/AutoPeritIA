@@ -131,6 +131,126 @@ function cargarFotos(event) {
   });
 }
 
+// Cámara desplegable para captura directa desde dispositivos móviles.
+let flujoCamaraFotografica = null;
+
+function inicializarCamaraFotografica() {
+  const tab = document.getElementById('tab-anexo');
+  const encabezado = tab?.querySelector('h2');
+  if (!tab || !encabezado || document.getElementById('panelCamaraFotografica')) return;
+
+  const panel = document.createElement('section');
+  panel.id = 'panelCamaraFotografica';
+  panel.style.cssText = 'margin:10px 0 14px;padding:12px;border:1px solid var(--border);border-radius:9px;background:#172033;';
+  panel.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <button type="button" id="btnAbrirCamara" class="btn-primary" style="min-width:0;">📷 Abrir cámara del celular</button>
+      <small style="color:var(--muted);">Usa preferentemente la cámara trasera. Requiere permiso del navegador y conexión HTTPS.</small>
+    </div>
+    <div id="visorCamaraFotografica" hidden style="margin-top:12px;">
+      <video id="videoCamaraFotografica" autoplay muted playsinline
+        style="display:block;width:100%;max-height:55vh;object-fit:contain;background:#000;border-radius:8px;"></video>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;">
+        <button type="button" id="btnCapturarFoto" class="btn-success" style="min-width:0;">● Tomar fotografía</button>
+        <button type="button" id="btnCerrarCamara" class="btn-warning" style="min-width:0;">Cerrar cámara</button>
+      </div>
+    </div>
+    <div id="alternativaCamaraFotografica" hidden style="margin-top:10px;">
+      <p id="estadoCamaraFotografica" style="font-size:.85rem;color:var(--muted);margin:0 0 8px;"></p>
+      <button type="button" id="btnCamaraNativa" class="btn-primary" style="min-width:0;">📸 Usar cámara nativa del teléfono</button>
+      <input type="file" id="inputCamaraNativa" accept="image/*" capture="environment" hidden>
+    </div>
+  `;
+
+  encabezado.insertAdjacentElement('afterend', panel);
+  document.getElementById('btnAbrirCamara').addEventListener('click', abrirCamaraFotografica);
+  document.getElementById('btnCapturarFoto').addEventListener('click', capturarFotoDesdeCamara);
+  document.getElementById('btnCerrarCamara').addEventListener('click', cerrarCamaraFotografica);
+  document.getElementById('btnCamaraNativa').addEventListener('click', () => {
+    document.getElementById('inputCamaraNativa')?.click();
+  });
+  document.getElementById('inputCamaraNativa').addEventListener('change', event => {
+    const archivo = event.target.files?.[0];
+    if (archivo) cargarFotos({ target: { files: [archivo] } });
+    event.target.value = '';
+  });
+}
+
+async function abrirCamaraFotografica() {
+  const visor = document.getElementById('visorCamaraFotografica');
+  const alternativa = document.getElementById('alternativaCamaraFotografica');
+  const estado = document.getElementById('estadoCamaraFotografica');
+  const video = document.getElementById('videoCamaraFotografica');
+  if (!visor || !video) return;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    alternativa.hidden = false;
+    estado.textContent = 'Este navegador no permite abrir la cámara en directo. Podés usar la cámara nativa del teléfono.';
+    return;
+  }
+
+  try {
+    cerrarCamaraFotografica();
+    flujoCamaraFotografica = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } }
+    });
+    video.srcObject = flujoCamaraFotografica;
+    visor.hidden = false;
+    alternativa.hidden = true;
+    await video.play();
+  } catch (error) {
+    cerrarCamaraFotografica();
+    alternativa.hidden = false;
+    estado.textContent = 'No se pudo abrir la cámara (' + (error?.name || 'permiso o dispositivo no disponible') + '). También podés tomar la fotografía con la cámara nativa.';
+  }
+}
+
+function cerrarCamaraFotografica() {
+  if (flujoCamaraFotografica) {
+    flujoCamaraFotografica.getTracks().forEach(track => track.stop());
+    flujoCamaraFotografica = null;
+  }
+  const video = document.getElementById('videoCamaraFotografica');
+  if (video) video.srcObject = null;
+  const visor = document.getElementById('visorCamaraFotografica');
+  if (visor) visor.hidden = true;
+}
+
+function capturarFotoDesdeCamara() {
+  const video = document.getElementById('videoCamaraFotografica');
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    alert('La cámara todavía no está lista. Esperá un instante e intentá nuevamente.');
+    return;
+  }
+
+  const canvas = document.createElement('canvas');
+  const maxW = 720;
+  const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    alert('No se pudo preparar la fotografía.');
+    return;
+  }
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
+  fotosAnexo.push({
+    id: Date.now() + Math.random(),
+    dataUrl: compressedUrl,
+    epigrafe: 'Vista ilustrativa del relevamiento pericial.'
+  });
+  cerrarCamaraFotografica();
+  recalcularFojasTotales();
+  renderizarGaleria();
+  const estado = document.getElementById('estadoCamaraFotografica');
+  if (estado) {
+    document.getElementById('alternativaCamaraFotografica').hidden = false;
+    estado.textContent = 'Fotografía incorporada al Anexo I.';
+  }
+}
+
 function renderizarGaleria() {
   document.getElementById('fotoCount').textContent = fotosAnexo.length;
   const galeria = document.getElementById('galeriaFotos');
@@ -692,5 +812,6 @@ function inicializarOpcionesDocumentacionElevacion() {
 
 // El script se carga al final del documento; los controles se crean con el DOM disponible.
 inicializarOpcionesDocumentacionElevacion();
+inicializarCamaraFotografica();
 instalarBotonImprimirInforme();
 
