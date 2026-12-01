@@ -31,12 +31,21 @@ function recalcularLayoutFotos() {
 }
 
 function recalcularFojasTotales() {
-  const texto = document.getElementById('resultadoInforme').innerText || '';
-  const lineasEstimadas = texto.split('\n').reduce((acc, l) => acc + Math.max(1, Math.ceil(l.length / 72)), 0);
-  const fojasTexto = texto.startsWith('Completá los datos') ? 1 : Math.max(1, Math.ceil((lineasEstimadas + 8) / 25));
+  const texto = document.getElementById('resultadoInforme')?.innerText || '';
+  const lineasEstimadas = texto.split('\n').reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / 72)), 0);
+
+  // Cada página impresa representa una cara (anverso o reverso).
+  // La foja corresponde a la hoja física: sus dos caras no se cuentan por separado.
+  const paginasInforme = texto.startsWith('Completá los datos')
+    ? 1
+    : Math.max(1, Math.ceil((lineasEstimadas + 8) / 25));
   const { totalPagsAnexo } = calcularPaginacionFotos();
-  const fojasCroquis = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? 1 : 0;
-  document.getElementById('cantFojas').value = fojasTexto + totalPagsAnexo + fojasCroquis;
+  const paginasCroquis = (croquisFijadoDataUrl || elementosCroquis.length > 0) ? 1 : 0;
+  const totalCarasImpresas = paginasInforme + totalPagsAnexo + paginasCroquis;
+  const totalFojasFisicas = Math.max(1, Math.ceil(totalCarasImpresas / 2));
+
+  const campoFojas = document.getElementById('cantFojas');
+  if (campoFojas) campoFojas.value = String(totalFojasFisicas);
   actualizarNotaElevacion();
 }
 
