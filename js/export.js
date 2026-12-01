@@ -376,6 +376,69 @@ function descargarWordSoloInforme() {
   link.click();
 }
 
+
+function imprimirInformeSolo() {
+  const texto = document.getElementById('resultadoInforme')?.innerText || '';
+  if (!texto.trim() || texto.startsWith('Completá los datos')) {
+    alert('Primero redactá el informe.');
+    return;
+  }
+
+  const cuerpoHTML = construirHTMLCuerpoInforme();
+  const numero = document.getElementById('numInforme')?.value || 'S-N';
+  const win = window.open('', '_blank', 'width=900,height=1100');
+  if (!win) {
+    alert('El navegador bloqueó la ventana de impresión. Permití las ventanas emergentes para este sitio y volvé a intentarlo.');
+    return;
+  }
+
+  win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Informe Técnico ${escapeHTML(numero)}</title>
+<style>
+  @page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 12pt;
+    line-height: 1.5;
+    color: #000;
+  }
+  p { orphans: 3; widows: 3; }
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>${cuerpoHTML}</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => {
+    if (!win.closed) win.print();
+  }, 400);
+}
+
+function instalarBotonImprimirInforme() {
+  const botonDescarga = Array.from(document.querySelectorAll('.btn-group button'))
+    .find(boton => (boton.getAttribute('onclick') || '').trim() === 'descargarWordSoloInforme()');
+
+  if (!botonDescarga || document.getElementById('btnImprimirInformeSolo')) return;
+
+  const botonImprimir = document.createElement('button');
+  botonImprimir.type = 'button';
+  botonImprimir.id = 'btnImprimirInformeSolo';
+  botonImprimir.className = 'btn-warning';
+  botonImprimir.textContent = '🖨️ Imprimir Informe';
+  botonImprimir.title = 'Imprime únicamente el informe técnico, sin anexos';
+  botonImprimir.addEventListener('click', imprimirInformeSolo);
+  botonDescarga.insertAdjacentElement('afterend', botonImprimir);
+}
+
 function descargarWordSoloAnexo() {
   if (fotosAnexo.length === 0) return alert('Cargá al menos una fotografía.');
   const htmlAnexo = construirHTMLAnexoFotos(true);
@@ -629,4 +692,5 @@ function inicializarOpcionesDocumentacionElevacion() {
 
 // El script se carga al final del documento; los controles se crean con el DOM disponible.
 inicializarOpcionesDocumentacionElevacion();
+instalarBotonImprimirInforme();
 
