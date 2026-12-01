@@ -61,7 +61,26 @@ function escapeAttr(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function generarIdentificadorVehiculo() {
+  return 'vehiculo-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+function asegurarIdentificadoresVehiculos() {
+  const idsUtilizados = new Set();
+  vehiculosList.forEach(vehiculo => {
+    let id = String(vehiculo.vehiculoId || '');
+    if (!id || idsUtilizados.has(id)) {
+      do {
+        id = generarIdentificadorVehiculo();
+      } while (idsUtilizados.has(id));
+    }
+    vehiculo.vehiculoId = id;
+    idsUtilizados.add(id);
+  });
+}
+
 function renderizarVehiculos() {
+  asegurarIdentificadoresVehiculos();
   document.getElementById('vehiculosCount').textContent = vehiculosList.length;
   const cont = document.getElementById('contenedorVehiculos');
   cont.innerHTML = '';
@@ -111,20 +130,34 @@ function actualizarCampoVehiculo(idx, campo, valor, actualizaResumen) {
   vehiculosList[idx][campo] = valor;
   if (actualizaResumen) {
     sincronizarResumenVehiculos();
+    if (typeof actualizarEtiquetasVehiculosEnGaleria === 'function') {
+      actualizarEtiquetasVehiculosEnGaleria();
+    }
   }
 }
 
 function agregarVehiculo() {
   vehiculosList.push({
+    vehiculoId: generarIdentificadorVehiculo(),
     tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '',
     sistemas: ''
   });
   renderizarVehiculos();
+  if (typeof renderizarGaleria === 'function') renderizarGaleria();
 }
 
 function eliminarVehiculo(idx) {
+  const vehiculoEliminado = vehiculosList[idx];
+  if (!vehiculoEliminado) return;
+
   vehiculosList.splice(idx, 1);
+  if (Array.isArray(fotosAnexo)) {
+    fotosAnexo.forEach(foto => {
+      if (foto.vehiculoId === vehiculoEliminado.vehiculoId) foto.vehiculoId = '';
+    });
+  }
   renderizarVehiculos();
+  if (typeof renderizarGaleria === 'function') renderizarGaleria();
 }
 
 function sincronizarResumenVehiculos() {

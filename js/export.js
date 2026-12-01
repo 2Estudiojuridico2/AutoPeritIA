@@ -385,6 +385,30 @@ function capturarFotoDesdeCamara() {
   encolarProcesamientoFoto(canvas);
 }
 
+function construirEtiquetaVehiculoFoto(vehiculo, indice) {
+  const descripcion = [vehiculo.tipo, vehiculo.marcaModelo].filter(Boolean).join(' ');
+  const dominio = vehiculo.dominio ? ' · Dominio ' + vehiculo.dominio : '';
+  return 'VEHÍCULO ' + (indice + 1) + (descripcion ? ' — ' + descripcion : '') + dominio;
+}
+
+function actualizarEtiquetasVehiculosEnGaleria() {
+  document.querySelectorAll('#galeriaFotos select[data-vehiculo-asociado="true"]').forEach(selector => {
+    Array.from(selector.options).forEach(opcion => {
+      const id = opcion.getAttribute('data-vehiculo-id');
+      if (!id) return;
+      const indice = vehiculosList.findIndex(vehiculo => String(vehiculo.vehiculoId) === id);
+      if (indice >= 0) opcion.textContent = construirEtiquetaVehiculoFoto(vehiculosList[indice], indice);
+    });
+  });
+}
+
+function obtenerEtiquetaVehiculoAsociado(foto) {
+  const indice = vehiculosList.findIndex(vehiculo =>
+    String(vehiculo.vehiculoId || '') === String(foto.vehiculoId || '')
+  );
+  return indice >= 0 ? construirEtiquetaVehiculoFoto(vehiculosList[indice], indice) : '';
+}
+
 function renderizarGaleria() {
   document.getElementById('fotoCount').textContent = fotosAnexo.length;
   const galeria = document.getElementById('galeriaFotos');
@@ -420,6 +444,20 @@ function renderizarGaleria() {
         `<option value="${escapeAttr(sector)}" ${sector === sectorActual ? 'selected' : ''}>${escapeHTML(sector)}</option>`
       )
     ].join('');
+    const vehiculoActualId = String(foto.vehiculoId || '');
+    const existeVehiculoActual = vehiculosList.some(vehiculo =>
+      String(vehiculo.vehiculoId || '') === vehiculoActualId
+    );
+    const opcionesVehiculo = [
+      `<option value="" ${vehiculoActualId ? '' : 'selected'}>Sin vehículo asociado</option>`,
+      ...vehiculosList.map((vehiculo, indiceVehiculo) => {
+        const id = String(vehiculo.vehiculoId || '');
+        return `<option value="${escapeAttr(id)}" data-vehiculo-id="${escapeAttr(id)}" ${id === vehiculoActualId ? 'selected' : ''}>${escapeHTML(construirEtiquetaVehiculoFoto(vehiculo, indiceVehiculo))}</option>`;
+      })
+    ];
+    if (vehiculoActualId && !existeVehiculoActual) {
+      opcionesVehiculo.push(`<option value="${escapeAttr(vehiculoActualId)}" selected>Referencia no disponible</option>`);
+    }
 
     div.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -430,6 +468,10 @@ function renderizarGaleria() {
       <label for="clasificacionFoto-${idx}" style="display:block;margin:7px 0 4px;font-size:0.8rem;font-weight:700;">Vista / sector de toma</label>
       <select id="clasificacionFoto-${idx}" onchange="actualizarSectorTomaFoto(${idx}, this.value)" style="width:100%;margin-bottom:7px;padding:8px;">
         ${opcionesSector}
+      </select>
+      <label for="vehiculoFoto-${idx}" style="display:block;margin:7px 0 4px;font-size:0.8rem;font-weight:700;">Vehículo asociado</label>
+      <select id="vehiculoFoto-${idx}" data-vehiculo-asociado="true" onchange="actualizarVehiculoAsociadoFoto(${idx}, this.value)" style="width:100%;margin-bottom:7px;padding:8px;">
+        ${opcionesVehiculo.join('')}
       </select>
       <input type="text" value="${escapeAttr(foto.epigrafe)}" aria-label="Epígrafe de la placa ${idx + 1}" onchange="actualizarEpigrafe(${idx}, this.value)">
     `;
@@ -450,6 +492,11 @@ function actualizarSectorTomaFoto(idx, val) {
     foto.epigrafe = construirEpigrafeFoto(foto.sectorToma);
   }
   renderizarGaleria();
+}
+
+function actualizarVehiculoAsociadoFoto(idx, vehiculoId) {
+  if (!fotosAnexo[idx]) return;
+  fotosAnexo[idx].vehiculoId = String(vehiculoId || '');
 }
 
 function actualizarEpigrafe(idx, val) {
@@ -585,7 +632,11 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
         const imgStyle = 'display:block;width:auto;max-width:100%;height:' + altoImagenMM + 'mm;object-fit:contain;margin:0 auto;border:0.5pt solid #444;';
         htmlAnexo += '<td width="' + anchoCelda + '%" style="width:' + anchoCelda + '%;border:0.8pt solid #111;padding:5pt 5pt 6pt;text-align:center;vertical-align:middle;page-break-inside:avoid;break-inside:avoid;">';
         htmlAnexo += '<img class="anexo-foto-img" src="' + srcImg + '" ' + atributoAlto + ' style="' + imgStyle + '">';
-        htmlAnexo += '<p class="anexo-foto-epigrafe" style="font-family:\'Times New Roman\',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ' + (idxGlobal + 1) + ':</b> ' + escapeHTML(foto.epigrafe) + '</p>';
+        const vehiculoAsociado = obtenerEtiquetaVehiculoAsociado(foto);
+        const referenciaVehiculoHTML = vehiculoAsociado
+          ? '<br><span style="font-size:8pt;"><b>UNIDAD ASOCIADA:</b> ' + escapeHTML(vehiculoAsociado) + '</span>'
+          : '';
+        htmlAnexo += '<p class="anexo-foto-epigrafe" style="font-family:\'Times New Roman\',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ' + (idxGlobal + 1) + ':</b> ' + escapeHTML(foto.epigrafe) + referenciaVehiculoHTML + '</p>';
         htmlAnexo += '</td>';
       }
 
