@@ -300,23 +300,92 @@ function eliminarDeBD(id) {
 }
 
 function nuevoInforme() {
+  // Desvincular el nuevo expediente de cualquier registro anterior.
   informeActualId = null;
   textoEditadoManualmente = false;
+
+  // Limpiar datos propios del expediente.
+  [
+    'numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna',
+    'lugarHecho', 'ocularCalzada', 'ocularLuz', 'ocularEscena',
+    'ocularDetalle', 'notasExtra', 'croquisCondicion',
+    'croquisCooperacion', 'croquisActuante'
+  ].forEach(id => {
+    const campo = document.getElementById(id);
+    if (campo) campo.value = '';
+  });
+
+  // Restablecer valores administrativos predeterminados.
+  const fiscalia = document.getElementById('fiscalia');
+  if (fiscalia) fiscalia.value = 'OESTE';
+  const caratula = document.getElementById('caratula');
+  if (caratula) caratula.value = 'LESIONES CULPOSAS';
+
+  // La fecha del nuevo informe se establece nuevamente con la fecha del sistema.
+  const usarFechaSistema = document.getElementById('usarFechaSistema');
+  if (usarFechaSistema) usarFechaSistema.checked = true;
+  if (typeof toggleFechaSistema === 'function') toggleFechaSistema();
+
+  // Reiniciar fotografías y el archivo pendiente del selector.
+  fotosAnexo = [];
+  const inputFotos = document.getElementById('inputFotos');
+  if (inputFotos) inputFotos.value = '';
+
+  // Reiniciar todos los estados transitorios y gráficos del croquis.
   croquisFijadoDataUrl = null;
   elementosCroquis = [];
-  ['numInforme', 'sumario', 'comisaria', 'horaArribo', 'consigna', 'lugarHecho', 'ocularCalzada', 'ocularLuz', 'ocularEscena', 'ocularDetalle', 'notasExtra', 'croquisCondicion', 'croquisCooperacion', 'croquisActuante'].forEach(id => { const campo=document.getElementById(id); if(campo)campo.value=''; });
-  if(document.getElementById('croquisOrientacion'))document.getElementById('croquisOrientacion').value='portrait';
-  if(document.getElementById('croquisPapel'))document.getElementById('croquisPapel').value='A4';
-  if(typeof establecerZoomCalzada==='function')establecerZoomCalzada(1);
-  if(typeof actualizarFichaCroquis==='function')actualizarFichaCroquis();
-  document.getElementById('caratula').value = 'LESIONES CULPOSAS';
-  document.getElementById('usarFechaSistema').checked = true;
-  toggleFechaSistema();
-  vehiculosList = [{ tipo: '', marcaModelo: '', dominio: '', posicionFinal: '', danos: '', sistemas: '' }];
+  fondoPlanoImg = null;
+  lineaEnCurso = null;
+  elementoSeleccionadoIdx = -1;
+  arrastrandoIdx = -1;
+  verticeViaSeleccionado = null;
+  offsetArrastre = { x: 0, y: 0 };
+  herramientaActual = 'mover';
+
+  if (controladorBusquedaMapa) {
+    controladorBusquedaMapa.abort();
+    controladorBusquedaMapa = null;
+  }
+  secuenciaBusquedaMapa++;
+  if (marcadorMapa) {
+    marcadorMapa.remove();
+    marcadorMapa = null;
+  }
+  ultimaInterseccionInfo = null;
+
+  // Restablecer parámetros de presentación del croquis.
+  const valoresCroquis = {
+    croquisOrientacion: 'portrait',
+    croquisPapel: 'A4',
+    croquisRotacion: '0',
+    croquisEscala: '100',
+    croquisEtiqueta: 'V1'
+  };
+  Object.entries(valoresCroquis).forEach(([id, valor]) => {
+    const campo = document.getElementById(id);
+    if (campo) campo.value = valor;
+  });
+  const escalaValor = document.getElementById('croquisEscalaValor');
+  if (escalaValor) escalaValor.textContent = '100%';
+
+  if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(1);
+  document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+  const botonMover = document.querySelector('.tool-btn[onclick*="seleccionarHerramienta(\'mover\'"]');
+  if (botonMover) botonMover.classList.add('active');
+
+  vehiculosList = [{
+    tipo: '', marcaModelo: '', dominio: '',
+    posicionFinal: '', danos: '', sistemas: ''
+  }];
   renderizarVehiculos();
-  document.getElementById('resultadoInforme').innerText = 'Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...';
-  fotosAnexo = [];
-  dibujarCroquis();
+
+  const resultado = document.getElementById('resultadoInforme');
+  if (resultado) {
+    resultado.innerText = 'Completá los datos por solapas a la izquierda y presioná "Redactar Informe Completo"...';
+  }
+
+  if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
+  if (typeof dibujarCroquis === 'function') dibujarCroquis();
   recalcularFojasTotales();
   renderizarGaleria();
   actualizarNotaElevacion();
