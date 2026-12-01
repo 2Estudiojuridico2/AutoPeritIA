@@ -101,8 +101,11 @@ En tal sentido se adjunta un Informe Técnico, el cual consta de ${numeroALetras
 
   document.getElementById('vistaNotaElevacion').innerText = nota;
 }
-function cargarFotos(event) {
-  const files = Array.from(event.target.files);
+function cargarFotos(event, sectorTomaForzado = null) {
+  const files = Array.from(event.target.files || []);
+  const sectorToma = sectorTomaForzado === null
+    ? obtenerSectorTomaFotografica()
+    : String(sectorTomaForzado || '').trim();
   files.forEach(file => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -120,7 +123,8 @@ function cargarFotos(event) {
         fotosAnexo.push({
           id: Date.now() + Math.random(),
           dataUrl: compressedUrl,
-          epigrafe: `Vista ilustrativa del relevamiento pericial.`
+          sectorToma,
+          epigrafe: construirEpigrafeFoto(sectorToma)
         });
         recalcularFojasTotales();
         renderizarGaleria();
@@ -133,6 +137,23 @@ function cargarFotos(event) {
 
 // Cámara desplegable para captura directa desde dispositivos móviles.
 let flujoCamaraFotografica = null;
+function obtenerSectorTomaFotografica() {
+  const selector = document.getElementById('sectorTomaFotografica');
+  if (!selector) return '';
+
+  if (selector.value === '__otro__') {
+    return document.getElementById('detalleSectorToma')?.value.trim() || 'Otro';
+  }
+  return selector.value.trim();
+}
+
+function construirEpigrafeFoto(sectorToma = '') {
+  const epigrafeBase = 'Vista ilustrativa del relevamiento pericial.';
+  return sectorToma
+    ? epigrafeBase + ' Punto de toma: ' + sectorToma + '.'
+    : epigrafeBase;
+}
+
 let colaProcesamientoFotos = Promise.resolve();
 let fotosPendientesProcesamiento = 0;
 let secuenciaCapturaFotos = 0;
@@ -175,7 +196,7 @@ function actualizarEstadoColaFotos() {
   });
 }
 
-function encolarProcesamientoFoto(canvas) {
+function encolarProcesamientoFoto(canvas, sectorToma = obtenerSectorTomaFotografica()) {
   const numeroCaptura = ++secuenciaCapturaFotos;
   fotosPendientesProcesamiento += 1;
   actualizarEstadoColaFotos();
@@ -202,7 +223,8 @@ function encolarProcesamientoFoto(canvas) {
       fotosAnexo.push({
         id: Date.now() + Math.random(),
         dataUrl,
-        epigrafe: 'Vista ilustrativa del relevamiento pericial.'
+        sectorToma,
+        epigrafe: construirEpigrafeFoto(sectorToma)
       });
 
       recalcularFojasTotales();
@@ -229,6 +251,23 @@ function inicializarCamaraFotografica() {
   panel.id = 'panelCamaraFotografica';
   panel.style.cssText = 'margin:10px 0 14px;padding:12px;border:1px solid var(--border);border-radius:9px;background:#172033;';
   panel.innerHTML = `
+    <div style="margin-bottom:12px;">
+      <label for="sectorTomaFotografica" style="display:block;margin-bottom:5px;font-weight:700;">Punto / sector activo para las próximas tomas</label>
+      <select id="sectorTomaFotografica" style="width:100%;max-width:440px;padding:9px;background:#0f172a;color:#f8fafc;border:1px solid var(--border);border-radius:6px;">
+        <option value="Lugar del relevamiento" selected>Lugar del relevamiento</option>
+        <option value="Calzada">Calzada</option>
+        <option value="Vereda">Vereda</option>
+        <option value="Intersección">Intersección</option>
+        <option value="Zona de impacto">Zona de impacto</option>
+        <option value="Posición final">Posición final</option>
+        <option value="Entorno / perímetro">Entorno / perímetro</option>
+        <option value="Sector del vehículo">Sector del vehículo</option>
+        <option value="__otro__">Otro (especificar)</option>
+      </select>
+      <input type="text" id="detalleSectorToma" placeholder="Especificar punto o sector" hidden
+        style="display:none;width:100%;max-width:440px;margin-top:7px;padding:9px;background:#0f172a;color:#f8fafc;border:1px solid var(--border);border-radius:6px;">
+      <small id="resumenSectorToma" aria-live="polite" style="display:block;margin-top:6px;color:var(--muted);">Se aplicará «Lugar del relevamiento» hasta que cambies el sector. Las tomas anteriores no se modifican.</small>
+    </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <button type="button" id="btnAbrirCamara" class="btn-primary" style="min-width:0;">📷 Abrir cámara del celular</button>
       <small style="color:var(--muted);">Usa preferentemente la cámara trasera. Requiere permiso del navegador y conexión HTTPS.</small>
@@ -250,6 +289,20 @@ function inicializarCamaraFotografica() {
   `;
 
   encabezado.insertAdjacentElement('afterend', panel);
+  const selectorSector = document.getElementById('sectorTomaFotografica');
+  const detalleSector = document.getElementById('detalleSectorToma');
+  const resumenSector = document.getElementById('resumenSectorToma');
+  const actualizarSectorVisible = () => {
+    const esOtro = selectorSector.value === '__otro__';
+    detalleSector.hidden = !esOtro;
+    detalleSector.style.display = esOtro ? 'block' : 'none';
+    const sectorActual = obtenerSectorTomaFotografica();
+    resumenSector.textContent = 'Sector activo: «' + sectorActual + '». Se aplicará a las próximas tomas; las anteriores conservan su referencia.';
+  };
+  selectorSector.addEventListener('change', actualizarSectorVisible);
+  detalleSector.addEventListener('input', actualizarSectorVisible);
+  actualizarSectorVisible();
+
   document.getElementById('btnAbrirCamara').addEventListener('click', abrirCamaraFotografica);
   document.getElementById('btnCapturarFoto').addEventListener('click', capturarFotoDesdeCamara);
   document.getElementById('btnCerrarCamara').addEventListener('click', cerrarCamaraFotografica);
