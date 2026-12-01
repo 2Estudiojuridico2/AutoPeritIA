@@ -282,10 +282,8 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const comisariaRaw = leer('comisaria').trim() || '[Completar]';
   const caratula = leer('caratula').trim() || '[Completar]';
   const fiscaliaRaw = leer('fiscalia').trim() || '[Completar]';
-  const tpls = getTemplates();
-
-  // El modelo utiliza "22 Mayo del 2026": se conserva el mes y el año,
-  // sin alterar la fecha que el usuario seleccionó.
+  // El encabezado administrativo no incorpora el sello aclaratorio;
+  // ese bloque se agrega únicamente al pie del informe durante la exportación.
   const fechaModelo = String(fechaEscrito || '').replace(/^(\d{1,2}) de /, '$1 ');
 
   const comisaria = /^(CV|Comisaría Vecinal)\b/i.test(comisariaRaw)
@@ -320,11 +318,6 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
     ? rodados.slice(0, -1).join('; ') + ' y ' + rodados[rodados.length - 1]
     : (rodados[0] || '[Identificación pendiente]');
 
-  const identificacionActuante = String(tpls.firma || '')
-    .split('\n')
-    .map(linea => linea.trim())
-    .filter(Boolean);
-
   const lineas = [
     'Ciudad Autónoma de Buenos Aires, ' + fechaModelo + '.',
     '',
@@ -333,8 +326,6 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
     'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL.',
     '',
     'S…………./…………….D.',
-    '',
-    ...identificacionActuante,
     '',
     'Quien suscribe, Oficial Mayor, Legajo Nº 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud., en el marco de las actuaciones sumariales N° ' + sumario + ', instruidas por la ' + comisaria + ', de la Policía de la Ciudad de Buenos Aires, caratuladas: “' + caratula + '”, con intervención de la ' + fiscalia + '. Atento a lo ordenado por el magistrado actuante, se procede a efectuar el Informe Técnico de los siguientes rodados: ' + descripcionRodados + '.'
   ];
@@ -345,34 +336,40 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
 // La conclusión se fija fuera del modelo para mantener el alcance de la intervención
 // y conservar la orientación institucional para eventuales estudios complementarios.
 function aplicarConclusionDeAlcanceLimitado(texto) {
-  const lineas = String(texto || '').split(/\r?\n/);
-  const indice = lineas.findIndex(linea => /\bCONCLUSI[ÓO]NES?\b/i.test(linea.trim()));
-  const cierre = lineas.find(linea => /^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()));
-  const textoCierre = cierre ? cierre.trim() : 'Es todo cuanto tengo para informar.-';
-  const conclusion = 'En cuanto a los daños observados, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
-  const derivacion = 'Se sugiere respetuosamente al magistrado actuante que, de requerirse la determinación de la mecánica secuencial del hecho, atribución de roles (embestidor/embestido) o cálculo de velocidades de impacto, se gire copia íntegra de las actuaciones y material de videograbación disponible a la División Ingeniería Vial (ingenieriavialcaba@gmail.com, Av. Ramón Castillo 1720, 9° piso, CABA).-';
+  const lineas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
+  const esCierre = linea => /^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea);
+  const normalizarTitulo = linea => linea.trim()
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^\*+|\*+$/g, '')
+    .replace(/^_+|_+$/g, '')
+    .replace(/:\s*$/, '')
+    .trim();
 
-  if (indice >= 0) {
-    const encabezado = lineas[indice].trim();
-    return [
-      ...lineas.slice(0, indice),
-      encabezado,
-      '',
-      conclusion,
-      '',
-      derivacion,
-      '',
-      textoCierre
-    ].join('\n').trim();
-  }
+  // Si Gemini devuelve una o varias conclusiones, se descarta todo desde
+  // el primer título. El programa inserta después una única conclusión oficial.
+  const indiceConclusion = lineas.findIndex(linea =>
+    /^CONCLUSI[ÓO]N(?:ES)?$/i.test(normalizarTitulo(linea))
+  );
 
-  const cuerpoSinCierre = lineas
-    .filter(linea => !/^\s*Es todo cuanto (?:tengo|se) para informar\b/i.test(linea.trim()))
+  const cuerpoAnterior = (indiceConclusion >= 0 ? lineas.slice(0, indiceConclusion) : lineas)
+    .filter(linea => !esCierre(linea))
     .join('\n')
     .trim();
 
-  return [cuerpoSinCierre, 'CONCLUSIÓN', '', conclusion, '', derivacion, '', textoCierre]
-    .filter((linea, indice, arr) => linea !== '' || (indice > 0 && arr[indice - 1] !== ''))
+  const conclusion = 'En cuanto a los daños observados, se deja constancia de que son los descriptos precedentemente en el apartado correspondiente del presente informe.';
+  const derivacion = 'Se sugiere respetuosamente al magistrado actuante que, de requerirse la determinación de la mecánica secuencial del hecho, atribución de roles (embestidor/embestido) o cálculo de velocidades de impacto, se gire copia íntegra de las actuaciones y material de videograbación disponible a la División Ingeniería Vial (ingenieriavialcaba@gmail.com, Av. Ramón Castillo 1720, 9° piso, CABA).-';
+  const cierre = 'Es todo cuanto tengo para informar.-';
+
+  return [
+    cuerpoAnterior,
+    'CONCLUSIÓN',
+    '',
+    conclusion,
+    '',
+    derivacion,
+    '',
+    cierre
+  ].filter((linea, indice, arr) => linea !== '' || (indice > 0 && arr[indice - 1] !== ''))
     .join('\n')
     .trim();
 }
@@ -540,8 +537,7 @@ TEXTOS GENÉRICOS LITERALES OBLIGATORIOS:
 - En OBJETOS DE LA INSPECCIÓN:
 ${tpls.objetos}
 
-- Al final del informe NO incluyas firma; termina exactamente con:
-Es todo cuanto tengo para informar.-
+- No incluyas sello, firma, conclusión ni fórmula de cierre. El sistema incorporará una única conclusión institucional, la recomendación de derivación y la fórmula final después del cuerpo técnico.
 
 DATOS IDENTIFICATORIOS DEL ACTUANTE:
 La identificación institucional y profesional del actuante se incorpora automáticamente en el encabezado desde la plantilla configurada de firma. No agregues ni sustituyas jerarquía, legajo, nombre, título o dependencia dentro del cuerpo del informe.
@@ -578,10 +574,8 @@ CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
 9. No infieras mecánica del hecho, causalidad, compatibilidad física o mecánica, transferencia de energía, punto de impacto, velocidad, trayectoria ni atribución de roles. La tarea es describir técnicamente lo relevado, no reconstruir el suceso.
 10. La precisión prevalece sobre la extensión: ampliá la redacción para hacerla comprensible y completa, pero nunca agregues datos para darle apariencia de mayor desarrollo. Todo dato debe poder rastrearse a un campo o nota proporcionada.
 
-CONCLUSIÓN
-Incluí únicamente una mención general de los daños ya descriptos en el apartado correspondiente. No agregues daños, no repitas su detalle y no incorpores valoración ni análisis de compatibilidad física o mecánica, mecánica secuencial, causalidad, atribución de roles, velocidades ni reconstrucción del hecho.
-Conservá la recomendación institucional condicional que indica que, si se requiere determinar la mecánica secuencial del hecho, atribuir roles o calcular velocidades de impacto, se remita copia íntegra de las actuaciones y del material de videograbación disponible a la División Ingeniería Vial. Esta recomendación indica dónde continuar los estudios y no constituye una conclusión pericial sobre esos aspectos.
-Es todo cuanto tengo para informar.-`;
+CIERRE DEL CUERPO TÉCNICO
+No redactes una sección CONCLUSIÓN, no incluyas una recomendación de derivación institucional y no agregues la fórmula “Es todo cuanto tengo para informar.-”. AutoPeritIA incorpora esos tres elementos una sola vez, después del cuerpo técnico. No repitas la recomendación institucional en ninguna otra sección.`;
 
   const datosUsuario = `
 DATOS ADMINISTRATIVOS LITERALES — NO MODIFICAR, NORMALIZAR, COMPLETAR NI REESCRIBIR:
