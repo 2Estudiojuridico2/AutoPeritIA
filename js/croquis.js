@@ -1811,10 +1811,16 @@ function inicializarEventosCanvas() {
   }
 
   function obtenerAnclaOrganizacionCroquis(el, eje) {
-    // Una línea se organiza por su punto medio, no por su extremo inicial.
+    // Las líneas se organizan por su punto medio visual, contemplando
+    // la rotación y la escala que aplica el motor de dibujo.
     if (el.tipo === 'linea') {
-      const extremo = eje === 'x' ? 'x2' : 'y2';
-      return (Number(el[eje]) + Number(el[extremo])) / 2;
+      const dx = Number(el.x2) - Number(el.x);
+      const dy = Number(el.y2) - Number(el.y);
+      const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+      const escala = obtenerEscalaVisualCroquis(el);
+      const medioX = Number(el.x) + escala * (dx * Math.cos(angulo) - dy * Math.sin(angulo)) / 2;
+      const medioY = Number(el.y) + escala * (dx * Math.sin(angulo) + dy * Math.cos(angulo)) / 2;
+      return eje === 'x' ? medioX : medioY;
     }
     return Number(el[eje]) || 0;
   }
