@@ -2387,20 +2387,134 @@ function dibujarLeyendaCroquis(ctx, canvas) {
 // 18. MOTOR PRINCIPAL DE DIBUJO
 // ------------------------------------------------------------
 
+function calcularEnvolventeConvexaCroquis(puntos) {
+  if (!Array.isArray(puntos) || puntos.length < 3) return puntos || [];
+
+  const ordenados = puntos.slice().sort((a, b) =>
+    a.x - b.x || a.y - b.y
+  );
+
+  const cruz = (origen, a, b) =>
+    (a.x - origen.x) * (b.y - origen.y) -
+    (a.y - origen.y) * (b.x - origen.x);
+
+  const inferior = [];
+  ordenados.forEach(punto => {
+    while (
+      inferior.length >= 2 &&
+      cruz(inferior[inferior.length - 2], inferior[inferior.length - 1], punto) <= 0
+    ) {
+      inferior.pop();
+    }
+    inferior.push(punto);
+  });
+
+  const superior = [];
+  for (let i = ordenados.length - 1; i >= 0; i--) {
+    const punto = ordenados[i];
+    while (
+      superior.length >= 2 &&
+      cruz(superior[superior.length - 2], superior[superior.length - 1], punto) <= 0
+    ) {
+      superior.pop();
+    }
+    superior.push(punto);
+  }
+
+  inferior.pop();
+  superior.pop();
+  return inferior.concat(superior);
+}
+
 function dibujarEncuentrosCordones(ctx) {
-  const nodos=new Map();
-  elementosCroquis.forEach(el=>{
-    if(el.tipo!=='via'||!Array.isArray(el.puntos))return;
-    const rad=(Number(el.rotacion)||0)*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
-    el.puntos.forEach(p=>{
-      const x=el.x+p.x*c-p.y*s,y=el.y+p.x*s+p.y*c,clave=Math.round(x*2)+':'+Math.round(y*2);
-      if(!nodos.has(clave))nodos.set(clave,{x,y,vias:new Set(),radio:0});
-      const n=nodos.get(clave);n.vias.add(el.id);n.radio=Math.max(n.radio,(Number(el.ancho)||11)/2+2);
+  const nodos = new Map();
+
+  elementosCroquis.forEach(el => {
+    if (el.tipo !== 'via' || !Array.isArray(el.puntos) || el.puntos.length < 2) return;
+
+    const rad = (Number(el.rotacion) || 0) * Math.PI / 180;
+    const coseno = Math.cos(rad);
+    const seno = Math.sin(rad);
+    const ancho = Number(el.ancho) || 11;
+    const semiancho = ancho / 2 + 1.5;
+
+    const puntosGlobales = el.puntos.map(p => ({
+      x: el.x + p.x * coseno - p.y * seno,
+      y: el.y + p.x * seno + p.y * coseno
+    }));
+
+    puntosGlobales.forEach((punto, indice) => {
+      const clave = Math.round(punto.x * 2) + ':' + Math.round(punto.y * 2);
+      if (!nodos.has(clave)) {
+        nodos.set(clave, {
+          x: punto.x,
+          y: punto.y,
+          vias: new Set(),
+          brazos: []
+        });
+      }
+
+      const nodo = nodos.get(clave);
+      nodo.vias.add(el.id);
+
+      const vecinos = [];
+      if (indice > 0) vecinos.push(puntosGlobales[indice - 1]);
+      if (indice < puntosGlobales.length - 1) vecinos.push(puntosGlobales[indice + 1]);
+
+      vecinos.forEach(vecino => {
+        const dx = vecino.x - punto.x;
+        const dy = vecino.y - punto.y;
+        const longitud = Math.hypot(dx, dy);
+        if (longitud < 0.001) return;
+
+        nodo.brazos.push({
+          dx: dx / longitud,
+          dy: dy / longitud,
+          semiancho
+        });
+      });
     });
   });
-  nodos.forEach(n=>{
-    if(n.vias.size<2)return;
-    ctx.save();ctx.beginPath();ctx.arc(n.x,n.y,n.radio,0,Math.PI*2);ctx.fillStyle='#f1f5f9';ctx.fill();ctx.restore();
+
+  nodos.forEach(nodo => {
+    if (nodo.vias.size < 2 || nodo.brazos.length < 2) return;
+
+    // Cada brazo aporta las dos esquinas exteriores de su extremo.
+    // La envolvente resultante sigue la orientación real de las calles,
+    // en lugar de imponer un círculo idéntico para cualquier intersección.
+    const esquinas = [];
+    nodo.brazos.forEach(brazo => {
+      const alcance = brazo.semiancho;
+      const centroX = nodo.x + brazo.dx * alcance;
+      const centroY = nodo.y + brazo.dy * alcance;
+      const normalX = -brazo.dy;
+      const normalY = brazo.dx;
+
+      esquinas.push(
+        {
+          x: centroX + normalX * brazo.semiancho,
+          y: centroY + normalY * brazo.semiancho
+        },
+        {
+          x: centroX - normalX * brazo.semiancho,
+          y: centroY - normalY * brazo.semiancho
+        }
+      );
+    });
+
+    const contorno = calcularEnvolventeConvexaCroquis(esquinas);
+    if (contorno.length < 3) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(contorno[0].x, contorno[0].y);
+    for (let i = 1; i < contorno.length; i++) {
+      ctx.lineTo(contorno[i].x, contorno[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fill();
+    ctx.restore();
   });
 }
 
