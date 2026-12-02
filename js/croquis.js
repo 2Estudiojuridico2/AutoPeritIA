@@ -1673,7 +1673,14 @@ function inicializarEventosCanvas() {
 
     const posicionGrupo = posiciones.indexOf(idx);
     if (posicionGrupo < 0) return;
-    const nuevoGrupo = destino === 'frente' ? posiciones.length - 1 : 0;
+
+    let nuevoGrupo = posicionGrupo;
+    if (destino === 'frente') nuevoGrupo = posiciones.length - 1;
+    else if (destino === 'fondo') nuevoGrupo = 0;
+    else if (destino === 'adelante') nuevoGrupo = Math.min(posiciones.length - 1, posicionGrupo + 1);
+    else if (destino === 'atras') nuevoGrupo = Math.max(0, posicionGrupo - 1);
+    else return;
+
     if (posicionGrupo === nuevoGrupo) return;
 
     const ordenGrupo = posiciones.map(posicion => elementosCroquis[posicion]);
@@ -1749,6 +1756,8 @@ function inicializarEventosCanvas() {
     };
 
     crearOpcion('Traer al frente', 'frente');
+    crearOpcion('Adelantar un nivel', 'adelante');
+    crearOpcion('Retroceder un nivel', 'atras');
     crearOpcion('Enviar al fondo', 'fondo');
     document.body.appendChild(menu);
 
