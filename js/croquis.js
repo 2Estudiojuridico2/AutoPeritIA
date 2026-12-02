@@ -379,8 +379,19 @@ function centrarMapaGPS() {
         'Ubicación GPS'
       );
 
+      // El GPS también puede informar el curso sobre el terreno,
+      // pero sólo cuando el equipo se desplaza. No equivale al rumbo
+      // hacia el que apunta el teléfono y no reemplaza la brújula.
+      const velocidadGPS = Number(pos.coords.speed);
+      const rumboGPS = Number(pos.coords.heading);
+      const detalleRumboGPS =
+        Number.isFinite(rumboGPS) && rumboGPS >= 0 &&
+        Number.isFinite(velocidadGPS) && velocidadGPS > 1.5
+          ? ` Rumbo de desplazamiento GPS: ${Math.round(rumboGPS)}°.`
+          : '';
+
       setEstadoMapa(
-        `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}.`,
+        `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}.` + detalleRumboGPS,
         'var(--success)'
       );
     },
@@ -446,13 +457,28 @@ function obtenerRosaNorteCroquis() {
   return rosa;
 }
 
+function obtenerAnguloPantallaCroquis() {
+  const anguloModerno = window.screen?.orientation?.angle;
+  if (typeof anguloModerno === 'number' && Number.isFinite(anguloModerno)) {
+    return normalizarAnguloBrújula(anguloModerno);
+  }
+
+  // Compatibilidad con versiones de Safari móvil que exponen window.orientation.
+  const anguloAnterior = window.orientation;
+  if (typeof anguloAnterior === 'number' && Number.isFinite(anguloAnterior)) {
+    return normalizarAnguloBrújula(anguloAnterior);
+  }
+
+  return 0;
+}
+
 function obtenerRotacionNorteEnPantallaCroquis(evento) {
   // Safari/iOS ofrece el rumbo magnético del borde superior del equipo.
   // Convertimos ese rumbo en la rotación que debe tener la flecha Norte
   // dentro del lienzo, contemplando también la orientación de pantalla.
   const rumboApple = evento?.webkitCompassHeading;
   if (typeof rumboApple === 'number' && Number.isFinite(rumboApple)) {
-    const anguloPantalla = Number(window.screen?.orientation?.angle) || 0;
+    const anguloPantalla = obtenerAnguloPantallaCroquis();
     return normalizarAnguloBrújula(360 - rumboApple + anguloPantalla);
   }
 
@@ -485,7 +511,7 @@ function obtenerRotacionNorteEnPantallaCroquis(evento) {
   if (Math.hypot(norteX, norteY) < 0.08) return null;
 
   const rotacionNatural = Math.atan2(norteX, norteY) / rad;
-  const anguloPantalla = Number(window.screen?.orientation?.angle) || 0;
+  const anguloPantalla = obtenerAnguloPantallaCroquis();
   return normalizarAnguloBrújula(rotacionNatural + anguloPantalla);
 }
 
