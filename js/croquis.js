@@ -33,7 +33,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Croquis básico de ubicación y elementos principales.',
     herramientas: [
       'mover', 'vehiculo', 'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla',
-      'cota', 'cartel', 'texto', 'linea', 'via'
+      'cota', 'cartel', 'texto', 'linea', 'via', 'plantillaVial'
     ],
     escalaGrafica: false,
     leyenda: false,
@@ -46,7 +46,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'peaton',
       'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
-      'frenada', 'impacto', 'texto', 'linea', 'via'
+      'frenada', 'impacto', 'texto', 'linea', 'via', 'plantillaVial'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -59,7 +59,7 @@ const CONFIG_CROQUIS = {
     herramientas: [
       'mover', 'vehiculo', 'moto', 'camion', 'peaton',
       'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
-      'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via'
+      'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via', 'plantillaVial'
     ],
     escalaGrafica: true,
     leyenda: true,
@@ -86,7 +86,8 @@ const TIPOS_CROQUIS = {
   detencion: { nombre: 'Línea de detención', radio: 30 },
   flechaVial: { nombre: 'Flecha direccional vial', radio: 38 },
   dobleAmarilla: { nombre: 'Doble línea amarilla', radio: 42 },
-  via: { nombre: 'Tramo vial importado', radio: 20 }
+  via: { nombre: 'Tramo vial importado', radio: 20 },
+  plantillaVial: { nombre: 'Plantilla vial editable', radio: 160 }
 };
 
 
@@ -1171,6 +1172,64 @@ function limpiarFondoCroquis() {
 // 11. HERRAMIENTAS DE DIBUJO
 // ------------------------------------------------------------
 
+function instalarHerramientasPlantillasViales() {
+  const fila = document.getElementById('tool-linea')?.parentElement;
+  if (!fila || document.getElementById('tool-plantillaVial')) return;
+
+  const selector = document.createElement('select');
+  selector.id = 'croquisPlantillaVialTipo';
+  selector.setAttribute('aria-label', 'Tipo de plantilla vial');
+  selector.style.cssText = [
+    'min-width:220px',
+    'max-width:100%',
+    'padding:7px 9px',
+    'border:1px solid var(--border)',
+    'border-radius:6px',
+    'background:#0f172a',
+    'color:#e2e8f0',
+    'font-size:0.82rem'
+  ].join(';');
+
+  [
+    ['calleReferencia', 'Calle con extremo de referencia'],
+    ['cruce', 'Cruce en cruz'],
+    ['desplazadaDerecha', 'Intersección desplazada a la derecha'],
+    ['desplazadaIzquierda', 'Intersección desplazada a la izquierda']
+  ].forEach(([valor, texto]) => {
+    const opcion = document.createElement('option');
+    opcion.value = valor;
+    opcion.textContent = texto;
+    selector.appendChild(opcion);
+  });
+
+  const boton = document.createElement('button');
+  boton.type = 'button';
+  boton.className = 'tool-btn';
+  boton.id = 'tool-plantillaVial';
+  boton.textContent = '🛣️ Insertar plantilla vial';
+  boton.setAttribute('onclick', "seleccionarHerramienta('plantillaVial', this)");
+
+  selector.addEventListener('change', () => {
+    if (herramientaActual === 'plantillaVial') {
+      const etiqueta = obtenerElemento('croquisEtiqueta');
+      if (etiqueta) etiqueta.value = obtenerNombrePlantillaVial(selector.value);
+    }
+  });
+
+  fila.appendChild(selector);
+  fila.appendChild(boton);
+}
+
+function obtenerNombrePlantillaVial(tipo) {
+  const nombres = {
+    calleReferencia: 'REFERENCIA DE CALLE',
+    cruce: 'INTERSECCIÓN',
+    desplazadaDerecha: 'INTERSECCIÓN DESPLAZADA',
+    desplazadaIzquierda: 'INTERSECCIÓN DESPLAZADA'
+  };
+  return nombres[tipo] || 'REFERENCIA DE CALLE';
+}
+
 function seleccionarHerramienta(tool, btnEl) {
   const config = CONFIG_CROQUIS[nivelDetalleCroquis];
 
@@ -1235,6 +1294,10 @@ function seleccionarHerramienta(tool, btnEl) {
 
   } else if (tool === 'vestigio') {
     etiqueta.value = 'VESTIGIO';
+
+  } else if (tool === 'plantillaVial') {
+    const tipo = obtenerElemento('croquisPlantillaVialTipo')?.value || 'calleReferencia';
+    etiqueta.value = obtenerNombrePlantillaVial(tipo);
   }
 }
 
@@ -1544,6 +1607,7 @@ function inicializarEventosCanvas() {
   if (!canvas || canvas.dataset.eventosInicializados) return;
   canvas.dataset.eventosInicializados = 'true';
   canvas.style.touchAction = 'none';
+  instalarHerramientasPlantillasViales();
 
   let extremoCotaArrastrado = null;
   let extremoLineaArrastrado = null;
@@ -1630,7 +1694,10 @@ function inicializarEventosCanvas() {
             tipo: herramientaActual, x: pt.x, y: pt.y, texto: etiqueta,
       rotacion, ancho: 1, escalaVisual: 1,
 
-      ...(herramientaActual === 'cota' ? { ax: -34, ay: 0, bx: 34, by: 0 } : {})
+      ...(herramientaActual === 'cota' ? { ax: -34, ay: 0, bx: 34, by: 0 } : {}),
+      ...(herramientaActual === 'plantillaVial' ? {
+        plantillaVialTipo: obtenerElemento('croquisPlantillaVialTipo')?.value || 'calleReferencia'
+      } : {})
     };
     elementosCroquis.push(nuevo);
     elementoSeleccionadoIdx = elementosCroquis.length - 1;
@@ -2520,6 +2587,118 @@ function eliminarVerticeViaSeleccionado() {
 }
 
 
+function dibujarPlantillaVial(ctx, el) {
+  const tipo = el.plantillaVialTipo || 'calleReferencia';
+  const ancho = 46;
+  const mitad = ancho / 2;
+  const largo = 145;
+  const desplazamiento = 42;
+
+  let brazos = [];
+  let marcas = [];
+  let posicionRotulo = { x: 0, y: -mitad - 15 };
+  let extremoReferencia = false;
+
+  if (tipo === 'calleReferencia') {
+    brazos = [{ x1: -largo, y1: 0, x2: largo, y2: 0 }];
+    marcas = [{ x1: -largo + 8, y1: 0, x2: largo - 12, y2: 0 }];
+    posicionRotulo = { x: largo - 6, y: -mitad - 17 };
+    extremoReferencia = true;
+  } else if (tipo === 'cruce') {
+    brazos = [
+      { x1: -largo, y1: 0, x2: largo, y2: 0 },
+      { x1: 0, y1: -largo, x2: 0, y2: largo }
+    ];
+    const hueco = mitad + 8;
+    marcas = [
+      { x1: -largo + 8, y1: 0, x2: -hueco, y2: 0 },
+      { x1: hueco, y1: 0, x2: largo - 8, y2: 0 },
+      { x1: 0, y1: -largo + 8, x2: 0, y2: -hueco },
+      { x1: 0, y1: hueco, x2: 0, y2: largo - 8 }
+    ];
+  } else {
+    const arriba = tipo === 'desplazadaDerecha' ? -desplazamiento : desplazamiento;
+    const abajo = -arriba;
+    brazos = [
+      { x1: -largo, y1: 0, x2: largo, y2: 0 },
+      { x1: arriba, y1: -largo, x2: arriba, y2: -mitad },
+      { x1: abajo, y1: mitad, x2: abajo, y2: largo }
+    ];
+    const hueco = mitad + 8;
+    const puntosUnion = [arriba, abajo].sort((a, b) => a - b);
+    marcas = [
+      { x1: -largo + 8, y1: 0, x2: puntosUnion[0] - hueco, y2: 0 },
+      { x1: puntosUnion[0] + hueco, y1: 0, x2: puntosUnion[1] - hueco, y2: 0 },
+      { x1: puntosUnion[1] + hueco, y1: 0, x2: largo - 8, y2: 0 },
+      { x1: arriba, y1: -largo + 8, x2: arriba, y2: -mitad - 2 },
+      { x1: abajo, y1: mitad + 2, x2: abajo, y2: largo - 8 }
+    ];
+  }
+
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'bevel';
+  ctx.setLineDash([]);
+
+  // Se dibujan todos los contornos antes de rellenar las superficies.
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = ancho + 5;
+  brazos.forEach(b => {
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+  });
+
+  // El relleno común cubre los bordes internos de las uniones.
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = ancho;
+  brazos.forEach(b => {
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+  });
+
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([8, 7]);
+  marcas.forEach(m => {
+    ctx.beginPath();
+    ctx.moveTo(m.x1, m.y1);
+    ctx.lineTo(m.x2, m.y2);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  if (extremoReferencia) {
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(largo, -mitad);
+    ctx.lineTo(largo, mitad);
+    ctx.stroke();
+  }
+
+  // El nombre queda horizontal: sólo cambia la posición de anclaje con el giro.
+  const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+  const rotuloX = posicionRotulo.x * Math.cos(angulo) - posicionRotulo.y * Math.sin(angulo);
+  const rotuloY = posicionRotulo.x * Math.sin(angulo) + posicionRotulo.y * Math.cos(angulo);
+  ctx.save();
+  ctx.rotate(-angulo);
+  ctx.font = 'bold 11px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  ctx.strokeText(el.texto || obtenerNombrePlantillaVial(tipo), rotuloX, rotuloY);
+  ctx.fillStyle = '#334155';
+  ctx.fillText(el.texto || obtenerNombrePlantillaVial(tipo), rotuloX, rotuloY);
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function dibujarLinea(ctx, el) {
   ctx.save();
   ctx.strokeStyle = '#0f172a';
@@ -2868,6 +3047,10 @@ function dibujarCroquis() {
     ctx.scale(escalaSimbolo,escalaSimbolo);
 
     switch (el.tipo) {
+      case 'plantillaVial':
+        dibujarPlantillaVial(ctx, el);
+        break;
+
       case 'vehiculo':
         dibujarVehiculo(ctx, el);
         break;
@@ -2941,6 +3124,8 @@ function dibujarCroquis() {
         [[0, 0], [dx, dy]].forEach(([x, y]) => {
           ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         });
+      } else if (el.tipo === 'plantillaVial') {
+        ctx.strokeRect(-165, -165, 330, 330);
       } else ctx.strokeRect(-45, -30, 90, 60);
       ctx.setLineDash([]);
       dibujarControlRotacionCroquis(ctx, el, escalaSimbolo);
