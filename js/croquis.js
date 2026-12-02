@@ -1346,7 +1346,9 @@ function borrarUltimoElementoCroquis() {
   elementosCroquis.pop();
 
   elementoSeleccionadoIdx = elementosCroquis.length - 1;
+  elementosSeleccionadosCroquis = [];
   actualizarPanelEscalaCroquis(elementosCroquis[elementoSeleccionadoIdx] || null);
+  sincronizarCoordenadasPanelCroquis(elementosCroquis[elementoSeleccionadoIdx] || null, true);
   dibujarCroquis();
 }
 
@@ -1364,6 +1366,7 @@ function eliminarElementoSeleccionado() {
   elementosSeleccionadosCroquis = [];
   arrastrandoIdx = -1;
   actualizarPanelEscalaCroquis(null);
+  sincronizarCoordenadasPanelCroquis(null, true);
   dibujarCroquis();
 }
 
@@ -1373,6 +1376,7 @@ function limpiarElementosCroquis() {
   elementosSeleccionadosCroquis = [];
   arrastrandoIdx = -1;
   actualizarPanelEscalaCroquis(null);
+  sincronizarCoordenadasPanelCroquis(null, true);
 
   dibujarCroquis();
 }
@@ -1579,13 +1583,13 @@ function actualizarPanelEscalaCroquis(el) {
   });
 }
 
-function sincronizarCoordenadasPanelCroquis(el = elementosCroquis[elementoSeleccionadoIdx]) {
+function sincronizarCoordenadasPanelCroquis(el = elementosCroquis[elementoSeleccionadoIdx], forzar = false) {
   const campoX = obtenerElemento('croquisPosicionX');
   const campoY = obtenerElemento('croquisPosicionY');
   const activo = document.activeElement;
 
   [campoX, campoY].forEach((campo, indice) => {
-    if (!campo || activo === campo) return;
+    if (!campo || (!forzar && activo === campo)) return;
     campo.disabled = !el;
     campo.value = el
       ? String(Math.round((Number(indice === 0 ? el.x : el.y) || 0) * 10) / 10)
@@ -1763,6 +1767,7 @@ function inicializarEventosCanvas() {
     if (!elementosSeleccionadosCroquis.length) {
       elementoSeleccionadoIdx = -1;
       actualizarPanelEscalaCroquis(null);
+      sincronizarCoordenadasPanelCroquis(null, true);
       return;
     }
 
