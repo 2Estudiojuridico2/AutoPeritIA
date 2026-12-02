@@ -511,7 +511,7 @@ async function alternarBrujulaCroquis() {
   try {
     // iOS exige solicitar autorización desde una acción explícita del usuario.
     if (typeof APIOrientacion.requestPermission === 'function') {
-      const permiso = await APIOrientacion.requestPermission();
+      const permiso = await APIOrientacion.requestPermission(true);
       if (permiso !== 'granted') {
         actualizarEstadoBrujulaCroquis(
           'Permiso de brújula denegado. Habilitalo en los ajustes del navegador.',
@@ -539,8 +539,8 @@ async function alternarBrujulaCroquis() {
       const rosa = obtenerRosaNorteCroquis();
       if (!rosa) return;
 
-      // La punta de la rosa representa el Norte geográfico respecto del
-      // borde superior del teléfono. Por eso se aplica el rumbo inverso.
+      // La brújula informa el Norte magnético respecto del borde superior
+      // del teléfono. La corrección a Norte verdadero requiere declinación.
       rosa.rotacion = normalizarAnguloBrújula(360 - rumbo);
 
       const ahora = Date.now();
@@ -557,7 +557,7 @@ async function alternarBrujulaCroquis() {
 
       const salida = String(Math.round(rumbo) % 360).padStart(3, '0');
       actualizarEstadoBrujulaCroquis(
-        'Rumbo superior del celular: ' + salida +
+        'Rumbo magnético del celular: ' + salida +
         '°. Rosa del Norte orientada automáticamente.',
         'var(--success)'
       );
