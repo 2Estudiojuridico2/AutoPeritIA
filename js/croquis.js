@@ -473,19 +473,19 @@ function obtenerAnguloPantallaCroquis() {
 }
 
 function obtenerRotacionNorteEnPantallaCroquis(evento) {
-  // Safari/iOS ofrece el rumbo magnético del borde superior del equipo.
-  // Convertimos ese rumbo en la rotación que debe tener la flecha Norte
-  // dentro del lienzo, contemplando también la orientación de pantalla.
-  const rumboApple = evento?.webkitCompassHeading;
-  if (typeof rumboApple === 'number' && Number.isFinite(rumboApple)) {
-    const anguloPantalla = obtenerAnguloPantallaCroquis();
-    return normalizarAnguloBrújula(360 - rumboApple + anguloPantalla);
+  const anguloPantalla = obtenerAnguloPantallaCroquis();
+
+  // Safari/iOS ofrece directamente el rumbo magnético del dispositivo.
+  if (typeof evento?.webkitCompassHeading === 'number' &&
+      Number.isFinite(evento.webkitCompassHeading)) {
+    return normalizarAnguloBrújula(
+      360 - evento.webkitCompassHeading + anguloPantalla
+    );
   }
 
-  // En el resto de los navegadores usamos la matriz de orientación absoluta.
-  // La proyección del Norte terrestre sobre el plano de la pantalla se
-  // obtiene con alpha, beta y gamma; alpha por sí solo no alcanza cuando
-  // el teléfono está inclinado o sostenido en posición vertical.
+  // El resto de los navegadores debe entregar orientación absoluta.
+  // La fórmula sigue el ejemplo de rumbo de brújula del W3C para el vector
+  // horizontal perpendicular a la pantalla, útil con el teléfono vertical.
   const esAbsoluto = evento?.absolute === true ||
     evento?.type === 'deviceorientationabsolute';
   const valores = [evento?.alpha, evento?.beta, evento?.gamma];
@@ -502,17 +502,22 @@ function obtenerRotacionNorteEnPantallaCroquis(evento) {
   const cY = Math.cos(gamma), sY = Math.sin(gamma);
   const cZ = Math.cos(alpha), sZ = Math.sin(alpha);
 
-  // Componentes X/Y del vector Norte expresado en el plano del dispositivo.
-  const norteX = cY * sZ + cZ * sX * sY;
-  const norteY = cZ * cX;
+  // Proyección horizontal del vector perpendicular a la pantalla.
+  const vectorX = -cZ * sY - sZ * sX * cY;
+  const vectorY = -sZ * sY + cZ * sX * cY;
 
-  // Cuando el Norte queda casi perpendicular a la pantalla no existe una
-  // dirección estable que pueda representarse dentro del plano del croquis.
-  if (Math.hypot(norteX, norteY) < 0.08) return null;
+  let rumbo;
+  if (Math.hypot(vectorX, vectorY) < 0.08) {
+    // Con el teléfono plano, el vector perpendicular a la pantalla es
+    // vertical. En esa posición, el W3C define el rumbo como 360° - alpha.
+    rumbo = normalizarAnguloBrújula(360 - evento.alpha);
+  } else {
+    rumbo = normalizarAnguloBrújula(
+      Math.atan2(vectorX, vectorY) / rad
+    );
+  }
 
-  const rotacionNatural = Math.atan2(norteX, norteY) / rad;
-  const anguloPantalla = obtenerAnguloPantallaCroquis();
-  return normalizarAnguloBrújula(rotacionNatural + anguloPantalla);
+  return normalizarAnguloBrújula(360 - rumbo + anguloPantalla);
 }
 
 function detenerBrujulaCroquis() {
