@@ -2192,7 +2192,7 @@ function construirTramosEjeVia(el, nodosCompartidos, ancho) {
   return tramos;
 }
 
-function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map()) {
+function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map(), fase = 'completa') {
   if (!Array.isArray(el.puntos) || el.puntos.length < 2) return;
   const avenida = /^(motorway|trunk|primary|secondary)$/.test(el.highway || '');
   const anchoBase = Number(el.ancho) || (avenida ? 18 : 11);
@@ -2204,65 +2204,78 @@ function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map())
       else ctx.lineTo(p.x, p.y);
     });
   };
+
+  const dibujarBorde = fase === 'completa' || fase === 'borde';
+  const dibujarSuperficie = fase === 'completa' || fase === 'superficie';
+  const dibujarDetalles = fase === 'completa' || fase === 'detalles';
+
   ctx.save();
-  // Los extremos de calzada quedan rectos: el encuentro se resuelve
-  // mediante los nodos compartidos, no con tapas circulares superpuestas.
+  // Todas las vías pintan primero sus bordes, luego todas las superficies.
+  // Así el pavimento de una calle no tapa de forma arbitraria el cordón
+  // de otra según el orden en que Overpass haya devuelto los tramos.
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'bevel';
-  trazar();
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = ancho + 3;
-  ctx.stroke();
-  trazar();
-  ctx.strokeStyle = avenida ? '#e2e8f0' : '#f1f5f9';
-  ctx.lineWidth = ancho;
-  ctx.stroke();
-  // El eje discontinuo se interrumpe alrededor de nodos compartidos:
-  // evita que los ejes de dos calles se crucen visualmente en el centro
-  // de la intersección.
-  const tramosEje = construirTramosEjeVia(el, nodosCompartidos, ancho);
-  ctx.save();
-  ctx.setLineDash([7, 6]);
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1;
-  tramosEje.forEach(tramo => {
-    if (!tramo || tramo.length < 2) return;
-    ctx.beginPath();
-    tramo.forEach((p, indice) => {
-      if (indice === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.stroke();
-  });
-  ctx.restore();
 
-  if (el.nombre) {
-    const medio = el.puntos[Math.floor(el.puntos.length / 2)];
-    ctx.font = 'bold 10px Arial';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#ffffff';
-    ctx.strokeText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
-    ctx.fillStyle = '#334155';
-    ctx.fillText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
+  if (dibujarBorde) {
+    trazar();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = ancho + 3;
+    ctx.stroke();
   }
-  if (seleccionado) {
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 1.5;
-    el.puntos.forEach((p, indice) => {
-      const esVerticeActivo =
-        verticeViaSeleccionado &&
-        elementosCroquis[verticeViaSeleccionado.idx] === el &&
-        verticeViaSeleccionado.vertice === indice;
+
+  if (dibujarSuperficie) {
+    trazar();
+    ctx.strokeStyle = avenida ? '#e2e8f0' : '#f1f5f9';
+    ctx.lineWidth = ancho;
+    ctx.stroke();
+  }
+
+  if (dibujarDetalles) {
+    // El eje discontinuo se interrumpe alrededor de nodos compartidos.
+    const tramosEje = construirTramosEjeVia(el, nodosCompartidos, ancho);
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    tramosEje.forEach(tramo => {
+      if (!tramo || tramo.length < 2) return;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, esVerticeActivo ? 6 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = esVerticeActivo ? '#facc15' : '#ffffff';
-      ctx.strokeStyle = esVerticeActivo ? '#92400e' : '#dc2626';
-      ctx.fill();
+      tramo.forEach((p, indice) => {
+        if (indice === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
       ctx.stroke();
     });
+    ctx.restore();
+
+    if (el.nombre) {
+      const medio = el.puntos[Math.floor(el.puntos.length / 2)];
+      ctx.font = 'bold 10px Arial';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
+      ctx.fillStyle = '#334155';
+      ctx.fillText(el.nombre, medio.x, medio.y - ancho / 2 - 5);
+    }
+
+    if (seleccionado) {
+      el.puntos.forEach((p, indice) => {
+        const esVerticeActivo =
+          verticeViaSeleccionado &&
+          elementosCroquis[verticeViaSeleccionado.idx] === el &&
+          verticeViaSeleccionado.vertice === indice;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, esVerticeActivo ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = esVerticeActivo ? '#facc15' : '#ffffff';
+        ctx.strokeStyle = esVerticeActivo ? '#92400e' : '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
   }
+
   ctx.restore();
 }
 
@@ -2719,13 +2732,18 @@ function dibujarCroquis() {
   // generaba parches blancos/cuadrados en las intersecciones. Las calzadas
   // se dibujan directamente hasta sus nodos compartidos.
 
-  elementosCroquis.forEach((el, idx) => {
-    if (el.tipo !== 'via') return;
-    ctx.save();
-    ctx.translate(el.x, el.y);
-    ctx.rotate(((el.rotacion || 0) * Math.PI) / 180);
-    dibujarVia(ctx, el, idx === elementoSeleccionadoIdx, nodosCompartidosViales);
-    ctx.restore();
+  // Tres pasadas globales para que los cruces no dependan del orden de importación:
+  // 1) bordes de todas las calles, 2) superficies de todas las calles,
+  // 3) ejes, nombres y controles de edición.
+  ['borde', 'superficie', 'detalles'].forEach(fase => {
+    elementosCroquis.forEach((el, idx) => {
+      if (el.tipo !== 'via') return;
+      ctx.save();
+      ctx.translate(el.x, el.y);
+      ctx.rotate(((el.rotacion || 0) * Math.PI) / 180);
+      dibujarVia(ctx, el, idx === elementoSeleccionadoIdx, nodosCompartidosViales, fase);
+      ctx.restore();
+    });
   });
 
   // El resto de los elementos queda por encima de la calzada.
