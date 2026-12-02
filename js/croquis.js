@@ -2715,13 +2715,18 @@ function dibujarCroquis() {
   // El mismo mapa se comparte durante este ciclo de dibujo para evitar trabajo repetido.
   const nodosCompartidosViales = crearMapaNodosCompartidosViales();
 
-  // Se dibujan primero todas las calzadas.
-  elementosCroquis.forEach((el, idx) => {
-    if(el.tipo!=='via')return;
-    ctx.save();ctx.translate(el.x,el.y);ctx.rotate(((el.rotacion||0)*Math.PI)/180);
-    dibujarVia(ctx,el,idx===elementoSeleccionadoIdx,nodosCompartidosViales);ctx.restore();
-  });
+  // Primero se rellena la superficie de unión de los nodos compartidos.
+  // Luego se dibujan las calzadas por encima para conservar sus cordones y ejes.
   dibujarEncuentrosCordones(ctx);
+
+  elementosCroquis.forEach((el, idx) => {
+    if (el.tipo !== 'via') return;
+    ctx.save();
+    ctx.translate(el.x, el.y);
+    ctx.rotate(((el.rotacion || 0) * Math.PI) / 180);
+    dibujarVia(ctx, el, idx === elementoSeleccionadoIdx, nodosCompartidosViales);
+    ctx.restore();
+  });
 
   // El resto de los elementos queda por encima de la calzada.
   elementosCroquis.forEach((el, idx) => {
