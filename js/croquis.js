@@ -1098,9 +1098,18 @@ async function importarPlanoCallejeroAlLienzo() {
 
     const nuevos = [];
     validas.forEach((way, indice) => {
-      const puntosAbsolutos = way.geometry
-        .filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)))
-        .map(aPuntoCanvas);
+      // out body geom devuelve en paralelo las referencias OSM de cada nodo
+      // y las coordenadas. Se conserva esa correspondencia para mantener
+      // conectadas las calles cuando se edita un tramo o un vértice.
+      const geometriaConNodos = way.geometry
+        .map((p, indicePunto) => ({
+          lat: Number(p.lat),
+          lon: Number(p.lon),
+          nodoOSM: Array.isArray(way.nodes) ? way.nodes[indicePunto] ?? null : null
+        }))
+        .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+
+      const puntosAbsolutos = geometriaConNodos.map(aPuntoCanvas);
       if (puntosAbsolutos.length < 2) return;
 
       const minX = Math.min(...puntosAbsolutos.map(p => p.x));
@@ -1118,6 +1127,7 @@ async function importarPlanoCallejeroAlLienzo() {
         tipo: 'via',
         x, y,
         puntos: puntosAbsolutos.map(p => ({ x: p.x - x, y: p.y - y })),
+        nodosOSM: geometriaConNodos.map(p => p.nodoOSM),
         nombre: way.tags?.name || '',
         highway,
         ancho,
@@ -1563,6 +1573,8 @@ function inicializarEventosCanvas() {
       if (!el) return;
       const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
       const dx = p.x - el.x, dy = p.y - el.y;
+      const nodoOSM = el.nodosOSM?.[verticeViaArrastrado.vertice];
+      actualizarNodoVialCompartido(nodoOSM, p, el);
       el.puntos[verticeViaArrastrado.vertice] = {
         x: dx * Math.cos(ang) - dy * Math.sin(ang),
         y: dx * Math.sin(ang) + dy * Math.cos(ang)
@@ -1619,6 +1631,9 @@ function inicializarEventosCanvas() {
     const el = elementosCroquis[arrastrandoIdx];
     if (!el) { arrastrandoIdx = -1; return; }
     const nuevoX = pt.x - offsetArrastre.x, nuevoY = pt.y - offsetArrastre.y;
+    if (el.tipo === 'via') {
+      propagarTraslacionViaCompartida(el, nuevoX - el.x, nuevoY - el.y);
+    }
     if (el.tipo === 'linea') {
       const deltaX = nuevoX - el.x, deltaY = nuevoY - el.y;
       el.x2 = Number(el.x2) + deltaX;
@@ -2190,8 +2205,10 @@ function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map())
     });
   };
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // Los extremos de calzada quedan rectos: el encuentro se resuelve
+  // mediante los nodos compartidos, no con tapas circulares superpuestas.
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'bevel';
   trazar();
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = ancho + 3;
@@ -2257,6 +2274,61 @@ function distanciaPuntoSegmento(p, a, b) {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+function convertirPuntoLocalAGlobalVia(el, punto) {
+  const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+  const coseno = Math.cos(angulo);
+  const seno = Math.sin(angulo);
+  return {
+    x: el.x + punto.x * coseno - punto.y * seno,
+    y: el.y + punto.x * seno + punto.y * coseno
+  };
+}
+
+function convertirPuntoGlobalALocalVia(el, punto) {
+  const angulo = -((Number(el.rotacion) || 0) * Math.PI / 180);
+  const dx = punto.x - el.x;
+  const dy = punto.y - el.y;
+  return {
+    x: dx * Math.cos(angulo) - dy * Math.sin(angulo),
+    y: dx * Math.sin(angulo) + dy * Math.cos(angulo)
+  };
+}
+
+// Actualiza en todos los tramos importados las apariciones del mismo nodo OSM.
+function actualizarNodoVialCompartido(nodoOSM, puntoGlobal, viaOrigen) {
+  if (nodoOSM === null || nodoOSM === undefined) return;
+
+  const idNodo = String(nodoOSM);
+  elementosCroquis.forEach(otraVia => {
+    if (
+      otraVia === viaOrigen ||
+      otraVia.tipo !== 'via' ||
+      !Array.isArray(otraVia.puntos) ||
+      !Array.isArray(otraVia.nodosOSM)
+    ) return;
+
+    otraVia.nodosOSM.forEach((id, indice) => {
+      if (id === null || id === undefined || String(id) !== idNodo) return;
+      otraVia.puntos[indice] = convertirPuntoGlobalALocalVia(otraVia, puntoGlobal);
+    });
+  });
+}
+
+// Al trasladar una calle completa, los tramos vecinos acompañan sus nodos comunes.
+function propagarTraslacionViaCompartida(el, deltaX, deltaY) {
+  if (!Array.isArray(el.nodosOSM) || !Array.isArray(el.puntos)) return;
+  if (!deltaX && !deltaY) return;
+
+  el.nodosOSM.forEach((nodoOSM, indice) => {
+    if (nodoOSM === null || nodoOSM === undefined || !el.puntos[indice]) return;
+    const actual = convertirPuntoLocalAGlobalVia(el, el.puntos[indice]);
+    actualizarNodoVialCompartido(nodoOSM, {
+      x: actual.x + deltaX,
+      y: actual.y + deltaY
+    }, el);
+  });
+}
+
 function localizarVerticeViaEnPunto(pt) {
   const i = elementoSeleccionadoIdx;
   const el = elementosCroquis[i];
@@ -2303,6 +2375,9 @@ function insertarVerticeViaEnPunto(pt) {
   const c = Math.cos(-mejor.ang), s = Math.sin(-mejor.ang);
   const puntoLocal = { x: dx * c - dy * s, y: dx * s + dy * c };
   mejor.el.puntos.splice(mejor.posicion, 0, puntoLocal);
+  if (Array.isArray(mejor.el.nodosOSM)) {
+    mejor.el.nodosOSM.splice(mejor.posicion, 0, null);
+  }
   elementoSeleccionadoIdx = mejor.idx;
   seleccionarElementoParaEdicion(mejor.idx);
   verticeViaSeleccionado = { idx: mejor.idx, vertice: mejor.posicion };
@@ -2315,8 +2390,11 @@ function eliminarVerticeViaSeleccionado() {
   const el=elementosCroquis[verticeViaSeleccionado.idx];
   if (!el || el.tipo!=='via' || !Array.isArray(el.puntos)) { verticeViaSeleccionado=null; return; }
   if (el.puntos.length<=2) { alert('Un tramo vial debe conservar al menos dos vértices.'); return; }
-  el.puntos.splice(verticeViaSeleccionado.vertice,1);
-  verticeViaSeleccionado=null;
+  el.puntos.splice(verticeViaSeleccionado.vertice, 1);
+  if (Array.isArray(el.nodosOSM)) {
+    el.nodosOSM.splice(verticeViaSeleccionado.vertice, 1);
+  }
+  verticeViaSeleccionado = null;
   dibujarCroquis();
 }
 
