@@ -2680,22 +2680,8 @@ function dibujarPlantillaVial(ctx, el) {
     ctx.stroke();
   }
 
-  // El nombre queda horizontal: sólo cambia la posición de anclaje con el giro.
-  const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
-  const rotuloX = posicionRotulo.x * Math.cos(angulo) - posicionRotulo.y * Math.sin(angulo);
-  const rotuloY = posicionRotulo.x * Math.sin(angulo) + posicionRotulo.y * Math.cos(angulo);
-  ctx.save();
-  ctx.rotate(-angulo);
-  ctx.font = 'bold 11px Arial';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ffffff';
-  ctx.strokeText(el.texto || obtenerNombrePlantillaVial(tipo), rotuloX, rotuloY);
-  ctx.fillStyle = '#334155';
-  ctx.fillText(el.texto || obtenerNombrePlantillaVial(tipo), rotuloX, rotuloY);
-  ctx.restore();
-
+  // Los nombres internos de las plantillas se conservan en el panel de edición,
+  // pero no se imprimen sobre el lienzo para mantener el plano limpio.
   ctx.restore();
 }
 
