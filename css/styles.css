@@ -181,3 +181,62 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .croquis-escala-valor output{font-weight:700;color:#60a5fa}
 .croquis-escala-control input[type=range]{width:100%}
 @media(max-width:650px){.croquis-ficha,.croquis-ficha.horizontal{width:100%;max-width:none;grid-template-columns:1fr 1fr}.croquis-ficha .croquis-ficha-completo{grid-column:1/-1}}
+
+/* Espacio de trabajo del croquis: lienzo y herramientas visibles en paralelo. */
+#tab-croquis {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(390px, 0.95fr);
+  grid-template-areas:
+    "encabezado encabezado"
+    "lienzo herramientas"
+    "base base"
+    "formato formato";
+  align-items: start;
+  gap: 12px;
+}
+#tab-croquis > h2 { grid-area: encabezado; min-width: 0; }
+#tab-croquis > .row-2 { display: contents; }
+#tab-croquis > .row-2 > .croquis-toolbar:first-child {
+  grid-area: base;
+  min-width: 0;
+}
+#tab-croquis > .row-2 > .croquis-toolbar:nth-child(2) {
+  grid-area: herramientas;
+  min-width: 0;
+}
+#tab-croquis > .croquis-canvas-wrap {
+  grid-area: lienzo;
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  z-index: 2;
+}
+#tab-croquis #canvasCroquis,
+#tab-croquis .croquis-sin-escala {
+  width: 100%;
+  max-width: 100%;
+}
+#tab-croquis > .croquis-formato-panel {
+  grid-area: formato;
+  min-width: 0;
+}
+
+/* En pantallas angostas se conserva el flujo vertical y se desactiva el anclaje. */
+@media (max-width: 1050px) {
+  #tab-croquis {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "encabezado"
+      "lienzo"
+      "herramientas"
+      "base"
+      "formato";
+  }
+  #tab-croquis > .croquis-canvas-wrap {
+    position: static;
+  }
+}
