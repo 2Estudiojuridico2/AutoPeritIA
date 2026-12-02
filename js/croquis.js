@@ -2073,6 +2073,7 @@ function inicializarEventosCanvas() {
       elementosSeleccionadosCroquis = [];
       verticeViaSeleccionado = null;
       actualizarPanelEscalaCroquis(null);
+      sincronizarCoordenadasPanelCroquis(null, true);
       dibujarCroquis();
       return;
     }
@@ -2325,16 +2326,33 @@ function inicializarEventosCanvas() {
         const [unidadX, unidadY] = desplazamientos[e.key];
         const dx = unidadX * paso;
         const dy = unidadY * paso;
+        const seleccion = elementosSeleccionadosCroquis.filter(item =>
+          elementosCroquis.includes(item)
+        );
 
-        if (el.tipo === 'via') {
-          propagarTraslacionViaCompartida(el, dx, dy);
+        if (seleccion.length > 1) {
+          // Mantener el mismo comportamiento que el arrastre grupal:
+          // desplazar cada elemento por el mismo delta, incluidas las líneas.
+          seleccion.forEach(item => {
+            if (item.tipo === 'linea') {
+              item.x2 = Number(item.x2) + dx;
+              item.y2 = Number(item.y2) + dy;
+            }
+            item.x = Number(item.x) + dx;
+            item.y = Number(item.y) + dy;
+          });
+        } else {
+          if (el.tipo === 'via') {
+            propagarTraslacionViaCompartida(el, dx, dy);
+          }
+          if (el.tipo === 'linea') {
+            el.x2 = Number(el.x2) + dx;
+            el.y2 = Number(el.y2) + dy;
+          }
+          el.x = Number(el.x) + dx;
+          el.y = Number(el.y) + dy;
         }
-        if (el.tipo === 'linea') {
-          el.x2 = Number(el.x2) + dx;
-          el.y2 = Number(el.y2) + dy;
-        }
-        el.x = Number(el.x) + dx;
-        el.y = Number(el.y) + dy;
+        sincronizarCoordenadasPanelCroquis(elementosCroquis[elementoSeleccionadoIdx], true);
         dibujarCroquis();
         return;
       }
