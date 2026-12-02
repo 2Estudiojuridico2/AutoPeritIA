@@ -1218,6 +1218,27 @@ function instalarHerramientasPlantillasViales() {
 
   fila.appendChild(selector);
   fila.appendChild(boton);
+
+  // Controles independientes de largo y ancho para plantillas viales.
+  const dimensiones = document.createElement('div');
+  dimensiones.id = 'croquisPlantillaDimensiones';
+  dimensiones.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;';
+  dimensiones.innerHTML = '<label style="font-size:.78rem">Largo <input id="croquisPlantillaLargo" type="range" min="50" max="200" step="5" value="100" disabled></label><output id="croquisPlantillaLargoValor">100%</output><label style="font-size:.78rem">Ancho <input id="croquisPlantillaAncho" type="range" min="50" max="200" step="5" value="100" disabled></label><output id="croquisPlantillaAnchoValor">100%</output>';
+  fila.appendChild(dimensiones);
+
+  const enlazarDimension = (id, propiedad, salidaId) => {
+    const control = document.getElementById(id);
+    control.addEventListener('input', () => {
+      const el = elementosCroquis[elementoSeleccionadoIdx];
+      if (!el || el.tipo !== 'plantillaVial') return;
+      const porcentaje = Math.max(50, Math.min(200, Number(control.value) || 100));
+      el[propiedad] = porcentaje / 100;
+      document.getElementById(salidaId).textContent = porcentaje + '%';
+      dibujarCroquis();
+    });
+  };
+  enlazarDimension('croquisPlantillaLargo', 'largoVisual', 'croquisPlantillaLargoValor');
+  enlazarDimension('croquisPlantillaAncho', 'anchoVisual', 'croquisPlantillaAnchoValor');
 }
 
 function obtenerNombrePlantillaVial(tipo) {
@@ -1534,6 +1555,19 @@ function actualizarPanelEscalaCroquis(el) {
 
   const salida = obtenerElemento('croquisEscalaValor');
   if (salida) salida.textContent = (Number(control?.value) || 100) + '%';
+
+  const esPlantilla = el?.tipo === 'plantillaVial';
+  [['croquisPlantillaLargo', 'largoVisual', 'croquisPlantillaLargoValor'],
+   ['croquisPlantillaAncho', 'anchoVisual', 'croquisPlantillaAnchoValor']].forEach(([id, propiedad, salidaId]) => {
+    const dimension = obtenerElemento(id);
+    const valor = Math.round((Number(el?.[propiedad]) || 1) * 100);
+    if (dimension) {
+      dimension.disabled = !esPlantilla;
+      dimension.value = String(valor);
+    }
+    const etiqueta = obtenerElemento(salidaId);
+    if (etiqueta) etiqueta.textContent = valor + '%';
+  });
 }
 
 function seleccionarElementoParaEdicion(idx) {
@@ -1696,7 +1730,8 @@ function inicializarEventosCanvas() {
 
       ...(herramientaActual === 'cota' ? { ax: -34, ay: 0, bx: 34, by: 0 } : {}),
       ...(herramientaActual === 'plantillaVial' ? {
-        plantillaVialTipo: obtenerElemento('croquisPlantillaVialTipo')?.value || 'calleReferencia'
+        plantillaVialTipo: obtenerElemento('croquisPlantillaVialTipo')?.value || 'calleReferencia',
+        largoVisual: 1, anchoVisual: 1
       } : {})
     };
     elementosCroquis.push(nuevo);
@@ -2589,10 +2624,12 @@ function eliminarVerticeViaSeleccionado() {
 
 function dibujarPlantillaVial(ctx, el) {
   const tipo = el.plantillaVialTipo || 'calleReferencia';
-  const ancho = 46;
+  const escalaAncho = Math.max(0.5, Math.min(2, Number(el.anchoVisual) || 1));
+  const escalaLargo = Math.max(0.5, Math.min(2, Number(el.largoVisual) || 1));
+  const ancho = 46 * escalaAncho;
   const mitad = ancho / 2;
-  const largo = 145;
-  const desplazamiento = 42;
+  const largo = 145 * escalaLargo;
+  const desplazamiento = 42 * escalaLargo;
 
   let brazos = [];
   let marcas = [];
@@ -3111,7 +3148,9 @@ function dibujarCroquis() {
           ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         });
       } else if (el.tipo === 'plantillaVial') {
-        ctx.strokeRect(-165, -165, 330, 330);
+        const escalaLargo = Math.max(0.5, Math.min(2, Number(el.largoVisual) || 1));
+        const escalaAncho = Math.max(0.5, Math.min(2, Number(el.anchoVisual) || 1));
+        ctx.strokeRect(-165 * escalaLargo, -165 * Math.max(escalaLargo, escalaAncho), 330 * escalaLargo, 330 * Math.max(escalaLargo, escalaAncho));
       } else ctx.strokeRect(-45, -30, 90, 60);
       ctx.setLineDash([]);
       dibujarControlRotacionCroquis(ctx, el, escalaSimbolo);
