@@ -11,6 +11,11 @@ let mapaLeaflet = null;
 let marcadorMapa = null;
 let ultimaInterseccionInfo = null;
 
+// Orientación absoluta del dispositivo para ajustar la rosa del Norte.
+let manejadorOrientacionNorteCroquis = null;
+let ultimoRumboNorteCroquis = null;
+let ultimoRedibujadoBrújula = 0;
+
 let herramientaActual = 'mover';
 let elementosCroquis = [];
 let elementoSeleccionadoIdx = -1;
@@ -400,6 +405,182 @@ function centrarMapaGPS() {
       maximumAge: 0
     }
   );
+}
+
+// ------------------------------------------------------------
+// 5 bis. ORIENTACIÓN DEL NORTE MEDIANTE BRÚJULA DEL DISPOSITIVO
+// El GPS ubica el teléfono; el sensor de orientación determina el rumbo
+// aun cuando el equipo está detenido.
+// ------------------------------------------------------------
+
+function normalizarAnguloBrújula(grados) {
+  return ((Number(grados) % 360) + 360) % 360;
+}
+
+function actualizarEstadoBrujulaCroquis(mensaje, color) {
+  const estado = obtenerElemento('estadoBrújulaCroquis');
+  if (estado) {
+    estado.textContent = mensaje;
+    estado.style.color = color || 'var(--muted)';
+  }
+}
+
+function obtenerRosaNorteCroquis() {
+  let rosa = elementosCroquis.find(el => el.tipo === 'norte');
+  if (rosa) return rosa;
+
+  const canvas = obtenerElemento('canvasCroquis');
+  if (!canvas) return null;
+
+  rosa = {
+    id: 'rosa-norte-principal',
+    tipo: 'norte',
+    x: canvas.width - 48,
+    y: 48,
+    texto: 'N',
+    rotacion: 0,
+    ancho: 1,
+    fijo: false
+  };
+  elementosCroquis.push(rosa);
+  return rosa;
+}
+
+function obtenerRumboAbsolutoDispositivo(evento) {
+  // Safari/iOS expone un rumbo de brújula ya calculado.
+  const rumboApple = evento?.webkitCompassHeading;
+  if (typeof rumboApple === 'number' && Number.isFinite(rumboApple)) {
+    return normalizarAnguloBrújula(rumboApple);
+  }
+
+  // En navegadores compatibles, alpha sólo sirve como rumbo geográfico
+  // cuando el evento declara orientación absoluta.
+  const esAbsoluto = evento?.absolute === true ||
+    evento?.type === 'deviceorientationabsolute';
+  if (esAbsoluto && typeof evento.alpha === 'number' &&
+      Number.isFinite(evento.alpha)) {
+    return normalizarAnguloBrújula(360 - evento.alpha);
+  }
+
+  return null;
+}
+
+function detenerBrujulaCroquis() {
+  if (manejadorOrientacionNorteCroquis) {
+    window.removeEventListener('deviceorientationabsolute', manejadorOrientacionNorteCroquis, true);
+    window.removeEventListener('deviceorientation', manejadorOrientacionNorteCroquis, true);
+    manejadorOrientacionNorteCroquis = null;
+  }
+
+  const boton = obtenerElemento('btnBrújulaCroquis');
+  if (boton) boton.textContent = '🧭 Detectar Norte';
+
+  actualizarEstadoBrujulaCroquis(
+    ultimoRumboNorteCroquis === null
+      ? 'Brújula detenida. No se recibió una orientación válida.'
+      : 'Brújula detenida. Se conserva la última orientación detectada.',
+    'var(--muted)'
+  );
+}
+
+async function alternarBrujulaCroquis() {
+  if (manejadorOrientacionNorteCroquis) {
+    detenerBrujulaCroquis();
+    return;
+  }
+
+  if (!window.isSecureContext &&
+      location.hostname !== 'localhost' &&
+      location.hostname !== '127.0.0.1') {
+    actualizarEstadoBrujulaCroquis(
+      'La brújula requiere abrir la aplicación mediante HTTPS.',
+      'var(--danger)'
+    );
+    return;
+  }
+
+  const APIOrientacion = window.DeviceOrientationEvent;
+  if (!APIOrientacion) {
+    actualizarEstadoBrujulaCroquis(
+      'Este navegador no ofrece acceso a la brújula del dispositivo.',
+      'var(--danger)'
+    );
+    return;
+  }
+
+  try {
+    // iOS exige solicitar autorización desde una acción explícita del usuario.
+    if (typeof APIOrientacion.requestPermission === 'function') {
+      const permiso = await APIOrientacion.requestPermission();
+      if (permiso !== 'granted') {
+        actualizarEstadoBrujulaCroquis(
+          'Permiso de brújula denegado. Habilitalo en los ajustes del navegador.',
+          'var(--danger)'
+        );
+        return;
+      }
+    }
+
+    ultimoRumboNorteCroquis = null;
+    ultimoRedibujadoBrújula = 0;
+
+    manejadorOrientacionNorteCroquis = evento => {
+      const rumbo = obtenerRumboAbsolutoDispositivo(evento);
+      if (rumbo === null) {
+        if (ultimoRumboNorteCroquis === null) {
+          actualizarEstadoBrujulaCroquis(
+            'Esperando orientación absoluta. Mové suavemente el teléfono para calibrar la brújula.',
+            'var(--warning)'
+          );
+        }
+        return;
+      }
+
+      const rosa = obtenerRosaNorteCroquis();
+      if (!rosa) return;
+
+      // La punta de la rosa representa el Norte geográfico respecto del
+      // borde superior del teléfono. Por eso se aplica el rumbo inverso.
+      rosa.rotacion = normalizarAnguloBrújula(360 - rumbo);
+
+      const ahora = Date.now();
+      const cambio = ultimoRumboNorteCroquis === null
+        ? 360
+        : Math.abs(((rumbo - ultimoRumboNorteCroquis + 540) % 360) - 180);
+
+      ultimoRumboNorteCroquis = rumbo;
+
+      if (cambio >= 0.7 || ahora - ultimoRedibujadoBrújula >= 250) {
+        ultimoRedibujadoBrújula = ahora;
+        dibujarCroquis();
+      }
+
+      const salida = String(Math.round(rumbo) % 360).padStart(3, '0');
+      actualizarEstadoBrujulaCroquis(
+        'Rumbo superior del celular: ' + salida +
+        '°. Rosa del Norte orientada automáticamente.',
+        'var(--success)'
+      );
+    };
+
+    window.addEventListener('deviceorientationabsolute', manejadorOrientacionNorteCroquis, true);
+    window.addEventListener('deviceorientation', manejadorOrientacionNorteCroquis, true);
+
+    const boton = obtenerElemento('btnBrújulaCroquis');
+    if (boton) boton.textContent = '⏹ Detener brújula';
+
+    actualizarEstadoBrujulaCroquis(
+      'Brújula activada. Esperando datos absolutos del sensor...',
+      'var(--warning)'
+    );
+  } catch (error) {
+    manejadorOrientacionNorteCroquis = null;
+    console.error('No se pudo activar la brújula:', error);
+    actualizarEstadoBrujulaCroquis(
+      'No se pudo activar la brújula. Revisá los permisos del dispositivo.',
+      'var(--danger)'
+    );
+  }
 }
 
 // ------------------------------------------------------------
