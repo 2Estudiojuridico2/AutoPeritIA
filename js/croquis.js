@@ -475,7 +475,7 @@ function obtenerAnguloPantallaCroquis() {
 function obtenerRotacionNorteEnPantallaCroquis(evento) {
   const anguloPantalla = obtenerAnguloPantallaCroquis();
 
-  // Safari/iOS ofrece directamente el rumbo magnético del dispositivo.
+  // Safari/iOS ofrece directamente el rumbo magnético del borde superior.
   if (typeof evento?.webkitCompassHeading === 'number' &&
       Number.isFinite(evento.webkitCompassHeading)) {
     return normalizarAnguloBrújula(
@@ -483,9 +483,9 @@ function obtenerRotacionNorteEnPantallaCroquis(evento) {
     );
   }
 
-  // El resto de los navegadores debe entregar orientación absoluta.
-  // La fórmula sigue el ejemplo de rumbo de brújula del W3C para el vector
-  // horizontal perpendicular a la pantalla, útil con el teléfono vertical.
+  // Para orientar una flecha dentro del plano se proyecta el vector Norte
+  // terrestre sobre la superficie de la pantalla usando alpha, beta y gamma.
+  // Los datos deben ser absolutos; los valores relativos no sirven como brújula.
   const esAbsoluto = evento?.absolute === true ||
     evento?.type === 'deviceorientationabsolute';
   const valores = [evento?.alpha, evento?.beta, evento?.gamma];
@@ -502,22 +502,17 @@ function obtenerRotacionNorteEnPantallaCroquis(evento) {
   const cY = Math.cos(gamma), sY = Math.sin(gamma);
   const cZ = Math.cos(alpha), sZ = Math.sin(alpha);
 
-  // Proyección horizontal del vector perpendicular a la pantalla.
-  const vectorX = -cZ * sY - sZ * sX * cY;
-  const vectorY = -sZ * sY + cZ * sX * cY;
+  // Componentes del Norte proyectadas sobre los ejes horizontal y vertical
+  // del dispositivo. Math.atan2 conserva correctamente los cuatro cuadrantes.
+  const norteX = cY * sZ + cZ * sX * sY;
+  const norteY = cZ * cX;
 
-  let rumbo;
-  if (Math.hypot(vectorX, vectorY) < 0.08) {
-    // Con el teléfono plano, el vector perpendicular a la pantalla es
-    // vertical. En esa posición, el W3C define el rumbo como 360° - alpha.
-    rumbo = normalizarAnguloBrújula(360 - evento.alpha);
-  } else {
-    rumbo = normalizarAnguloBrújula(
-      Math.atan2(vectorX, vectorY) / rad
-    );
-  }
+  // Si el teléfono está casi vertical y el Norte apunta perpendicular a la
+  // pantalla, no existe una orientación 2D estable para dibujar la flecha.
+  if (Math.hypot(norteX, norteY) < 0.12) return null;
 
-  return normalizarAnguloBrújula(360 - rumbo + anguloPantalla);
+  const rotacionPlano = Math.atan2(norteX, norteY) / rad;
+  return normalizarAnguloBrújula(rotacionPlano + anguloPantalla);
 }
 
 function detenerBrujulaCroquis() {
