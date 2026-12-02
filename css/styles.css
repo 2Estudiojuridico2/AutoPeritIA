@@ -182,7 +182,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .croquis-escala-control input[type=range]{width:100%}
 @media(max-width:650px){.croquis-ficha,.croquis-ficha.horizontal{width:100%;max-width:none;grid-template-columns:1fr 1fr}.croquis-ficha .croquis-ficha-completo{grid-column:1/-1}}
 
-/* Espacio de trabajo del croquis: lienzo y herramientas visibles en paralelo. */
+/* Espacio de trabajo del croquis: lienzo y herramientas visibles en paralelo.
+   El lienzo permanece en el flujo normal: no sigue ni se fija al desplazamiento. */
 #tab-croquis {
   display: grid;
   grid-template-columns: minmax(0, 1.28fr) minmax(390px, 0.95fr);
@@ -206,14 +207,11 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 #tab-croquis > .croquis-canvas-wrap {
   grid-area: lienzo;
-  position: sticky;
-  top: 12px;
   align-self: start;
   width: 100%;
   min-width: 0;
   margin: 0;
   padding: 8px;
-  z-index: 2;
 }
 #tab-croquis #canvasCroquis,
 #tab-croquis .croquis-sin-escala {
@@ -225,7 +223,6 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   min-width: 0;
 }
 
-/* En pantallas angostas se conserva el flujo vertical y se desactiva el anclaje. */
 @media (max-width: 1050px) {
   #tab-croquis {
     grid-template-columns: minmax(0, 1fr);
@@ -235,8 +232,5 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
       "herramientas"
       "base"
       "formato";
-  }
-  #tab-croquis > .croquis-canvas-wrap {
-    position: static;
   }
 }
