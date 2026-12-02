@@ -1579,6 +1579,40 @@ function actualizarPanelEscalaCroquis(el) {
   });
 }
 
+function sincronizarCoordenadasPanelCroquis(el = elementosCroquis[elementoSeleccionadoIdx]) {
+  const campoX = obtenerElemento('croquisPosicionX');
+  const campoY = obtenerElemento('croquisPosicionY');
+  const activo = document.activeElement;
+
+  [campoX, campoY].forEach((campo, indice) => {
+    if (!campo || activo === campo) return;
+    campo.disabled = !el;
+    campo.value = el
+      ? String(Math.round((Number(indice === 0 ? el.x : el.y) || 0) * 10) / 10)
+      : '';
+  });
+}
+
+function actualizarPosicionElementoSeleccionado() {
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (!el) return;
+
+  const x = Number(obtenerElemento('croquisPosicionX')?.value);
+  const y = Number(obtenerElemento('croquisPosicionY')?.value);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+  const dx = x - Number(el.x || 0);
+  const dy = y - Number(el.y || 0);
+  if (el.tipo === 'via') propagarTraslacionViaCompartida(el, dx, dy);
+  if (el.tipo === 'linea') {
+    el.x2 = Number(el.x2) + dx;
+    el.y2 = Number(el.y2) + dy;
+  }
+  el.x = x;
+  el.y = y;
+  dibujarCroquis();
+}
+
 function enfocarElementoCroquis(el) {
   const idx = elementosCroquis.indexOf(el);
   if (idx < 0) return;
@@ -1593,6 +1627,7 @@ function enfocarElementoCroquis(el) {
   const rotacion = obtenerElemento('croquisRotacion');
   if (rotacion) rotacion.value = Number(el.rotacion) || 0;
   actualizarPanelEscalaCroquis(el);
+  sincronizarCoordenadasPanelCroquis(el);
   if (el.tipo === 'cartel') {
     const selector = obtenerElemento('croquisCartelTipo');
     if (selector && [...selector.options].some(o => o.value === el.texto)) selector.value = el.texto;
@@ -3372,6 +3407,7 @@ function dibujarCroquis() {
 
   if (!ctx) return;
 
+  sincronizarCoordenadasPanelCroquis();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = '#ffffff';
