@@ -1802,27 +1802,80 @@ function inicializarEventosCanvas() {
     dibujarCroquis();
   }
 
-  function alinearSeleccionCroquis(eje) {
-    const seleccion = elementosSeleccionadosCroquis.filter(el =>
+  function obtenerSeleccionOrganizableCroquis() {
+    // Las vías importadas mantienen su geometría y no participan
+    // en las operaciones automáticas de alineación/distribución.
+    return elementosSeleccionadosCroquis.filter(el =>
       elementosCroquis.includes(el) && el.tipo !== 'via'
     );
+  }
+
+  function obtenerAnclaOrganizacionCroquis(el, eje) {
+    // Una línea se organiza por su punto medio, no por su extremo inicial.
+    if (el.tipo === 'linea') {
+      const extremo = eje === 'x' ? 'x2' : 'y2';
+      return (Number(el[eje]) + Number(el[extremo])) / 2;
+    }
+    return Number(el[eje]) || 0;
+  }
+
+  function trasladarElementoOrganizacionCroquis(el, dx, dy) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    if (el.tipo === 'linea') {
+      el.x2 = Number(el.x2) + dx;
+      el.y2 = Number(el.y2) + dy;
+    }
+    el.x = Number(el.x) + dx;
+    el.y = Number(el.y) + dy;
+  }
+
+  function alinearSeleccionCroquis(eje) {
+    const seleccion = obtenerSeleccionOrganizableCroquis();
     if (seleccion.length < 2) return;
 
-    const referencia = elementosCroquis[elementoSeleccionadoIdx];
-    if (!referencia || !seleccion.includes(referencia)) return;
+    // Si el elemento principal es una vía excluida, se toma el último
+    // elemento organizable de la selección como referencia.
+    const principal = elementosCroquis[elementoSeleccionadoIdx];
+    const referencia = seleccion.includes(principal)
+      ? principal
+      : seleccion[seleccion.length - 1];
+    const destino = obtenerAnclaOrganizacionCroquis(referencia, eje);
 
     seleccion.forEach(el => {
-      const anterior = Number(el[eje]);
-      const destino = Number(referencia[eje]);
-      const delta = destino - anterior;
-      if (!Number.isFinite(delta) || delta === 0) return;
-
-      if (el.tipo === 'linea') {
-        if (eje === 'x') el.x2 = Number(el.x2) + delta;
-        else el.y2 = Number(el.y2) + delta;
-      }
-      el[eje] = destino;
+      const delta = destino - obtenerAnclaOrganizacionCroquis(el, eje);
+      if (Math.abs(delta) < 0.001) return;
+      trasladarElementoOrganizacionCroquis(el, eje === 'x' ? delta : 0, eje === 'y' ? delta : 0);
     });
+
+    dibujarCroquis();
+  }
+
+  function distribuirSeleccionCroquis(eje) {
+    const seleccion = obtenerSeleccionOrganizableCroquis();
+    if (seleccion.length < 3) return;
+
+    // Distribuye los puntos de referencia a intervalos iguales.
+    // Los elementos de los extremos permanecen en su posición.
+    const ordenados = seleccion
+      .map(el => ({ el, posicion: obtenerAnclaOrganizacionCroquis(el, eje) }))
+      .sort((a, b) => a.posicion - b.posicion);
+
+    const inicio = ordenados[0].posicion;
+    const fin = ordenados[ordenados.length - 1].posicion;
+    if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin - inicio < 0.001) return;
+
+    const intervalo = (fin - inicio) / (ordenados.length - 1);
+    for (let i = 1; i < ordenados.length - 1; i++) {
+      const item = ordenados[i];
+      const destino = inicio + intervalo * i;
+      const delta = destino - item.posicion;
+      if (Math.abs(delta) < 0.001) continue;
+      trasladarElementoOrganizacionCroquis(
+        item.el,
+        eje === 'x' ? delta : 0,
+        eje === 'y' ? delta : 0
+      );
+    }
 
     dibujarCroquis();
   }
@@ -1948,9 +2001,27 @@ function inicializarEventosCanvas() {
     menu.appendChild(separador);
 
     crearOpcion('Duplicar selección', duplicarSeleccionCroquis);
-    if (elementosSeleccionadosCroquis.length > 1) {
+
+    const seleccionOrganizable = obtenerSeleccionOrganizableCroquis();
+    if (seleccionOrganizable.length > 1) {
+      const tituloOrganizacion = document.createElement('div');
+      tituloOrganizacion.textContent = 'Organizar selección';
+      Object.assign(tituloOrganizacion.style, {
+        padding: '7px 10px 3px',
+        color: '#64748b',
+        fontSize: '11px',
+        fontWeight: '700',
+        textTransform: 'uppercase',
+        letterSpacing: '.04em'
+      });
+      menu.appendChild(tituloOrganizacion);
+
       crearOpcion('Alinear a la misma altura', () => alinearSeleccionCroquis('y'));
       crearOpcion('Alinear en la misma vertical', () => alinearSeleccionCroquis('x'));
+    }
+    if (seleccionOrganizable.length > 2) {
+      crearOpcion('Distribuir horizontalmente', () => distribuirSeleccionCroquis('x'));
+      crearOpcion('Distribuir verticalmente', () => distribuirSeleccionCroquis('y'));
     }
     document.body.appendChild(menu);
 
