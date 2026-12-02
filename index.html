@@ -268,10 +268,10 @@
           <input type="text" id="buscarCalleMapa" placeholder="Ej: Av. General Paz y Nasarre, CABA" onkeydown="if(event.key==='Enter'){event.preventDefault();buscarEnMapaCallejero();}">
           <button type="button" class="btn-primary" style="flex:0 0 auto; min-width:auto; padding:7px 12px;" onclick="buscarEnMapaCallejero()">Buscar</button>
           <button type="button" class="btn-voice" style="flex:0 0 auto; min-width:auto; padding:7px 12px;" onclick="centrarMapaGPS()" aria-label="Centrar mapa mediante GPS" title="Centrar mapa mediante GPS">📍</button>
-          <button type="button" class="btn-voice" id="btnBrújulaCroquis" style="flex:0 0 auto; min-width:auto; padding:7px 12px;" onclick="alternarBrujulaCroquis()" aria-label="Detectar el Norte mediante la brújula del celular">🧭 Detectar Norte</button>
+          <button type="button" class="btn-voice" id="btnBrujulaCroquis" style="flex:0 0 auto; min-width:auto; padding:7px 12px;" onclick="alternarBrujulaCroquis()" aria-label="Detectar el Norte mediante la brújula del celular">🧭 Detectar Norte</button>
         </div>
         <div id="estadoBusquedaMapa" style="font-size:0.78rem; color:var(--muted); min-height:18px;"></div>
-        <div id="estadoBrújulaCroquis" role="status" aria-live="polite" style="font-size:0.78rem; color:var(--muted); min-height:18px;">El GPS ubica el teléfono; la brújula del dispositivo permite orientar la rosa del Norte.</div>
+        <div id="estadoBrujulaCroquis" role="status" aria-live="polite" style="font-size:0.78rem; color:var(--muted); min-height:18px;">El GPS ubica el teléfono; la brújula del dispositivo permite orientar la rosa del Norte.</div>
         <div style="display:flex; align-items:center; gap:8px; margin:7px 0; flex-wrap:wrap;">
           <label for="alcanceRecorteMetros" style="font-size:0.82rem; margin:0;">Alcance del recorte (radio en metros):</label>
           <input type="number" id="alcanceRecorteMetros" value="50" min="5" max="500" step="5" style="width:95px;">
@@ -504,7 +504,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
 <script src="./js/core.js?v=20261201-vehiculo-activo-capturas"></script>
-<script src="./js/croquis.js?v=20261202-organizacion-seleccion-2"></script>
+<script src="./js/croquis.js?v=20261202-gps-brujula-1"></script>
 <script src="./js/export.js?v=20261201-vehiculo-activo-capturas"></script>
 <script src="./js/db.js?v=20261201-backup-validado"></script>
 
