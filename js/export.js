@@ -634,7 +634,7 @@ function construirHTMLAnexoFotos(usarRutasMHTML) {
         htmlAnexo += '<img class="anexo-foto-img" src="' + srcImg + '" ' + atributoAlto + ' style="' + imgStyle + '">';
         const vehiculoAsociado = obtenerEtiquetaVehiculoAsociado(foto);
         const referenciaVehiculoHTML = vehiculoAsociado
-          ? '<br><span style="font-size:8pt;"><b>UNIDAD ASOCIADA:</b> ' + escapeHTML(vehiculoAsociado) + '</span>'
+          ? '<br><span style="font-size:8pt;">' + escapeHTML(vehiculoAsociado) + '</span>'
           : '';
         htmlAnexo += '<p class="anexo-foto-epigrafe" style="font-family:\'Times New Roman\',serif;font-size:9pt;line-height:1.1;margin:2pt 0 0;text-align:center;page-break-inside:avoid;break-inside:avoid;"><b>PLACA N° ' + (idxGlobal + 1) + ':</b> ' + escapeHTML(foto.epigrafe) + referenciaVehiculoHTML + '</p>';
         htmlAnexo += '</td>';
