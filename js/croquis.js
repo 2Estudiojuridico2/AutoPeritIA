@@ -382,11 +382,11 @@ function centrarMapaGPS() {
       // El GPS también puede informar el curso sobre el terreno,
       // pero sólo cuando el equipo se desplaza. No equivale al rumbo
       // hacia el que apunta el teléfono y no reemplaza la brújula.
-      const velocidadGPS = Number(pos.coords.speed);
-      const rumboGPS = Number(pos.coords.heading);
+      const velocidadGPS = pos.coords.speed;
+      const rumboGPS = pos.coords.heading;
       const detalleRumboGPS =
-        Number.isFinite(rumboGPS) && rumboGPS >= 0 &&
-        Number.isFinite(velocidadGPS) && velocidadGPS > 1.5
+        typeof rumboGPS === 'number' && Number.isFinite(rumboGPS) && rumboGPS >= 0 &&
+        typeof velocidadGPS === 'number' && Number.isFinite(velocidadGPS) && velocidadGPS > 1.5
           ? ` Rumbo de desplazamiento GPS: ${Math.round(rumboGPS)}°.`
           : '';
 
@@ -429,7 +429,7 @@ function normalizarAnguloBrújula(grados) {
 }
 
 function actualizarEstadoBrujulaCroquis(mensaje, color) {
-  const estado = obtenerElemento('estadoBrújulaCroquis');
+  const estado = obtenerElemento('estadoBrujulaCroquis');
   if (estado) {
     estado.textContent = mensaje;
     estado.style.color = color || 'var(--muted)';
@@ -527,7 +527,7 @@ function detenerBrujulaCroquis() {
     manejadorOrientacionNorteCroquis = null;
   }
 
-  const boton = obtenerElemento('btnBrújulaCroquis');
+  const boton = obtenerElemento('btnBrujulaCroquis');
   if (boton) boton.textContent = '🧭 Detectar Norte';
 
   actualizarEstadoBrujulaCroquis(
@@ -616,7 +616,7 @@ async function alternarBrujulaCroquis() {
         ? ' (precisión aproximada ±' + Math.round(precision) + '°)'
         : '';
       actualizarEstadoBrujulaCroquis(
-        'Norte magnético orientado en pantalla: ' + salida + '°' +
+        'Desvío de la flecha Norte respecto del borde superior: ' + salida + '°' +
         detallePrecision + '.',
         'var(--success)'
       );
@@ -625,7 +625,7 @@ async function alternarBrujulaCroquis() {
     window.addEventListener('deviceorientationabsolute', manejadorOrientacionNorteCroquis, true);
     window.addEventListener('deviceorientation', manejadorOrientacionNorteCroquis, true);
 
-    const boton = obtenerElemento('btnBrújulaCroquis');
+    const boton = obtenerElemento('btnBrujulaCroquis');
     if (boton) boton.textContent = '⏹ Detener brújula';
 
     actualizarEstadoBrujulaCroquis(
