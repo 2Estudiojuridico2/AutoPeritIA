@@ -14,6 +14,7 @@ let ultimaInterseccionInfo = null;
 let herramientaActual = 'mover';
 let elementosCroquis = [];
 let elementoSeleccionadoIdx = -1;
+let elementoHoverIdx = -1;
 let arrastrandoIdx = -1;
 let verticeViaSeleccionado = null;
 let zoomCroquisVial = 1;
@@ -1592,39 +1593,89 @@ function seleccionarElementoParaEdicion(idx) {
 
 
 
-function localizarElementoEnPunto(pt) {
-  const tolerancia=Math.max(2,10/zoomCroquisVial);
-  const buscar=(esVia)=>{
-    for(let i=elementosCroquis.length-1;i>=0;i--){
-      const el=elementosCroquis[i];if((el.tipo==='via')!==esVia)continue;
-      const dx=pt.x-el.x,dy=pt.y-el.y,ang=-((Number(el.rotacion)||0)*Math.PI/180);
-      const local={x:dx*Math.cos(ang)-dy*Math.sin(ang),y:dx*Math.sin(ang)+dy*Math.cos(ang)};
-      if(el.tipo==='via'&&Array.isArray(el.puntos)&&el.puntos.length>=2){
+function obtenerElementosEnPunto(pt) {
+  const tolerancia = Math.max(2, 10 / zoomCroquisVial);
+  const resultados = [];
+
+  // El orden coincide con la representación visual: símbolos primero
+  // (de arriba hacia abajo) y luego tramos viales.
+  [false, true].forEach(esVia => {
+    for (let i = elementosCroquis.length - 1; i >= 0; i--) {
+      const el = elementosCroquis[i];
+      if ((el.tipo === 'via') !== esVia) continue;
+
+      const dx = pt.x - el.x;
+      const dy = pt.y - el.y;
+      const ang = -((Number(el.rotacion) || 0) * Math.PI / 180);
+      const local = {
+        x: dx * Math.cos(ang) - dy * Math.sin(ang),
+        y: dx * Math.sin(ang) + dy * Math.cos(ang)
+      };
+
+      if (el.tipo === 'via' && Array.isArray(el.puntos) && el.puntos.length >= 2) {
         const anchoVisual = (Number(el.ancho) || 11) * obtenerEscalaVisualCroquis(el);
+        let coincide = false;
         for (let j = 1; j < el.puntos.length; j++) {
-          if (distanciaPuntoSegmento(local, el.puntos[j - 1], el.puntos[j]) <= Math.max(tolerancia, anchoVisual / 2 + 4)) return i;
+          if (
+            distanciaPuntoSegmento(
+              local,
+              el.puntos[j - 1],
+              el.puntos[j]
+            ) <= Math.max(tolerancia, anchoVisual / 2 + 4)
+          ) {
+            coincide = true;
+            break;
+          }
+        }
+        if (coincide) resultados.push(i);
+        continue;
+      }
+
+      const escala = obtenerEscalaVisualCroquis(el);
+      const localSimbolo = { x: local.x / escala, y: local.y / escala };
+
+      if (el.tipo === 'linea') {
+        const fin = {
+          x: Number(el.x2) - Number(el.x),
+          y: Number(el.y2) - Number(el.y)
+        };
+        if (distanciaPuntoSegmento(localSimbolo, { x: 0, y: 0 }, fin) <= tolerancia + 2) {
+          resultados.push(i);
         }
         continue;
       }
-      const escala=obtenerEscalaVisualCroquis(el);
-      const localSimbolo={x:local.x/escala,y:local.y/escala};
-      if(el.tipo==='linea'){
-        const fin={x:Number(el.x2)-Number(el.x),y:Number(el.y2)-Number(el.y)};
-        if(distanciaPuntoSegmento(localSimbolo,{x:0,y:0},fin)<=tolerancia+2)return i;
+
+      if (el.tipo === 'cota') {
+        const a = {
+          x: Number.isFinite(Number(el.ax)) ? Number(el.ax) : -34,
+          y: Number(el.ay) || 0
+        };
+        const b = {
+          x: Number.isFinite(Number(el.bx)) ? Number(el.bx) : 34,
+          y: Number(el.by) || 0
+        };
+        if (
+          distanciaPuntoSegmento(localSimbolo, a, b) <= tolerancia + 3 ||
+          (Math.abs(localSimbolo.x) <= 42 && localSimbolo.y >= -35 && localSimbolo.y <= 8)
+        ) {
+          resultados.push(i);
+        }
         continue;
       }
-      if(el.tipo==='cota'){
-        const a={x:Number.isFinite(Number(el.ax))?Number(el.ax):-34,y:Number(el.ay)||0};
-        const b={x:Number.isFinite(Number(el.bx))?Number(el.bx):34,y:Number(el.by)||0};
-        if(distanciaPuntoSegmento(localSimbolo,a,b)<=tolerancia+3||(Math.abs(localSimbolo.x)<=42&&localSimbolo.y>=-35&&localSimbolo.y<=8))return i;
-        continue;
+
+      const radio = Math.max(12, obtenerRadioSeleccion(el));
+      if (Math.abs(localSimbolo.x) <= radio && Math.abs(localSimbolo.y) <= radio) {
+        resultados.push(i);
       }
-      const radio=Math.max(12,obtenerRadioSeleccion(el));
-      if(Math.abs(localSimbolo.x)<=radio&&Math.abs(localSimbolo.y)<=radio)return i;
     }
-    return -1;
-  };
-  return buscar(false)>=0?buscar(false):buscar(true);
+  });
+
+  return resultados;
+}
+
+function localizarElementoEnPunto(pt) {
+  const candidatos = obtenerElementosEnPunto(pt);
+  return candidatos.length ? candidatos[0] : -1;
 }
 
 // ------------------------------------------------------------
@@ -1782,6 +1833,22 @@ function inicializarEventosCanvas() {
     const pt = getCanvasCoords(e);
     if (!pt) return;
 
+    // Alt + clic recorre los objetos superpuestos, del más alto al inferior.
+    // No inicia un arrastre, para evitar mover accidentalmente el elemento.
+    if (e.altKey) {
+      const candidatos = obtenerElementosEnPunto(pt);
+      if (candidatos.length) {
+        const posicionActual = candidatos.indexOf(elementoSeleccionadoIdx);
+        const siguienteIdx = posicionActual >= 0
+          ? candidatos[(posicionActual + 1) % candidatos.length]
+          : candidatos[0];
+        seleccionarElementoParaEdicion(siguienteIdx);
+        elementoHoverIdx = siguienteIdx;
+        dibujarCroquis();
+        return;
+      }
+    }
+
     // El asa circular superior permite girar el objeto arrastrando el puntero.
     const controlRotacion = localizarControlRotacionCroquis(pt);
     if (controlRotacion) {
@@ -1893,7 +1960,12 @@ function inicializarEventosCanvas() {
 
     if (!verticeViaArrastrado && !extremoCotaArrastrado && !extremoLineaArrastrado && !lineaEnCurso && arrastrandoIdx < 0) {
       const hover = getCanvasCoords(e);
-      canvas.style.cursor = hover && localizarElementoEnPunto(hover) >= 0 ? 'grab' :
+      const nuevoHoverIdx = hover ? localizarElementoEnPunto(hover) : -1;
+      if (nuevoHoverIdx !== elementoHoverIdx) {
+        elementoHoverIdx = nuevoHoverIdx;
+        dibujarCroquis();
+      }
+      canvas.style.cursor = nuevoHoverIdx >= 0 ? 'grab' :
         (herramientaActual === 'mover' ? 'default' : 'crosshair');
       return;
     }
@@ -2022,13 +2094,56 @@ function inicializarEventosCanvas() {
 
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerleave', function() {
+    if (arrastrandoIdx >= 0 || rotandoElementoIdx >= 0 ||
+        verticeViaArrastrado || extremoCotaArrastrado || extremoLineaArrastrado || lineaEnCurso) return;
+    if (elementoHoverIdx !== -1) {
+      elementoHoverIdx = -1;
+      canvas.style.cursor = herramientaActual === 'mover' ? 'default' : 'crosshair';
+      dibujarCroquis();
+    }
+  });
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('lostpointercapture', onUp);
   document.addEventListener('keydown', function(e) {
-    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+    const estaEditandoTexto = tag === 'INPUT' || tag === 'TEXTAREA' ||
+      tag === 'SELECT' || e.target?.isContentEditable;
+
+    // Flechas: ajuste fino de posición. Shift aumenta el desplazamiento a 10 px.
+    const desplazamientos = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1]
+    };
+    if (!estaEditandoTexto && desplazamientos[e.key] &&
+        elementoSeleccionadoIdx >= 0 && arrastrandoIdx < 0) {
+      const el = elementosCroquis[elementoSeleccionadoIdx];
+      if (el) {
+        e.preventDefault();
+        const paso = e.shiftKey ? 10 : 1;
+        const [unidadX, unidadY] = desplazamientos[e.key];
+        const dx = unidadX * paso;
+        const dy = unidadY * paso;
+
+        if (el.tipo === 'via') {
+          propagarTraslacionViaCompartida(el, dx, dy);
+        }
+        if (el.tipo === 'linea') {
+          el.x2 = Number(el.x2) + dx;
+          el.y2 = Number(el.y2) + dy;
+        }
+        el.x = Number(el.x) + dx;
+        el.y = Number(el.y) + dy;
+        dibujarCroquis();
+        return;
+      }
+    }
+
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (estaEditandoTexto) return;
     if (verticeViaSeleccionado) { e.preventDefault(); eliminarVerticeViaSeleccionado(); return; }
     if (elementoSeleccionadoIdx >= 0 && elementosCroquis[elementoSeleccionadoIdx]) {
       e.preventDefault(); eliminarElementoSeleccionado();
@@ -3178,6 +3293,21 @@ function dibujarCroquis() {
       ctx.translate(el.x, el.y);
       ctx.rotate(((el.rotacion || 0) * Math.PI) / 180);
       dibujarVia(ctx, el, idx === elementoSeleccionadoIdx, nodosCompartidosViales, fase);
+      if (fase === 'detalles' && idx === elementoHoverIdx && idx !== elementoSeleccionadoIdx) {
+        ctx.save();
+        ctx.beginPath();
+        el.puntos.forEach((punto, indice) => {
+          if (indice === 0) ctx.moveTo(punto.x, punto.y);
+          else ctx.lineTo(punto.x, punto.y);
+        });
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 4]);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     });
   });
@@ -3260,6 +3390,34 @@ function dibujarCroquis() {
       case 'detencion': dibujarLineaDetencion(ctx); break;
       case 'flechaVial': dibujarFlechaVial(ctx); break;
       case 'dobleAmarilla': dibujarDobleAmarilla(ctx); break;
+    }
+
+    // Previsualización de selección al pasar el puntero, sin cambiar el objeto activo.
+    if (idx === elementoHoverIdx && idx !== elementoSeleccionadoIdx && el.tipo !== 'via') {
+      ctx.save();
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      if (el.tipo === 'linea') {
+        const dx = Number(el.x2) - Number(el.x);
+        const dy = Number(el.y2) - Number(el.y);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(dx, dy);
+        ctx.stroke();
+      } else if (el.tipo === 'plantillaVial') {
+        const escalaLargo = Math.max(0.5, Math.min(2, Number(el.largoVisual) || 1));
+        const escalaAncho = Math.max(0.5, Math.min(2, Number(el.anchoVisual) || 1));
+        ctx.strokeRect(
+          -165 * escalaLargo,
+          -165 * Math.max(escalaLargo, escalaAncho),
+          330 * escalaLargo,
+          330 * Math.max(escalaLargo, escalaAncho)
+        );
+      } else {
+        ctx.strokeRect(-45, -30, 90, 60);
+      }
+      ctx.restore();
     }
 
     // Selección visual.
