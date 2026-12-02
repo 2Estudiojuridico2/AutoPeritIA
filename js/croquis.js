@@ -1249,9 +1249,8 @@ function borrarUltimoElementoCroquis() {
 
   elementosCroquis.pop();
 
-  elementoSeleccionadoIdx =
-    elementosCroquis.length - 1;
-
+  elementoSeleccionadoIdx = elementosCroquis.length - 1;
+  actualizarPanelEscalaCroquis(elementosCroquis[elementoSeleccionadoIdx] || null);
   dibujarCroquis();
 }
 
@@ -1261,6 +1260,7 @@ function eliminarElementoSeleccionado() {
   elementosCroquis.splice(elementoSeleccionadoIdx, 1);
 
   elementoSeleccionadoIdx = -1;
+  actualizarPanelEscalaCroquis(null);
 
   dibujarCroquis();
 }
@@ -1269,6 +1269,7 @@ function limpiarElementosCroquis() {
   elementosCroquis = [];
   elementoSeleccionadoIdx = -1;
   arrastrandoIdx = -1;
+  actualizarPanelEscalaCroquis(null);
 
   dibujarCroquis();
 }
@@ -1344,11 +1345,15 @@ function actualizarTipoCartelSeleccionado(valor) {
   }
 }
 function actualizarEscalaVisualSeleccionada(valor) {
-  const el=elementosCroquis[elementoSeleccionadoIdx];
-  if(!el||el.tipo==='via')return;
-  const porcentaje=Math.max(50,Math.min(150,Number(valor)||100));
-  el.escalaVisual=porcentaje/100;
-  const out=obtenerElemento('croquisEscalaValor');if(out)out.textContent=porcentaje+'%';
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (!el) return;
+
+  const porcentaje = Math.max(50, Math.min(150, Number(valor) || 100));
+  el.escalaVisual = porcentaje / 100;
+
+  const out = obtenerElemento('croquisEscalaValor');
+  if (out) out.textContent = porcentaje + '%';
+
   dibujarCroquis();
 }
 
@@ -1365,6 +1370,29 @@ function localizarExtremoLineaEnPunto(pt) {
 
 
 
+function actualizarPanelEscalaCroquis(el) {
+  const esVia = el?.tipo === 'via';
+  const etiqueta = document.querySelector('label[for="croquisEscala"]');
+  const subtitulo = document.querySelector('.croquis-escala-valor label');
+  const control = obtenerElemento('croquisEscala');
+
+  if (etiqueta) {
+    etiqueta.textContent = esVia
+      ? 'Ancho visual de la calzada'
+      : 'Tamaño gráfico del elemento seleccionado';
+  }
+  if (subtitulo) {
+    subtitulo.textContent = esVia ? 'Ajuste de ancho' : 'Escala individual';
+  }
+  if (control) {
+    control.disabled = !el;
+    control.value = String(Math.round((Number(el?.escalaVisual) || 1) * 100));
+  }
+
+  const salida = obtenerElemento('croquisEscalaValor');
+  if (salida) salida.textContent = (Number(control?.value) || 100) + '%';
+}
+
 function seleccionarElementoParaEdicion(idx) {
   const el = elementosCroquis[idx];
   if (!el) return;
@@ -1378,10 +1406,7 @@ function seleccionarElementoParaEdicion(idx) {
   if (etiqueta) etiqueta.value = el.tipo === 'via' ? (el.nombre || '') : (el.texto || '');
   const rotacion = obtenerElemento('croquisRotacion');
   if (rotacion) rotacion.value = Number(el.rotacion) || 0;
-  const escalaInput=obtenerElemento('croquisEscala');
-  if(escalaInput){escalaInput.value=String(Math.round((Number(el.escalaVisual)||1)*100));escalaInput.disabled=el.tipo==='via';}
-  const escalaOut=obtenerElemento('croquisEscalaValor');
-  if(escalaOut)escalaOut.textContent=(Number(escalaInput?.value)||100)+'%';
+  actualizarPanelEscalaCroquis(el);
   if (el.tipo === 'cartel') {
     const selector = obtenerElemento('croquisCartelTipo');
     if (selector && [...selector.options].some(o => o.value === el.texto)) selector.value = el.texto;
@@ -1398,7 +1423,10 @@ function localizarElementoEnPunto(pt) {
       const dx=pt.x-el.x,dy=pt.y-el.y,ang=-((Number(el.rotacion)||0)*Math.PI/180);
       const local={x:dx*Math.cos(ang)-dy*Math.sin(ang),y:dx*Math.sin(ang)+dy*Math.cos(ang)};
       if(el.tipo==='via'&&Array.isArray(el.puntos)&&el.puntos.length>=2){
-        for(let j=1;j<el.puntos.length;j++)if(distanciaPuntoSegmento(local,el.puntos[j-1],el.puntos[j])<=Math.max(tolerancia,(Number(el.ancho)||11)/2+4))return i;
+        const anchoVisual = (Number(el.ancho) || 11) * obtenerEscalaVisualCroquis(el);
+        for (let j = 1; j < el.puntos.length; j++) {
+          if (distanciaPuntoSegmento(local, el.puntos[j - 1], el.puntos[j]) <= Math.max(tolerancia, anchoVisual / 2 + 4)) return i;
+        }
         continue;
       }
       const escala=obtenerEscalaVisualCroquis(el);
@@ -1488,6 +1516,7 @@ function inicializarEventosCanvas() {
     if (herramientaActual === 'mover') {
       elementoSeleccionadoIdx = -1;
       verticeViaSeleccionado = null;
+      actualizarPanelEscalaCroquis(null);
       dibujarCroquis();
       return;
     }
@@ -1509,6 +1538,7 @@ function inicializarEventosCanvas() {
     };
     elementosCroquis.push(nuevo);
     elementoSeleccionadoIdx = elementosCroquis.length - 1;
+    actualizarPanelEscalaCroquis(nuevo);
     if (['vehiculo', 'moto', 'camion'].includes(herramientaActual)) {
       const siguiente = elementosCroquis.filter(item => item.tipo === herramientaActual).length + 1;
       const prefijos = { vehiculo: 'V', moto: 'M', camion: 'C' };
@@ -1612,6 +1642,7 @@ function inicializarEventosCanvas() {
           texto: '', rotacion: 0, ancho: 1
         });
         elementoSeleccionadoIdx = elementosCroquis.length - 1;
+        actualizarPanelEscalaCroquis(elementosCroquis[elementoSeleccionadoIdx]);
       }
       dibujarCroquis();
     }
@@ -2149,7 +2180,8 @@ function construirTramosEjeVia(el, nodosCompartidos, ancho) {
 function dibujarVia(ctx, el, seleccionado = false, nodosCompartidos = new Map()) {
   if (!Array.isArray(el.puntos) || el.puntos.length < 2) return;
   const avenida = /^(motorway|trunk|primary|secondary)$/.test(el.highway || '');
-  const ancho = Number(el.ancho) || (avenida ? 18 : 11);
+  const anchoBase = Number(el.ancho) || (avenida ? 18 : 11);
+  const ancho = anchoBase * obtenerEscalaVisualCroquis(el);
   const trazar = () => {
     ctx.beginPath();
     el.puntos.forEach((p, i) => {
@@ -2436,7 +2468,7 @@ function dibujarEncuentrosCordones(ctx) {
     const coseno = Math.cos(rad);
     const seno = Math.sin(rad);
     const ancho = Number(el.ancho) || 11;
-    const semiancho = ancho / 2 + 1.5;
+    const semiancho = (ancho * obtenerEscalaVisualCroquis(el)) / 2 + 1.5;
 
     const puntosGlobales = el.puntos.map(p => ({
       x: el.x + p.x * coseno - p.y * seno,
@@ -2879,6 +2911,7 @@ function inicializarMotorCroquis() {
   });
   actualizarFichaCroquis();
   actualizarIndicadorZoomCroquis();
+  actualizarPanelEscalaCroquis(null);
   dibujarCroquis();
 }
 
