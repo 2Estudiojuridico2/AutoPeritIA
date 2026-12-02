@@ -2605,6 +2605,73 @@ function inicializarEventosCanvas() {
     ajustarZoomCalzada(e.deltaY < 0 ? 1.08 : 1 / 1.08);
   }, { passive: false });
 
+  // Zoom táctil de dos dedos: no interfiere con la edición por un solo dedo.
+  // El gesto sólo se activa en la herramienta Mover para evitar crear símbolos
+  // accidentalmente y cancela cualquier arrastre iniciado con el primer dedo.
+  const puntosTactilesCroquis = new Map();
+  let gestoPinzaCroquisActivo = false;
+  let distanciaPinzaCroquisAnterior = 0;
+
+  canvas.addEventListener('pointerdown', function(e) {
+    if (e.pointerType !== 'touch' || herramientaActual !== 'mover') return;
+    puntosTactilesCroquis.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (puntosTactilesCroquis.size >= 2) {
+      const puntos = Array.from(puntosTactilesCroquis.values());
+      distanciaPinzaCroquisAnterior = Math.hypot(
+        puntos[1].x - puntos[0].x,
+        puntos[1].y - puntos[0].y
+      );
+      gestoPinzaCroquisActivo = distanciaPinzaCroquisAnterior > 0;
+      // Cancelar el arrastre de selección iniciado con el primer dedo.
+      arrastrandoIdx = -1;
+      arrastrandoGrupoCroquis = null;
+      ultimoPuntoArrastreGrupo = null;
+      rotandoElementoIdx = -1;
+      extremoCotaArrastrado = null;
+      extremoLineaArrastrado = null;
+      verticeViaArrastrado = null;
+      lineaEnCurso = null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('pointermove', function(e) {
+    if (!gestoPinzaCroquisActivo || !puntosTactilesCroquis.has(e.pointerId)) return;
+    puntosTactilesCroquis.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const puntos = Array.from(puntosTactilesCroquis.values());
+    if (puntos.length < 2) return;
+    const distanciaActual = Math.hypot(
+      puntos[1].x - puntos[0].x,
+      puntos[1].y - puntos[0].y
+    );
+    if (distanciaPinzaCroquisAnterior > 0 && distanciaActual > 0) {
+      const factor = distanciaActual / distanciaPinzaCroquisAnterior;
+      if (Number.isFinite(factor) && Math.abs(factor - 1) > 0.002) {
+        ajustarZoomCalzada(factor);
+      }
+    }
+    distanciaPinzaCroquisAnterior = distanciaActual;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { passive: false });
+
+  function finalizarGestoPinzaCroquis(e) {
+    if (!puntosTactilesCroquis.has(e.pointerId)) return;
+    puntosTactilesCroquis.delete(e.pointerId);
+    if (gestoPinzaCroquisActivo) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (puntosTactilesCroquis.size < 2) {
+        gestoPinzaCroquisActivo = false;
+        distanciaPinzaCroquisAnterior = 0;
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', finalizarGestoPinzaCroquis, { passive: false });
+  canvas.addEventListener('pointercancel', finalizarGestoPinzaCroquis, { passive: false });
+
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', function() {
