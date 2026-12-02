@@ -4150,6 +4150,14 @@ function inicializarMotorCroquis() {
   inicializarEventosCanvas();
   configurarNivelDetalleCroquis('simple');
 
+  // Liberar el sensor cuando la aplicación pasa a segundo plano para
+  // evitar consumo innecesario de batería. Se reactiva desde el botón.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && manejadorOrientacionNorteCroquis) {
+      detenerBrujulaCroquis();
+    }
+  }, { passive: true });
+
   ['numInforme','sumario','comisaria','fiscalia','caratula','fechaInformeInput','lugarHecho','usarFechaSistema','consigna','croquisActuante','croquisCooperacion','croquisOrientacion','croquisCondicion'].forEach(id=>{
     const campo=obtenerElemento(id);
     if(campo)campo.addEventListener('input',actualizarFichaCroquis);
