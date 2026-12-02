@@ -1316,6 +1316,76 @@ function obtenerRadioSeleccion(el) {
 }
 
 
+// Control gráfico para girar el elemento seleccionado directamente con el puntero.
+// Se excluyen por ahora los tramos viales importados: girar una sola vía OSM
+// podría desenganchar los nodos que comparte con las calles vecinas.
+function obtenerRadioBaseRotacionCroquis(el) {
+  if (!el || el.tipo === 'via') return null;
+  if (el.tipo === 'linea') {
+    const dx = Number(el.x2) - Number(el.x);
+    const dy = Number(el.y2) - Number(el.y);
+    return Math.max(28, Math.min(90, Math.hypot(dx, dy) * 0.35));
+  }
+  if (el.tipo === 'cota') {
+    const ax = Number.isFinite(Number(el.ax)) ? Number(el.ax) : -34;
+    const ay = Number(el.ay) || 0;
+    const bx = Number.isFinite(Number(el.bx)) ? Number(el.bx) : 34;
+    const by = Number(el.by) || 0;
+    return Math.max(30, Math.min(75, Math.max(Math.hypot(ax, ay), Math.hypot(bx, by))));
+  }
+  return Math.max(22, TIPOS_CROQUIS[el.tipo]?.radio || 30);
+}
+
+function obtenerPuntoControlRotacionCroquis(el) {
+  const radio = obtenerRadioBaseRotacionCroquis(el);
+  if (radio === null) return null;
+  const escala = obtenerEscalaVisualCroquis(el);
+  const distancia = (radio + 20) * escala;
+  const angulo = (Number(el.rotacion) || 0) * Math.PI / 180;
+  return {
+    x: el.x + Math.sin(angulo) * distancia,
+    y: el.y - Math.cos(angulo) * distancia
+  };
+}
+
+function dibujarControlRotacionCroquis(ctx, el, escala) {
+  const radio = obtenerRadioBaseRotacionCroquis(el);
+  if (radio === null) return;
+  const y = -(radio + 20);
+  ctx.save();
+  // Las dimensiones se compensan para mantener un asa fácil de tomar
+  // aunque el símbolo tenga otra escala individual.
+  ctx.strokeStyle = '#0f766e';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 1.8 / escala;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(0, -Math.max(8, radio * 0.45));
+  ctx.lineTo(0, y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, y, 6 / escala, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, y, 2 / escala, 0, Math.PI * 2);
+  ctx.fillStyle = '#0f766e';
+  ctx.fill();
+  ctx.restore();
+}
+
+function localizarControlRotacionCroquis(pt) {
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (!el || el.tipo === 'via') return null;
+  const control = obtenerPuntoControlRotacionCroquis(el);
+  if (!control) return null;
+  const tolerancia = Math.max(7, 12 / zoomCroquisVial);
+  return Math.hypot(pt.x - control.x, pt.y - control.y) <= tolerancia
+    ? { idx: elementoSeleccionadoIdx }
+    : null;
+}
+
+
 
 function localizarExtremoCotaEnPunto(pt) {
   const tolerancia=Math.max(2,12/zoomCroquisVial);
@@ -1478,12 +1548,28 @@ function inicializarEventosCanvas() {
   let extremoCotaArrastrado = null;
   let extremoLineaArrastrado = null;
   let verticeViaArrastrado = null;
+  let rotandoElementoIdx = -1;
+  let anguloInicialGiro = 0;
+  let rotacionInicialGiro = 0;
 
   function onDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     const pt = getCanvasCoords(e);
     if (!pt) return;
+
+    // El asa circular superior permite girar el objeto arrastrando el puntero.
+    const controlRotacion = localizarControlRotacionCroquis(pt);
+    if (controlRotacion) {
+      seleccionarElementoParaEdicion(controlRotacion.idx);
+      const el = elementosCroquis[controlRotacion.idx];
+      rotandoElementoIdx = controlRotacion.idx;
+      anguloInicialGiro = Math.atan2(pt.y - el.y, pt.x - el.x);
+      rotacionInicialGiro = Number(el.rotacion) || 0;
+      canvas.style.cursor = 'grabbing';
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
 
     // Un extremo de línea visible se modifica individualmente.
     extremoLineaArrastrado = localizarExtremoLineaEnPunto(pt);
@@ -1559,6 +1645,24 @@ function inicializarEventosCanvas() {
   }
 
   function onMove(e) {
+    if (rotandoElementoIdx >= 0) {
+      e.preventDefault();
+      const p = getCanvasCoords(e);
+      const el = elementosCroquis[rotandoElementoIdx];
+      if (!p || !el) return;
+      const anguloActual = Math.atan2(p.y - el.y, p.x - el.x);
+      let delta = anguloActual - anguloInicialGiro;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      el.rotacion = ((rotacionInicialGiro + delta * 180 / Math.PI) % 360 + 360) % 360;
+      const control = obtenerElemento('croquisRotacion');
+      if (control && elementoSeleccionadoIdx === rotandoElementoIdx) {
+        control.value = String(Math.round(el.rotacion * 10) / 10);
+      }
+      dibujarCroquis();
+      return;
+    }
+
     if (!verticeViaArrastrado && !extremoCotaArrastrado && !extremoLineaArrastrado && !lineaEnCurso && arrastrandoIdx < 0) {
       const hover = getCanvasCoords(e);
       canvas.style.cursor = hover && localizarElementoEnPunto(hover) >= 0 ? 'grab' :
@@ -1647,6 +1751,10 @@ function inicializarEventosCanvas() {
     extremoCotaArrastrado = null;
     extremoLineaArrastrado = null;
     verticeViaArrastrado = null;
+    if (rotandoElementoIdx >= 0) {
+      rotandoElementoIdx = -1;
+      canvas.style.cursor = 'grab';
+    }
     if (lineaEnCurso) {
       const linea = lineaEnCurso;
       lineaEnCurso = null;
@@ -2835,6 +2943,7 @@ function dibujarCroquis() {
         });
       } else ctx.strokeRect(-45, -30, 90, 60);
       ctx.setLineDash([]);
+      dibujarControlRotacionCroquis(ctx, el, escalaSimbolo);
     }
 
     ctx.restore();
