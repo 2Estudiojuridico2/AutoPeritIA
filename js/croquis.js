@@ -478,7 +478,10 @@ function obtenerRotacionNorteEnPantallaCroquis(evento) {
 
   // Safari/iOS ofrece directamente el rumbo magnético del borde superior.
   if (typeof evento?.webkitCompassHeading === 'number' &&
-      Number.isFinite(evento.webkitCompassHeading)) {
+      Number.isFinite(evento.webkitCompassHeading) &&
+      evento.webkitCompassHeading >= 0 &&
+      !(typeof evento.webkitCompassAccuracy === 'number' &&
+        evento.webkitCompassAccuracy < 0)) {
     return normalizarAnguloBrújula(
       360 - evento.webkitCompassHeading + anguloPantalla
     );
@@ -582,7 +585,7 @@ async function alternarBrujulaCroquis() {
       if (rotacionNorte === null) {
         if (ultimoRumboNorteCroquis === null) {
           actualizarEstadoBrujulaCroquis(
-            'Esperando orientación absoluta. Mové suavemente el teléfono para calibrar la brújula.',
+            'No hay una lectura estable. Sostené el teléfono más horizontal y alejalo de imanes o estructuras metálicas.',
             'var(--warning)'
           );
         }
@@ -614,7 +617,7 @@ async function alternarBrujulaCroquis() {
         ? ' (precisión aproximada ±' + Math.round(precision) + '°)'
         : '';
       actualizarEstadoBrujulaCroquis(
-        'Desvío de la flecha Norte respecto del borde superior: ' + salida + '°' +
+        'Rosa orientada al Norte magnético. Giro en pantalla: ' + salida + '°' +
         detallePrecision + '.',
         'var(--success)'
       );
