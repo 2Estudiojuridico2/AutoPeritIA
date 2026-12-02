@@ -81,6 +81,7 @@ function asegurarIdentificadoresVehiculos() {
 
 function renderizarVehiculos() {
   asegurarIdentificadoresVehiculos();
+  if (typeof actualizarSelectorVehiculoToma === 'function') actualizarSelectorVehiculoToma();
   document.getElementById('vehiculosCount').textContent = vehiculosList.length;
   const cont = document.getElementById('contenedorVehiculos');
   cont.innerHTML = '';
@@ -132,6 +133,9 @@ function actualizarCampoVehiculo(idx, campo, valor, actualizaResumen) {
     sincronizarResumenVehiculos();
     if (typeof actualizarEtiquetasVehiculosEnGaleria === 'function') {
       actualizarEtiquetasVehiculosEnGaleria();
+    }
+    if (typeof actualizarSelectorVehiculoToma === 'function') {
+      actualizarSelectorVehiculoToma();
     }
   }
 }

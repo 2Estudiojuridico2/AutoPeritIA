@@ -106,6 +106,7 @@ function cargarFotos(event, sectorTomaForzado = null) {
   const sectorToma = sectorTomaForzado === null
     ? obtenerSectorTomaFotografica()
     : String(sectorTomaForzado || '').trim();
+  const vehiculoId = obtenerVehiculoActivoParaProximasTomas();
   files.forEach(file => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -124,6 +125,7 @@ function cargarFotos(event, sectorTomaForzado = null) {
           id: Date.now() + Math.random(),
           dataUrl: compressedUrl,
           sectorToma,
+          vehiculoId,
           epigrafe: construirEpigrafeFoto(sectorToma)
         });
         recalcularFojasTotales();
@@ -137,6 +139,35 @@ function cargarFotos(event, sectorTomaForzado = null) {
 
 // Cámara desplegable para captura directa desde dispositivos móviles.
 let flujoCamaraFotografica = null;
+function obtenerVehiculoActivoParaProximasTomas() {
+  const selector = document.getElementById('vehiculoActivoFotografico');
+  const vehiculoId = String(selector?.value || '');
+  return vehiculosList.some(vehiculo => String(vehiculo.vehiculoId || '') === vehiculoId)
+    ? vehiculoId
+    : '';
+}
+
+function actualizarSelectorVehiculoToma() {
+  const selector = document.getElementById('vehiculoActivoFotografico');
+  if (!selector) return;
+
+  const seleccionAnterior = String(selector.value || '');
+  const opciones = [
+    '<option value="">Sin vehículo asociado</option>',
+    ...vehiculosList.map((vehiculo, indice) => {
+      const id = String(vehiculo.vehiculoId || '');
+      return '<option value="' + escapeAttr(id) + '">' +
+        escapeHTML(construirEtiquetaVehiculoFoto(vehiculo, indice)) +
+        '</option>';
+    })
+  ];
+
+  selector.innerHTML = opciones.join('');
+  selector.value = vehiculosList.some(vehiculo =>
+    String(vehiculo.vehiculoId || '') === seleccionAnterior
+  ) ? seleccionAnterior : '';
+}
+
 function obtenerSectorTomaFotografica() {
   const selector = document.getElementById('sectorTomaFotografica');
   if (!selector) return '';
@@ -196,7 +227,11 @@ function actualizarEstadoColaFotos() {
   });
 }
 
-function encolarProcesamientoFoto(canvas, sectorToma = obtenerSectorTomaFotografica()) {
+function encolarProcesamientoFoto(
+  canvas,
+  sectorToma = obtenerSectorTomaFotografica(),
+  vehiculoId = obtenerVehiculoActivoParaProximasTomas()
+) {
   const numeroCaptura = ++secuenciaCapturaFotos;
   fotosPendientesProcesamiento += 1;
   actualizarEstadoColaFotos();
@@ -224,6 +259,7 @@ function encolarProcesamientoFoto(canvas, sectorToma = obtenerSectorTomaFotograf
         id: Date.now() + Math.random(),
         dataUrl,
         sectorToma,
+        vehiculoId,
         epigrafe: construirEpigrafeFoto(sectorToma)
       });
 
@@ -275,6 +311,13 @@ function inicializarCamaraFotografica() {
         style="display:none;width:100%;max-width:440px;margin-top:7px;padding:9px;background:#0f172a;color:#f8fafc;border:1px solid var(--border);border-radius:6px;">
       <small id="resumenSectorToma" aria-live="polite" style="display:block;margin-top:6px;color:var(--muted);">Se aplicará «Lugar del relevamiento» hasta que cambies el sector. Las tomas anteriores no se modifican.</small>
     </div>
+    <div style="margin-bottom:12px;">
+      <label for="vehiculoActivoFotografico" style="display:block;margin-bottom:5px;font-weight:700;">Vehículo activo para las próximas tomas</label>
+      <select id="vehiculoActivoFotografico" style="width:100%;max-width:440px;padding:9px;background:#0f172a;color:#f8fafc;border:1px solid var(--border);border-radius:6px;">
+        <option value="">Sin vehículo asociado</option>
+      </select>
+      <small style="display:block;margin-top:6px;color:var(--muted);">Las próximas fotos de cámara y archivos quedarán asociadas a este vehículo. Podés corregir cada placa individualmente en la galería.</small>
+    </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <button type="button" id="btnAbrirCamara" class="btn-primary" style="min-width:0;">📷 Abrir cámara del celular</button>
       <small style="color:var(--muted);">Usa preferentemente la cámara trasera. Requiere permiso del navegador y conexión HTTPS.</small>
@@ -296,6 +339,8 @@ function inicializarCamaraFotografica() {
   `;
 
   encabezado.insertAdjacentElement('afterend', panel);
+  if (typeof asegurarIdentificadoresVehiculos === 'function') asegurarIdentificadoresVehiculos();
+  actualizarSelectorVehiculoToma();
   const selectorSector = document.getElementById('sectorTomaFotografica');
   const detalleSector = document.getElementById('detalleSectorToma');
   const resumenSector = document.getElementById('resumenSectorToma');
