@@ -15,6 +15,7 @@ let ultimaInterseccionInfo = null;
 let manejadorOrientacionNorteCroquis = null;
 let ultimoRumboNorteCroquis = null;
 let ultimoRedibujadoBrújula = 0;
+let solicitandoPermisoBrujulaCroquis = false;
 
 let herramientaActual = 'mover';
 let elementosCroquis = [];
@@ -534,6 +535,7 @@ function detenerBrujulaCroquis() {
 }
 
 async function alternarBrujulaCroquis() {
+  if (solicitandoPermisoBrujulaCroquis) return;
   if (manejadorOrientacionNorteCroquis) {
     detenerBrujulaCroquis();
     return;
@@ -558,6 +560,7 @@ async function alternarBrujulaCroquis() {
     return;
   }
 
+  solicitandoPermisoBrujulaCroquis = true;
   try {
     // iOS exige solicitar autorización desde una acción explícita del usuario.
     if (typeof APIOrientacion.requestPermission === 'function') {
@@ -634,6 +637,8 @@ async function alternarBrujulaCroquis() {
       'No se pudo activar la brújula. Revisá los permisos del dispositivo.',
       'var(--danger)'
     );
+  } finally {
+    solicitandoPermisoBrujulaCroquis = false;
   }
 }
 
