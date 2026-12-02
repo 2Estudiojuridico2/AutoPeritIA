@@ -1988,7 +1988,7 @@ function inicializarEventosCanvas() {
   const canvas = obtenerElemento('canvasCroquis');
   if (!canvas || canvas.dataset.eventosInicializados) return;
   canvas.dataset.eventosInicializados = 'true';
-  canvas.style.touchAction = 'none';
+  canvas.style.touchAction = 'pan-y';
   instalarHerramientasPlantillasViales();
 
   let extremoCotaArrastrado = null;
