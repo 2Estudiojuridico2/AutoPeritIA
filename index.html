@@ -333,6 +333,17 @@
           </div>
         </div>
 
+        <div class="row-2" style="margin-top:8px; padding:9px; border:1px solid var(--border); border-radius:8px; background:rgba(15,23,42,.28);">
+          <div>
+            <label for="croquisPosicionX">Posición horizontal X (px)</label>
+            <input type="number" id="croquisPosicionX" step="0.1" disabled oninput="actualizarPosicionElementoSeleccionado()">
+          </div>
+          <div>
+            <label for="croquisPosicionY">Posición vertical Y (px)</label>
+            <input type="number" id="croquisPosicionY" step="0.1" disabled oninput="actualizarPosicionElementoSeleccionado()">
+          </div>
+          <small style="grid-column:1/-1; color:var(--muted);">Coordenadas del lienzo. En selección múltiple, los valores corresponden al elemento principal; el movimiento con el mouse conserva el desplazamiento conjunto.</small>
+        </div>
         <div class="row-2 croquis-escala-control">
           <div>
             <label for="croquisEscala">Tamaño gráfico del elemento seleccionado</label>
@@ -491,7 +502,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
 <script src="./js/core.js?v=20261201-vehiculo-activo-capturas"></script>
-<script src="./js/croquis.js?v=20261202-edicion-grupal-1"></script>
+<script src="./js/croquis.js?v=20261202-panel-posicion-1"></script>
 <script src="./js/export.js?v=20261201-vehiculo-activo-capturas"></script>
 <script src="./js/db.js?v=20261201-backup-validado"></script>
 
