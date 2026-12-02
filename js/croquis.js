@@ -446,23 +446,47 @@ function obtenerRosaNorteCroquis() {
   return rosa;
 }
 
-function obtenerRumboAbsolutoDispositivo(evento) {
-  // Safari/iOS expone un rumbo de brújula ya calculado.
+function obtenerRotacionNorteEnPantallaCroquis(evento) {
+  // Safari/iOS ofrece el rumbo magnético del borde superior del equipo.
+  // Convertimos ese rumbo en la rotación que debe tener la flecha Norte
+  // dentro del lienzo, contemplando también la orientación de pantalla.
   const rumboApple = evento?.webkitCompassHeading;
   if (typeof rumboApple === 'number' && Number.isFinite(rumboApple)) {
-    return normalizarAnguloBrújula(rumboApple);
+    const anguloPantalla = Number(window.screen?.orientation?.angle) || 0;
+    return normalizarAnguloBrújula(360 - rumboApple + anguloPantalla);
   }
 
-  // En navegadores compatibles, alpha sólo sirve como rumbo geográfico
-  // cuando el evento declara orientación absoluta.
+  // En el resto de los navegadores usamos la matriz de orientación absoluta.
+  // La proyección del Norte terrestre sobre el plano de la pantalla se
+  // obtiene con alpha, beta y gamma; alpha por sí solo no alcanza cuando
+  // el teléfono está inclinado o sostenido en posición vertical.
   const esAbsoluto = evento?.absolute === true ||
     evento?.type === 'deviceorientationabsolute';
-  if (esAbsoluto && typeof evento.alpha === 'number' &&
-      Number.isFinite(evento.alpha)) {
-    return normalizarAnguloBrújula(360 - evento.alpha);
-  }
+  const valores = [evento?.alpha, evento?.beta, evento?.gamma];
+  if (!esAbsoluto || !valores.every(valor =>
+    typeof valor === 'number' && Number.isFinite(valor)
+  )) return null;
 
-  return null;
+  const rad = Math.PI / 180;
+  const alpha = evento.alpha * rad;
+  const beta = evento.beta * rad;
+  const gamma = evento.gamma * rad;
+
+  const cX = Math.cos(beta), sX = Math.sin(beta);
+  const cY = Math.cos(gamma), sY = Math.sin(gamma);
+  const cZ = Math.cos(alpha), sZ = Math.sin(alpha);
+
+  // Componentes X/Y del vector Norte expresado en el plano del dispositivo.
+  const norteX = cY * sZ + cZ * sX * sY;
+  const norteY = cZ * cX;
+
+  // Cuando el Norte queda casi perpendicular a la pantalla no existe una
+  // dirección estable que pueda representarse dentro del plano del croquis.
+  if (Math.hypot(norteX, norteY) < 0.08) return null;
+
+  const rotacionNatural = Math.atan2(norteX, norteY) / rad;
+  const anguloPantalla = Number(window.screen?.orientation?.angle) || 0;
+  return normalizarAnguloBrújula(rotacionNatural + anguloPantalla);
 }
 
 function detenerBrujulaCroquis() {
@@ -525,8 +549,8 @@ async function alternarBrujulaCroquis() {
     ultimoRedibujadoBrújula = 0;
 
     manejadorOrientacionNorteCroquis = evento => {
-      const rumbo = obtenerRumboAbsolutoDispositivo(evento);
-      if (rumbo === null) {
+      const rotacionNorte = obtenerRotacionNorteEnPantallaCroquis(evento);
+      if (rotacionNorte === null) {
         if (ultimoRumboNorteCroquis === null) {
           actualizarEstadoBrujulaCroquis(
             'Esperando orientación absoluta. Mové suavemente el teléfono para calibrar la brújula.',
@@ -541,24 +565,28 @@ async function alternarBrujulaCroquis() {
 
       // La brújula informa el Norte magnético respecto del borde superior
       // del teléfono. La corrección a Norte verdadero requiere declinación.
-      rosa.rotacion = normalizarAnguloBrújula(360 - rumbo);
+      rosa.rotacion = rotacionNorte;
 
       const ahora = Date.now();
       const cambio = ultimoRumboNorteCroquis === null
         ? 360
-        : Math.abs(((rumbo - ultimoRumboNorteCroquis + 540) % 360) - 180);
+        : Math.abs(((rotacionNorte - ultimoRumboNorteCroquis + 540) % 360) - 180);
 
-      ultimoRumboNorteCroquis = rumbo;
+      ultimoRumboNorteCroquis = rotacionNorte;
 
       if (cambio >= 0.7 || ahora - ultimoRedibujadoBrújula >= 250) {
         ultimoRedibujadoBrújula = ahora;
         dibujarCroquis();
       }
 
-      const salida = String(Math.round(rumbo) % 360).padStart(3, '0');
+      const salida = String(Math.round(rotacionNorte) % 360).padStart(3, '0');
+      const precision = Number(evento.webkitCompassAccuracy);
+      const detallePrecision = Number.isFinite(precision) && precision > 0
+        ? ' (precisión aproximada ±' + Math.round(precision) + '°)'
+        : '';
       actualizarEstadoBrujulaCroquis(
-        'Rumbo magnético del celular: ' + salida +
-        '°. Rosa del Norte orientada automáticamente.',
+        'Norte magnético orientado en pantalla: ' + salida + '°' +
+        detallePrecision + '.',
         'var(--success)'
       );
     };
