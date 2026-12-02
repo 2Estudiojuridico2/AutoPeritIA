@@ -1650,6 +1650,123 @@ function inicializarEventosCanvas() {
   let anguloInicialGiro = 0;
   let rotacionInicialGiro = 0;
 
+  // Menú contextual: modifica el orden sólo dentro del grupo de dibujo
+  // correspondiente (vías o símbolos), sin alterar geometría ni propiedades.
+  let menuOrdenCapas = null;
+
+  function cerrarMenuOrdenCapas() {
+    if (menuOrdenCapas) {
+      menuOrdenCapas.remove();
+      menuOrdenCapas = null;
+    }
+  }
+
+  function ordenarElementoCroquis(idx, destino) {
+    const elemento = elementosCroquis[idx];
+    if (!elemento) return;
+
+    const esVia = elemento.tipo === 'via';
+    const posiciones = [];
+    elementosCroquis.forEach((item, posicion) => {
+      if ((item.tipo === 'via') === esVia) posiciones.push(posicion);
+    });
+
+    const posicionGrupo = posiciones.indexOf(idx);
+    if (posicionGrupo < 0) return;
+    const nuevoGrupo = destino === 'frente' ? posiciones.length - 1 : 0;
+    if (posicionGrupo === nuevoGrupo) return;
+
+    const ordenGrupo = posiciones.map(posicion => elementosCroquis[posicion]);
+    ordenGrupo.splice(posicionGrupo, 1);
+    ordenGrupo.splice(nuevoGrupo, 0, elemento);
+    posiciones.forEach((posicion, i) => {
+      elementosCroquis[posicion] = ordenGrupo[i];
+    });
+
+    elementoSeleccionadoIdx = elementosCroquis.indexOf(elemento);
+    arrastrandoIdx = -1;
+    verticeViaSeleccionado = null;
+    actualizarPanelEscalaCroquis(elemento);
+    dibujarCroquis();
+  }
+
+  function mostrarMenuOrdenCapas(e) {
+    e.preventDefault();
+    cerrarMenuOrdenCapas();
+
+    const punto = getCanvasCoords(e);
+    if (!punto) return;
+    const idx = localizarElementoEnPunto(punto);
+    if (idx < 0) return;
+
+    seleccionarElementoParaEdicion(idx);
+    dibujarCroquis();
+
+    const menu = document.createElement('div');
+    menuOrdenCapas = menu;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Orden de superposición');
+    Object.assign(menu.style, {
+      position: 'fixed',
+      zIndex: '10000',
+      minWidth: '178px',
+      padding: '5px',
+      background: '#ffffff',
+      border: '1px solid #cbd5e1',
+      borderRadius: '8px',
+      boxShadow: '0 8px 24px rgba(15,23,42,.2)',
+      font: '13px Arial, sans-serif'
+    });
+
+    const crearOpcion = (texto, destino) => {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.textContent = texto;
+      boton.setAttribute('role', 'menuitem');
+      Object.assign(boton.style, {
+        display: 'block',
+        width: '100%',
+        padding: '9px 11px',
+        border: '0',
+        borderRadius: '5px',
+        background: '#ffffff',
+        color: '#0f172a',
+        textAlign: 'left',
+        cursor: 'pointer',
+        font: 'inherit'
+      });
+      boton.addEventListener('mouseenter', () => {
+        boton.style.background = '#f1f5f9';
+      });
+      boton.addEventListener('mouseleave', () => {
+        boton.style.background = '#ffffff';
+      });
+      boton.addEventListener('click', () => {
+        ordenarElementoCroquis(elementoSeleccionadoIdx, destino);
+        cerrarMenuOrdenCapas();
+      });
+      menu.appendChild(boton);
+    };
+
+    crearOpcion('Traer al frente', 'frente');
+    crearOpcion('Enviar al fondo', 'fondo');
+    document.body.appendChild(menu);
+
+    const margen = 8;
+    const ancho = menu.offsetWidth;
+    const alto = menu.offsetHeight;
+    menu.style.left = Math.max(margen, Math.min(e.clientX, window.innerWidth - ancho - margen)) + 'px';
+    menu.style.top = Math.max(margen, Math.min(e.clientY, window.innerHeight - alto - margen)) + 'px';
+  }
+
+  canvas.addEventListener('contextmenu', mostrarMenuOrdenCapas);
+  document.addEventListener('pointerdown', function(e) {
+    if (menuOrdenCapas && !menuOrdenCapas.contains(e.target)) cerrarMenuOrdenCapas();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') cerrarMenuOrdenCapas();
+  });
+
   function onDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
