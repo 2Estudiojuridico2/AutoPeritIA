@@ -582,8 +582,20 @@ function construirHTMLCuerpoInforme() {
     const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' ||
       l === 'Ciudad Autónoma de Buenos Aires' || l === 'S/D' ||
       l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
-    const esTitulo = l === 'OBJETOS DE LA INSPECCIÓN' || l === 'ELEMENTOS OFRECIDOS PARA ESTUDIO' || l === 'DILIGENCIAS PRACTICADAS' || l === 'CONCLUSIÓN';
-    const esSubtitulo = l.startsWith('Relevamiento del Escenario');
+    const tituloNormalizado = l
+      .replace(/^#{1,6}\s*/, '')
+      .replace(/^\*\*(.*)\*\*$/, '$1')
+      .replace(/:\s*$/, '')
+      .trim()
+      .toLocaleUpperCase('es-AR');
+    const titulosPrincipales = new Set([
+      'OBJETOS DE LA INSPECCIÓN',
+      'ELEMENTOS OFRECIDOS PARA ESTUDIO',
+      'DILIGENCIAS PRACTICADAS',
+      'CONCLUSIÓN'
+    ]);
+    const esTitulo = titulosPrincipales.has(tituloNormalizado);
+    const esSubtitulo = /^(RELEVAMIENTO DEL ESCENARIO|INSPECCIÓN TÉCNICA DE LOS VEHÍCULOS|INSPECCION TÉCNICA DE LOS VEHÍCULOS|DAÑOS ESTRUCTURALES Y VESTIGIOS|SISTEMAS DE SEGURIDAD|ESTADO MECÁNICO|POSICIÓN FINAL Y ORIENTACIÓN)/i.test(tituloNormalizado);
     const esItemVehiculo = l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
 
     if (esNumInforme) {
