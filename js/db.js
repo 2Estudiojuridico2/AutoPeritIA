@@ -60,7 +60,8 @@ function obtenerFirmaPericia(registro) {
 
   return JSON.stringify([
     campos, vehiculos, fotos, croquis,
-    croquisFijado.length, croquisFijado.slice(0, 80), croquisFijado.slice(-80)
+    croquisFijado.length, croquisFijado.slice(0, 80), croquisFijado.slice(-80),
+    JSON.stringify(registro?.preferenciasCaso || {})
   ]);
 }
 
@@ -90,6 +91,70 @@ function crearCopiaConflictoPericia(registro, idOrigen) {
     estadoSync: 'Conflicto de identidad: copia preservada para revisión'
   };
 }
+
+function obtenerPreferenciasCasoActual() {
+  const leer = id => document.getElementById(id);
+  const porPagina = leer('fotosPorPagina')?.value || '6';
+  const alto = Number(leer('altoFotoMM')?.value || 50);
+  const columnas = leer('columnasFoto')?.value || '2';
+  const nivel = ['simple', 'intermedio', 'pericial'].includes(window.nivelDetalleCroquis)
+    ? window.nivelDetalleCroquis
+    : (typeof nivelDetalleCroquis !== 'undefined' && ['simple', 'intermedio', 'pericial'].includes(nivelDetalleCroquis)
+      ? nivelDetalleCroquis : 'simple');
+  const orientacion = leer('croquisOrientacion')?.value || 'portrait';
+  const papel = leer('croquisPapel')?.value || 'A4';
+  const zoom = Number(leer('zoomCroquisControl')?.value || 1);
+
+  return {
+    version: 1,
+    fotografias: {
+      porPagina: ['auto', '4', '6', '8'].includes(porPagina) ? porPagina : '6',
+      altoMM: Number.isFinite(alto) ? Math.max(30, Math.min(105, alto)) : 50,
+      columnas: ['2', '3'].includes(String(columnas)) ? String(columnas) : '2'
+    },
+    croquis: {
+      nivelDetalle: nivel,
+      orientacion: ['portrait', 'landscape'].includes(orientacion) ? orientacion : 'portrait',
+      papel: ['A4', 'A3', 'A5', 'Letter', 'Legal'].includes(papel) ? papel : 'A4',
+      zoom: Number.isFinite(zoom) ? Math.max(0.7, Math.min(5, zoom)) : 1
+    }
+  };
+}
+
+function aplicarPreferenciasCaso(preferencias) {
+  if (!preferencias || typeof preferencias !== 'object' || Array.isArray(preferencias)) return false;
+  const foto = preferencias.fotografias || {};
+  const croquis = preferencias.croquis || {};
+  const establecer = (id, valor, permitidos) => {
+    const campo = document.getElementById(id);
+    if (!campo || valor == null) return;
+    if (permitidos && !permitidos.includes(String(valor))) return;
+    campo.value = String(valor);
+  };
+
+  establecer('fotosPorPagina', foto.porPagina, ['auto', '4', '6', '8']);
+  if (foto.altoMM != null && Number.isFinite(Number(foto.altoMM))) {
+    establecer('altoFotoMM', Math.max(30, Math.min(105, Number(foto.altoMM))));
+  }
+  establecer('columnasFoto', foto.columnas, ['2', '3']);
+
+  establecer('croquisOrientacion', croquis.orientacion, ['portrait', 'landscape']);
+  establecer('croquisPapel', croquis.papel, ['A4', 'A3', 'A5', 'Letter', 'Legal']);
+  if (['simple', 'intermedio', 'pericial'].includes(croquis.nivelDetalle) &&
+      typeof configurarNivelDetalleCroquis === 'function') {
+    configurarNivelDetalleCroquis(croquis.nivelDetalle);
+  }
+  if (croquis.zoom != null && Number.isFinite(Number(croquis.zoom)) &&
+      typeof establecerZoomCalzada === 'function') {
+    establecerZoomCalzada(Math.max(0.7, Math.min(5, Number(croquis.zoom))));
+  }
+  if (typeof recalcularLayoutFotos === 'function') recalcularLayoutFotos();
+  if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
+  if (typeof actualizarIndicadorZoomCroquis === 'function') actualizarIndicadorZoomCroquis();
+  if (typeof dibujarCroquis === 'function') dibujarCroquis();
+  return true;
+}
+
 const requestDB = indexedDB.open("PericiasVialesCABA_DB", 1);
 requestDB.onupgradeneeded = (e) => {
   db = e.target.result;
@@ -282,6 +347,7 @@ async function guardarEnBD(silencioso = false) {
     croquisOrientacion: document.getElementById('croquisOrientacion')?.value || 'portrait',
     croquisPapel: document.getElementById('croquisPapel')?.value || 'A4',
     croquisZoom: Number(document.getElementById('zoomCroquisControl')?.value || 1),
+    preferenciasCaso: obtenerPreferenciasCasoActual(),
     croquisFijadoDataUrl: croquisFijadoDataUrl
   };
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
@@ -429,6 +495,9 @@ function cargarDesdeBD(id) {
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
 
     if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom ?? 1);
+    // Los registros nuevos restauran sus preferencias propias; los antiguos conservan
+    // el comportamiento histórico y no reciben preferencias globales de otro expediente.
+    if (r.preferenciasCaso) aplicarPreferenciasCaso(r.preferenciasCaso);
     if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
     if (typeof actualizarIndicadorZoomCroquis === 'function') actualizarIndicadorZoomCroquis();
     if (typeof dibujarCroquis === 'function') dibujarCroquis();
@@ -534,6 +603,13 @@ function nuevoInforme() {
   if (escalaValor) escalaValor.textContent = '100%';
 
   if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(1);
+  // Un expediente nuevo comienza con preferencias documentales neutras,
+  // sin heredar la configuración particular del expediente anterior.
+  aplicarPreferenciasCaso({
+    version: 1,
+    fotografias: { porPagina: '6', altoMM: 50, columnas: '2' },
+    croquis: { nivelDetalle: 'simple', orientacion: 'portrait', papel: 'A4', zoom: 1 }
+  });
   document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
   const botonMover = document.querySelector('.tool-btn[onclick*="seleccionarHerramienta(\'mover\'"]');
   if (botonMover) botonMover.classList.add('active');
