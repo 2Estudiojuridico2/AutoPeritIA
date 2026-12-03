@@ -32,18 +32,35 @@ function obtenerIdentidadLegadaPericia(registro) {
 }
 
 function obtenerFirmaPericia(registro) {
+  const campos = [
+    'numInforme', 'sumario', 'comisaria', 'fiscalia', 'caratula', 'horaArribo',
+    'fechaInformeInput', 'usarFechaSistema', 'consigna', 'lugarHecho',
+    'ocularCalzada', 'ocularLuz', 'ocularEscena', 'ocularDetalle',
+    'notasExtra', 'textoFinal', 'croquisCondicion', 'croquisCooperacion',
+    'croquisActuante', 'croquisOrientacion', 'croquisPapel'
+  ].map(campo => String(registro?.[campo] ?? ''));
+
   const vehiculos = Array.isArray(registro?.vehiculosList)
-    ? registro.vehiculosList.map(v => [String(v?.tipo || ''), String(v?.marcaModelo || ''), String(v?.dominio || '')])
+    ? registro.vehiculosList.map(v => JSON.stringify(v || {}))
     : [];
   const fotos = Array.isArray(registro?.fotos)
-    ? registro.fotos.map(f => [String(f?.id ?? ''), String(f?.sectorToma || ''), String(f?.vehiculoId || ''), String(f?.epigrafe || '')])
+    ? registro.fotos.map(f => {
+        const data = String(f?.dataUrl || '');
+        return [
+          String(f?.id ?? ''), String(f?.sectorToma || ''),
+          String(f?.vehiculoId || ''), String(f?.epigrafe || ''),
+          data.length, data.slice(0, 80), data.slice(-80)
+        ];
+      })
     : [];
+  const croquis = Array.isArray(registro?.croquisElementos)
+    ? JSON.stringify(registro.croquisElementos)
+    : '';
+  const croquisFijado = String(registro?.croquisFijadoDataUrl || '');
+
   return JSON.stringify([
-    String(registro?.numInforme || ''), String(registro?.sumario || ''),
-    String(registro?.fechaInformeInput || ''), String(registro?.comisaria || ''),
-    String(registro?.caratula || ''), String(registro?.lugarHecho || ''),
-    vehiculos, fotos, Array.isArray(registro?.croquisElementos) ? registro.croquisElementos.length : 0,
-    Boolean(registro?.croquisFijadoDataUrl)
+    campos, vehiculos, fotos, croquis,
+    croquisFijado.length, croquisFijado.slice(0, 80), croquisFijado.slice(-80)
   ]);
 }
 
