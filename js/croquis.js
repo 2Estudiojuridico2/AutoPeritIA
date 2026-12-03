@@ -67,7 +67,7 @@ const CONFIG_CROQUIS = {
     nombre: 'Pericial',
     descripcion: 'Representación técnica con referencias y mayor detalle.',
     herramientas: [
-      'mover', 'vehiculo', 'moto', 'camion', 'colectivo', 'camionAcoplado', 'peaton',
+      'mover', 'vehiculo', 'moto', 'camion', 'camioneta', 'colectivo', 'camionAcoplado', 'peaton',
       'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
       'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via', 'plantillaVial'
     ],
@@ -81,6 +81,7 @@ const TIPOS_CROQUIS = {
   vehiculo: { nombre: 'Vehículo', radio: 35 },
   moto: { nombre: 'Motocicleta', radio: 25 },
   camion: { nombre: 'Camión', radio: 58 },
+  camioneta: { nombre: 'Camioneta / Pick-up', radio: 50 },
   colectivo: { nombre: 'Colectivo', radio: 78 },
   camionAcoplado: { nombre: 'Camión con acoplado', radio: 142 },
   peaton: { nombre: 'Peatón', radio: 20 },
@@ -1546,6 +1547,11 @@ function seleccionarHerramienta(tool, btnEl) {
 
     etiqueta.value = `C${numero}`;
 
+  } else if (tool === 'camioneta') {
+    const numero =
+      elementosCroquis.filter(e => e.tipo === 'camioneta').length + 1;
+    etiqueta.value = `CM${numero}`;
+
   } else if (tool === 'colectivo') {
     const numero =
       elementosCroquis.filter(e => e.tipo === 'colectivo').length + 1;
@@ -2571,12 +2577,13 @@ function inicializarEventosCanvas() {
     elementosSeleccionadosCroquis = [nuevo];
     elementoSeleccionadoIdx = elementosCroquis.length - 1;
     actualizarPanelEscalaCroquis(nuevo);
-    if (['vehiculo', 'moto', 'camion', 'colectivo', 'camionAcoplado'].includes(herramientaActual)) {
+    if (['vehiculo', 'moto', 'camion', 'camioneta', 'colectivo', 'camionAcoplado'].includes(herramientaActual)) {
       const siguiente = elementosCroquis.filter(item => item.tipo === herramientaActual).length + 1;
       const prefijos = {
         vehiculo: 'V',
         moto: 'M',
         camion: 'C',
+        camioneta: 'CM',
         colectivo: 'CO',
         camionAcoplado: 'CA'
       };
@@ -3020,21 +3027,72 @@ function dibujarTextoCroquisLegible(ctx, el, x, y, dibujar) {
 }
 
 function dibujarVehiculo(ctx, el, color = '#2563eb') {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#0f172a';
+  ctx.save();
+  ctx.lineJoin = 'round';
   ctx.lineWidth = 2;
+  ctx.strokeStyle = '#0f172a';
 
-  ctx.fillRect(-24, -13, 48, 26);
-  ctx.strokeRect(-24, -13, 48, 26);
+  // Silueta superior de automóvil: capó hacia +X, baúl hacia -X.
+  ctx.beginPath();
+  ctx.moveTo(-27, -8);
+  ctx.quadraticCurveTo(-25, -14, -15, -14);
+  ctx.lineTo(13, -14);
+  ctx.quadraticCurveTo(25, -13, 28, -6);
+  ctx.lineTo(30, -3);
+  ctx.lineTo(30, 3);
+  ctx.lineTo(28, 6);
+  ctx.quadraticCurveTo(25, 13, 13, 14);
+  ctx.lineTo(-15, 14);
+  ctx.quadraticCurveTo(-25, 14, -27, 8);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.stroke();
 
-  ctx.fillStyle = '#93c5fd';
-  ctx.fillRect(7, -10, 12, 20);
+  // Parabrisas, techo y luneta.
+  ctx.fillStyle = '#bfdbfe';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, -10);
+  ctx.lineTo(12, -10);
+  ctx.quadraticCurveTo(20, -9, 22, -4);
+  ctx.lineTo(22, 4);
+  ctx.quadraticCurveTo(20, 9, 12, 10);
+  ctx.lineTo(-9, 10);
+  ctx.quadraticCurveTo(-14, 7, -14, 0);
+  ctx.quadraticCurveTo(-14, -7, -9, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11px Arial';
+  ctx.beginPath();
+  ctx.moveTo(-1, -10);
+  ctx.lineTo(-1, 10);
+  ctx.stroke();
+
+  // Ruedas y luces.
+  [-16, 17].forEach(x => {
+    [-15, 15].forEach(y => {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(x - 5, y - 2.8, 10, 5.6);
+    });
+  });
+  ctx.fillStyle = '#fef3c7';
+  [-8, 8].forEach(y => {
+    ctx.fillRect(27, y - 2, 2.5, 4);
+  });
+  ctx.fillStyle = '#dc2626';
+  [-8, 8].forEach(y => {
+    ctx.fillRect(-28, y - 2, 2.5, 4);
+  });
+  ctx.restore();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 9px Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  dibujarTextoCroquisLegible(ctx, el, -8, 0, () => ctx.fillText(el.texto || '', 0, 0));
+  dibujarTextoCroquisLegible(ctx, el, 5, 0, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarMotocicleta(ctx, el) {
@@ -3143,6 +3201,64 @@ function dibujarCamion(ctx, el) {
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
   dibujarTextoCroquisLegible(ctx, el, -19, 0, () => ctx.fillText(el.texto || '', 0, 0));
+}
+
+function dibujarCamioneta(ctx, el) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#1f2937';
+
+  // Caja de carga abierta en la parte posterior.
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(-43, -13, 34, 26);
+  ctx.strokeRect(-43, -13, 34, 26);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(-38, -9, 24, 18);
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-38, -9, 24, 18);
+  ctx.beginPath();
+  ctx.moveTo(-9, -13);
+  ctx.lineTo(-9, 13);
+  ctx.stroke();
+
+  // Cabina doble y parabrisas delantero.
+  ctx.fillStyle = '#2563eb';
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-7, -14);
+  ctx.lineTo(19, -14);
+  ctx.quadraticCurveTo(29, -13, 31, -5);
+  ctx.lineTo(31, 5);
+  ctx.quadraticCurveTo(29, 13, 19, 14);
+  ctx.lineTo(-7, 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#bfdbfe';
+  ctx.fillRect(17, -10, 9, 20);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(17, -10, 9, 20);
+
+  // Ruedas y luces.
+  [-27, 20].forEach(x => {
+    [-16, 16].forEach(y => {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(x - 5, y - 3, 10, 6);
+    });
+  });
+  ctx.fillStyle = '#fef3c7';
+  [-8, 8].forEach(y => ctx.fillRect(29, y - 2, 3, 4));
+  ctx.restore();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 9px Arial';
+  ctx.textAlign = 'center';
+  dibujarTextoCroquisLegible(ctx, el, -25, 0, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarColectivo(ctx, el) {
@@ -4359,7 +4475,7 @@ function dibujarEncuentrosCordones(ctx) {
 }
 
 const ESCALA_BASE_SIMBOLOS_CROQUIS = {
-  vehiculo:0.68, moto:0.74, camion:0.72, colectivo:0.56, camionAcoplado:0.42, peaton:0.78,
+  vehiculo:0.68, moto:0.74, camion:0.72, camioneta:0.68, colectivo:0.56, camionAcoplado:0.42, peaton:0.78,
   flecha:0.78, vestigio:0.82, cota:0.92, norte:0.78,
   cartel:0.72, frenada:0.82, arrastre:0.82, impacto:0.82,
   texto:0.88, linea:1, senda:0.82, detencion:0.9,
@@ -4508,6 +4624,10 @@ function dibujarCroquis() {
 
       case 'camion':
         dibujarCamion(ctx, el);
+        break;
+
+      case 'camioneta':
+        dibujarCamioneta(ctx, el);
         break;
 
       case 'colectivo':
