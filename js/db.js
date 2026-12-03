@@ -293,6 +293,18 @@ function cargarDesdeBD(id) {
   };
 }
 function eliminarDeBD(id) {
+  if (!db) {
+    alert('La base de datos local todavía no está disponible.');
+    return;
+  }
+
+  // No permitir borrar el registro que permanece abierto en el editor:
+  // el autoguardado podría volver a escribirlo con los datos aún visibles.
+  if (informeActualId != null && String(id) === String(informeActualId)) {
+    alert('Esta pericia está abierta y en edición. Para eliminarla, primero abrí otra pericia o iniciá una nueva. Así evitamos que el autoguardado vuelva a crear el registro.');
+    return;
+  }
+
   if (!confirm('¿Eliminar este informe?')) return;
   const tx = db.transaction(["informes"], "readwrite");
   tx.objectStore("informes").delete(id);
