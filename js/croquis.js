@@ -25,6 +25,8 @@ let elementoHoverIdx = -1;
 let arrastrandoIdx = -1;
 let verticeViaSeleccionado = null;
 let zoomCroquisVial = 1;
+// Desplazamiento de cámara en píxeles del lienzo; no altera coordenadas de objetos.
+let desplazamientoVistaCroquis = { x: 0, y: 0 };
 let offsetArrastre = { x: 0, y: 0 };
 
 let fondoPlanoImg = null;
@@ -2605,24 +2607,29 @@ function inicializarEventosCanvas() {
     ajustarZoomCalzada(e.deltaY < 0 ? 1.08 : 1 / 1.08);
   }, { passive: false });
 
-  // Zoom táctil de dos dedos: no interfiere con la edición por un solo dedo.
-  // El gesto sólo se activa en la herramienta Mover para evitar crear símbolos
-  // accidentalmente y cancela cualquier arrastre iniciado con el primer dedo.
+  // Gestos con dos dedos: pinza para zoom y desplazamiento conjunto para
+  // recorrer el plano ampliado. Un solo dedo sigue reservado a la edición.
   const puntosTactilesCroquis = new Map();
   let gestoPinzaCroquisActivo = false;
   let distanciaPinzaCroquisAnterior = 0;
+  let centroPinzaCroquisAnterior = null;
 
   canvas.addEventListener('pointerdown', function(e) {
     if (e.pointerType !== 'touch' || herramientaActual !== 'mover') return;
     puntosTactilesCroquis.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (puntosTactilesCroquis.size >= 2) {
-      const puntos = Array.from(puntosTactilesCroquis.values());
+      const puntos = Array.from(puntosTactilesCroquis.values()).slice(0, 2);
       distanciaPinzaCroquisAnterior = Math.hypot(
         puntos[1].x - puntos[0].x,
         puntos[1].y - puntos[0].y
       );
+      centroPinzaCroquisAnterior = {
+        x: (puntos[0].x + puntos[1].x) / 2,
+        y: (puntos[0].y + puntos[1].y) / 2
+      };
       gestoPinzaCroquisActivo = distanciaPinzaCroquisAnterior > 0;
+
       // Cancelar el arrastre de selección iniciado con el primer dedo.
       arrastrandoIdx = -1;
       arrastrandoGrupoCroquis = null;
@@ -2640,19 +2647,51 @@ function inicializarEventosCanvas() {
   canvas.addEventListener('pointermove', function(e) {
     if (!gestoPinzaCroquisActivo || !puntosTactilesCroquis.has(e.pointerId)) return;
     puntosTactilesCroquis.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const puntos = Array.from(puntosTactilesCroquis.values());
+    const puntos = Array.from(puntosTactilesCroquis.values()).slice(0, 2);
     if (puntos.length < 2) return;
+
     const distanciaActual = Math.hypot(
       puntos[1].x - puntos[0].x,
       puntos[1].y - puntos[0].y
     );
+    const centroActual = {
+      x: (puntos[0].x + puntos[1].x) / 2,
+      y: (puntos[0].y + puntos[1].y) / 2
+    };
+
+    let cambioVista = false;
     if (distanciaPinzaCroquisAnterior > 0 && distanciaActual > 0) {
       const factor = distanciaActual / distanciaPinzaCroquisAnterior;
       if (Number.isFinite(factor) && Math.abs(factor - 1) > 0.002) {
-        ajustarZoomCalzada(factor);
+        zoomCroquisVial = Math.max(0.7, Math.min(5, zoomCroquisVial * factor));
+        actualizarIndicadorZoomCroquis();
+        cambioVista = true;
       }
     }
+
+    // El movimiento conjunto desplaza sólo la cámara, nunca las coordenadas
+    // de vehículos, calles, cotas ni demás elementos del modelo.
+    if (zoomCroquisVial > 1.02 && centroPinzaCroquisAnterior) {
+      const canvasActual = obtenerElemento('canvasCroquis');
+      const rect = canvasActual?.getBoundingClientRect();
+      if (rect?.width && rect?.height) {
+        const escalaX = canvasActual.width / rect.width;
+        const escalaY = canvasActual.height / rect.height;
+        const deltaX = (centroActual.x - centroPinzaCroquisAnterior.x) * escalaX;
+        const deltaY = (centroActual.y - centroPinzaCroquisAnterior.y) * escalaY;
+        if (Math.abs(deltaX) > 0.05 || Math.abs(deltaY) > 0.05) {
+          desplazamientoVistaCroquis.x += deltaX;
+          desplazamientoVistaCroquis.y += deltaY;
+          cambioVista = true;
+        }
+      }
+    }
+
+    limitarDesplazamientoVistaCroquis();
+    if (cambioVista) dibujarCroquis();
+
     distanciaPinzaCroquisAnterior = distanciaActual;
+    centroPinzaCroquisAnterior = centroActual;
     e.preventDefault();
     e.stopImmediatePropagation();
   }, { passive: false });
@@ -2666,6 +2705,7 @@ function inicializarEventosCanvas() {
       if (puntosTactilesCroquis.size < 2) {
         gestoPinzaCroquisActivo = false;
         distanciaPinzaCroquisAnterior = 0;
+        centroPinzaCroquisAnterior = null;
       }
     }
   }
@@ -3024,8 +3064,23 @@ function dibujarFlechaVial(ctx) {
 function dibujarDobleAmarilla(ctx) {
   ctx.save();ctx.strokeStyle='#facc15';ctx.lineWidth=2.5;[-4,4].forEach(y=>{ctx.beginPath();ctx.moveTo(-40,y);ctx.lineTo(40,y);ctx.stroke();});ctx.restore();
 }
+function limitarDesplazamientoVistaCroquis(canvas = obtenerElemento('canvasCroquis')) {
+  if (!canvas || zoomCroquisVial <= 1.001) {
+    desplazamientoVistaCroquis.x = 0;
+    desplazamientoVistaCroquis.y = 0;
+    return;
+  }
+
+  // Evita desplazar el área ampliada más allá de los límites de la hoja.
+  const limiteX = canvas.width * (zoomCroquisVial - 1) / 2;
+  const limiteY = canvas.height * (zoomCroquisVial - 1) / 2;
+  desplazamientoVistaCroquis.x = Math.max(-limiteX, Math.min(limiteX, desplazamientoVistaCroquis.x));
+  desplazamientoVistaCroquis.y = Math.max(-limiteY, Math.min(limiteY, desplazamientoVistaCroquis.y));
+}
+
 function establecerZoomCalzada(valor) {
   zoomCroquisVial = Math.max(0.7, Math.min(5, Number(valor) || 1));
+  limitarDesplazamientoVistaCroquis();
   actualizarIndicadorZoomCroquis();
   dibujarCroquis();
 }
@@ -3041,8 +3096,8 @@ function actualizarIndicadorZoomCroquis() {
 function transformarPuntoVistaAModelo(punto, canvas) {
   const cx = canvas.width / 2, cy = canvas.height / 2;
   return {
-    x: cx + (punto.x - cx) / zoomCroquisVial,
-    y: cy + (punto.y - cy) / zoomCroquisVial
+    x: cx + (punto.x - cx - desplazamientoVistaCroquis.x) / zoomCroquisVial,
+    y: cy + (punto.y - cy - desplazamientoVistaCroquis.y) / zoomCroquisVial
   };
 }
 
@@ -3852,6 +3907,7 @@ function dibujarCroquis() {
 
   // Zoom de cámara reversible alrededor del centro del lienzo.
   ctx.save();
+  ctx.translate(desplazamientoVistaCroquis.x, desplazamientoVistaCroquis.y);
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.scale(zoomCroquisVial, zoomCroquisVial);
   ctx.translate(-canvas.width / 2, -canvas.height / 2);
