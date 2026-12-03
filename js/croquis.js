@@ -1827,6 +1827,30 @@ function obtenerControlesDimensionCroquis(el) {
       color: '#7c3aed'
     }];
   }
+  if (el.tipo === 'detencion') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 0, y: 32 * largo, color: '#0369a1' },
+      { dimension: 'ancho', x: 8 * ancho, y: 0, color: '#7c3aed' }
+    ];
+  }
+  if (el.tipo === 'flechaVial') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 38 * largo, y: 0, color: '#0369a1' },
+      { dimension: 'ancho', x: 0, y: 15 * ancho, color: '#7c3aed' }
+    ];
+  }
+  if (el.tipo === 'dobleAmarilla') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 48 * largo, y: 0, color: '#0369a1' },
+      { dimension: 'ancho', x: 0, y: 9 * ancho, color: '#7c3aed' }
+    ];
+  }
   return [];
 }
 
@@ -1856,7 +1880,7 @@ function dibujarControlesDimensionCroquis(ctx, el, escalaSimbolo = 1) {
 function localizarControlDimensionCroquis(pt) {
   const idx = elementoSeleccionadoIdx;
   const el = elementosCroquis[idx];
-  if (!el || !['flecha', 'senda', 'linea'].includes(el.tipo)) return null;
+  if (!el || !['flecha', 'senda', 'linea', 'detencion', 'flechaVial', 'dobleAmarilla'].includes(el.tipo)) return null;
 
   const local = obtenerPuntoLocalElementoCroquis(el, pt);
   const escala = obtenerEscalaVisualCroquis(el);
@@ -2564,6 +2588,18 @@ function inicializarEventosCanvas() {
           );
           el.grosorVisual = Math.max(0.5, Math.min(4, distancia / 11));
         }
+      } else if (['detencion', 'flechaVial', 'dobleAmarilla'].includes(el.tipo)) {
+        const dimension = dimensionCroquisArrastrada.dimension;
+        let valor = 1;
+        if (el.tipo === 'detencion') {
+          valor = dimension === 'largo' ? Math.abs(local.y) / 32 : Math.abs(local.x) / 8;
+        } else if (el.tipo === 'flechaVial') {
+          valor = dimension === 'largo' ? Math.abs(local.x) / 38 : Math.abs(local.y) / 15;
+        } else {
+          valor = dimension === 'largo' ? Math.abs(local.x) / 48 : Math.abs(local.y) / 9;
+        }
+        el[dimension === 'largo' ? 'largoVisual' : 'anchoVisual'] =
+          limitarDimensionDirectaCroquis(valor);
       }
       dibujarCroquis();
       return;
@@ -3227,64 +3263,69 @@ function dibujarSendaPeatonal(ctx, el = {}) {
   }
   ctx.restore();
 }
-function dibujarLineaDetencion(ctx) {
+function dibujarLineaDetencion(ctx, el = {}) {
+  const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+  const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
   ctx.save();
+  ctx.scale(ancho, largo);
   ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(0, -24);
   ctx.lineTo(0, 24);
-  // Contorno oscuro: mantiene visible la marca sobre la hoja blanca.
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 8;
   ctx.stroke();
-  // Núcleo blanco: conserva el código visual vial sobre el pavimento.
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4.5;
   ctx.stroke();
   ctx.restore();
 }
-function dibujarFlechaVial(ctx) {
+function dibujarFlechaVial(ctx, el = {}) {
+  const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+  const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
   ctx.save();
+  ctx.scale(largo, ancho);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Eje con doble trazo para mantener contraste en pavimento y hoja blanca.
   ctx.beginPath();
   ctx.moveTo(-28, 0);
   ctx.lineTo(25, 0);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 8;
   ctx.stroke();
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 4.5;
   ctx.stroke();
 
-  // Punta blanca con borde oscuro: no desaparece sobre fondos claros.
   ctx.beginPath();
   ctx.moveTo(9, -13);
   ctx.lineTo(26, 0);
   ctx.lineTo(9, 13);
   ctx.closePath();
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 2.5;
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
-function dibujarDobleAmarilla(ctx) {
+function dibujarDobleAmarilla(ctx, el = {}) {
+  const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+  const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+  const grosor = Math.max(0.6, Math.min(2.5, Number(el.grosorVisual) || 1));
   ctx.save();
+  ctx.scale(largo, ancho);
   ctx.lineCap = 'butt';
   [-4, 4].forEach(y => {
     ctx.beginPath();
     ctx.moveTo(-40, y);
     ctx.lineTo(40, y);
-    // Borde oscuro para distinguir amarillo sobre el fondo blanco.
-    ctx.strokeStyle = '#854d0e';
-    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#422006';
+    ctx.lineWidth = 5.5 * grosor;
     ctx.stroke();
     ctx.strokeStyle = '#eab308';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.8 * grosor;
     ctx.stroke();
   });
   ctx.restore();
@@ -4277,9 +4318,9 @@ function dibujarCroquis() {
         break;
 
       case 'senda': dibujarSendaPeatonal(ctx, el); break;
-      case 'detencion': dibujarLineaDetencion(ctx); break;
-      case 'flechaVial': dibujarFlechaVial(ctx); break;
-      case 'dobleAmarilla': dibujarDobleAmarilla(ctx); break;
+      case 'detencion': dibujarLineaDetencion(ctx, el); break;
+      case 'flechaVial': dibujarFlechaVial(ctx, el); break;
+      case 'dobleAmarilla': dibujarDobleAmarilla(ctx, el); break;
     }
 
     // Previsualización de selección al pasar el puntero, sin cambiar el objeto activo.
