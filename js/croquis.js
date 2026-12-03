@@ -55,7 +55,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Croquis con cotas, trayectorias y elementos viales.',
     herramientas: [
       'mover', 'vehiculo', 'moto', 'peaton',
-      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
+      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel', 'marcaCarril',
       'frenada', 'impacto', 'texto', 'linea', 'via', 'plantillaVial'
     ],
     escalaGrafica: true,
@@ -68,7 +68,7 @@ const CONFIG_CROQUIS = {
     descripcion: 'Representación técnica con referencias y mayor detalle.',
     herramientas: [
       'mover', 'vehiculo', 'moto', 'camion', 'camioneta', 'colectivo', 'camionAcoplado', 'peaton',
-      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel',
+      'flecha', 'vestigio', 'senda', 'detencion', 'flechaVial', 'dobleAmarilla', 'cota', 'cartel', 'marcaCarril',
       'frenada', 'arrastre', 'impacto', 'texto', 'linea', 'via', 'plantillaVial'
     ],
     escalaGrafica: true,
@@ -99,6 +99,7 @@ const TIPOS_CROQUIS = {
   detencion: { nombre: 'Línea de detención', radio: 30 },
   flechaVial: { nombre: 'Flecha direccional vial', radio: 38 },
   dobleAmarilla: { nombre: 'Doble línea amarilla', radio: 42 },
+  marcaCarril: { nombre: 'Demarcación de carril', radio: 58 },
   via: { nombre: 'Tramo vial importado', radio: 20 },
   plantillaVial: { nombre: 'Plantilla vial editable', radio: 160 }
 };
@@ -1572,6 +1573,9 @@ function seleccionarHerramienta(tool, btnEl) {
     etiqueta.value =
       obtenerElemento('croquisCartelTipo')?.value || 'SEÑAL';
 
+  } else if (tool === 'marcaCarril') {
+    etiqueta.value = obtenerElemento('croquisMarcaCarrilTipo')?.value || 'CARRIL DISCONTINUO';
+
   } else if (tool === 'frenada') {
     etiqueta.value = 'HF1';
 
@@ -1784,6 +1788,16 @@ function actualizarTipoCartelSeleccionado(valor) {
     dibujarCroquis();
   }
 }
+
+function actualizarTipoMarcaCarrilSeleccionada(valor) {
+  const input = obtenerElemento('croquisEtiqueta');
+  if (input) input.value = valor;
+  const el = elementosCroquis[elementoSeleccionadoIdx];
+  if (el && el.tipo === 'marcaCarril') {
+    el.texto = valor;
+    dibujarCroquis();
+  }
+}
 function actualizarEscalaVisualSeleccionada(valor) {
   const el = elementosCroquis[elementoSeleccionadoIdx];
   if (!el) return;
@@ -1869,6 +1883,14 @@ function obtenerControlesDimensionCroquis(el) {
       { dimension: 'ancho', x: 0, y: 9 * ancho, color: '#7c3aed' }
     ];
   }
+  if (el.tipo === 'marcaCarril') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 50 * largo, y: 0, color: '#0369a1' },
+      { dimension: 'ancho', x: 0, y: 9 * ancho, color: '#7c3aed' }
+    ];
+  }
   return [];
 }
 
@@ -1898,7 +1920,7 @@ function dibujarControlesDimensionCroquis(ctx, el, escalaSimbolo = 1) {
 function localizarControlDimensionCroquis(pt) {
   const idx = elementoSeleccionadoIdx;
   const el = elementosCroquis[idx];
-  if (!el || !['flecha', 'senda', 'linea', 'detencion', 'flechaVial', 'dobleAmarilla'].includes(el.tipo)) return null;
+  if (!el || !['flecha', 'senda', 'linea', 'detencion', 'flechaVial', 'dobleAmarilla', 'marcaCarril'].includes(el.tipo)) return null;
 
   const local = obtenerPuntoLocalElementoCroquis(el, pt);
   const escala = obtenerEscalaVisualCroquis(el);
@@ -2009,6 +2031,10 @@ function enfocarElementoCroquis(el) {
   sincronizarCoordenadasPanelCroquis(el);
   if (el.tipo === 'cartel') {
     const selector = obtenerElemento('croquisCartelTipo');
+    if (selector && [...selector.options].some(o => o.value === el.texto)) selector.value = el.texto;
+  }
+  if (el.tipo === 'marcaCarril') {
+    const selector = obtenerElemento('croquisMarcaCarrilTipo');
     if (selector && [...selector.options].some(o => o.value === el.texto)) selector.value = el.texto;
   }
 }
@@ -2568,6 +2594,7 @@ function inicializarEventosCanvas() {
       rotacion, ancho: 1, escalaVisual: 1,
 
       ...(herramientaActual === 'cota' ? { ax: -34, ay: 0, bx: 34, by: 0 } : {}),
+      ...(herramientaActual === 'marcaCarril' ? { largoVisual: 1, anchoVisual: 1 } : {}),
       ...(herramientaActual === 'plantillaVial' ? {
         plantillaVialTipo: obtenerElemento('croquisPlantillaVialTipo')?.value || 'calleReferencia',
         largoVisual: 1, anchoVisual: 1
@@ -3569,35 +3596,132 @@ function dibujarRosaNorte(ctx, el) {
 function dibujarCartel(ctx, el) {
   const tipo = String(el.texto || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   ctx.save();
-  ctx.lineWidth = 2.5; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 2.5;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
   if (tipo.includes('PARE')) {
     ctx.beginPath();
-    for (let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4,x=Math.cos(a)*29,y=Math.sin(a)*29;if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-    ctx.closePath(); ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();
-    ctx.lineWidth=1;ctx.strokeStyle='#991b1b';ctx.stroke();ctx.fillStyle='#ffffff';ctx.font='bold 13px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText('PARE', 0, 0));
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 8 + i * Math.PI / 4;
+      const x = Math.cos(a) * 29, y = Math.sin(a) * 29;
+      if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#991b1b'; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px Arial';
+    dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText('PARE', 0, 0));
+
   } else if (tipo.includes('CEDA')) {
-    ctx.beginPath();ctx.moveTo(-32,-22);ctx.lineTo(32,-22);ctx.lineTo(0,34);ctx.closePath();
-    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 7px Arial';dibujarTextoCroquisLegible(ctx, el, 0, -2, () => ctx.fillText('CEDA EL', 0, 0));dibujarTextoCroquisLegible(ctx, el, 0, 7, () => ctx.fillText('PASO', 0, 0));
+    ctx.beginPath(); ctx.moveTo(-32, -22); ctx.lineTo(32, -22); ctx.lineTo(0, 34); ctx.closePath();
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#dc2626'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 7px Arial';
+    dibujarTextoCroquisLegible(ctx, el, 0, -2, () => ctx.fillText('CEDA EL', 0, 0));
+    dibujarTextoCroquisLegible(ctx, el, 0, 7, () => ctx.fillText('PASO', 0, 0));
+
   } else if (tipo.includes('CONTRAMANO')) {
-    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();ctx.fillStyle='#ffffff';ctx.fillRect(-18,-5,36,10);
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-18, -5, 36, 10);
+
+  } else if (tipo.includes('PROHIBIDO ESTACIONAR') || tipo.includes('PROHIBIDO DETENERSE')) {
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 5; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 5;
+    ctx.beginPath();
+    if (tipo.includes('DETENERSE')) {
+      ctx.moveTo(-18, -18); ctx.lineTo(18, 18);
+      ctx.moveTo(18, -18); ctx.lineTo(-18, 18);
+    } else {
+      ctx.moveTo(-19, 19); ctx.lineTo(19, -19);
+    }
+    ctx.stroke();
+
   } else if (tipo.includes('PROHIBIDO GIRAR')) {
-    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
-    ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(13,10);ctx.lineTo(13,-8);ctx.lineTo(-11,-8);ctx.lineTo(-4,-15);ctx.moveTo(-11,-8);ctx.lineTo(-4,-1);ctx.stroke();
-    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-20,20);ctx.lineTo(20,-20);ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#dc2626'; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(13, 10); ctx.lineTo(13, -8); ctx.lineTo(-11, -8);
+    ctx.lineTo(-4, -15); ctx.moveTo(-11, -8); ctx.lineTo(-4, -1); ctx.stroke();
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-20, 20); ctx.lineTo(20, -20); ctx.stroke();
+
+  } else if (tipo.includes('ESTACIONAMIENTO')) {
+    ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.fillRect(-29, -29, 58, 58); ctx.strokeRect(-29, -29, 58, 58);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 42px Arial';
+    dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText('P', 0, 0));
+
+  } else if (tipo.includes('SENTIDO OBLIGATORIO')) {
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 19); ctx.lineTo(0, -15);
+    ctx.moveTo(-11, -4); ctx.lineTo(0, -17); ctx.lineTo(11, -4); ctx.stroke();
+
   } else if (tipo.includes('VEL. MAXIMA') || tipo.includes('VEL MAXIMA')) {
-    ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
-    const coincidencia=String(el.texto).match(/\d+/);const numero=coincidencia?coincidencia[0]:'MAX';ctx.fillStyle='#111827';ctx.font=coincidencia?'bold 19px Arial':'bold 12px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText(numero, 0, 0));
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 5; ctx.fill(); ctx.stroke();
+    const coincidencia = String(el.texto).match(/\d+/);
+    const numero = coincidencia ? coincidencia[0] : 'MAX';
+    ctx.fillStyle = '#111827'; ctx.font = coincidencia ? 'bold 19px Arial' : 'bold 12px Arial';
+    dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText(numero, 0, 0));
+
   } else if (tipo.includes('CURVA') || tipo.includes('TRAZA')) {
-    ctx.rotate(Math.PI/4);ctx.fillStyle='#facc15';ctx.strokeStyle='#111827';ctx.fillRect(-22,-22,44,44);ctx.strokeRect(-22,-22,44,44);ctx.rotate(-Math.PI/4);
-    ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-10,12);ctx.quadraticCurveTo(12,12,10,-11);ctx.stroke();ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(10,-14);ctx.lineTo(17,-5);ctx.stroke();
+    ctx.save(); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#111827';
+    ctx.fillRect(-22, -22, 44, 44); ctx.strokeRect(-22, -22, 44, 44);
+    ctx.restore();
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-10, 12); ctx.quadraticCurveTo(12, 12, 10, -11); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(2, -6); ctx.lineTo(10, -14); ctx.lineTo(17, -5); ctx.stroke();
+
+  } else if (tipo.includes('ESCUELA') || tipo.includes('CRUCE PEATONAL') || tipo.includes('CRUCE FERROVIARIO')) {
+    ctx.save(); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.5;
+    ctx.fillRect(-21, -21, 42, 42); ctx.strokeRect(-21, -21, 42, 42);
+    ctx.restore();
+    ctx.strokeStyle = '#111827'; ctx.fillStyle = '#111827'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    if (tipo.includes('FERROVIARIO')) {
+      ctx.beginPath(); ctx.moveTo(-15, -15); ctx.lineTo(15, 15);
+      ctx.moveTo(15, -15); ctx.lineTo(-15, 15); ctx.stroke();
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-20, 19); ctx.lineTo(20, 19); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(-5, -12, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-5, -7); ctx.lineTo(-5, 7); ctx.moveTo(-5, -2); ctx.lineTo(-13, 3);
+      ctx.moveTo(-5, -2); ctx.lineTo(3, 3); ctx.moveTo(-5, 7); ctx.lineTo(-11, 17);
+      ctx.moveTo(-5, 7); ctx.lineTo(2, 16); ctx.stroke();
+      if (tipo.includes('ESCUELA')) {
+        ctx.beginPath(); ctx.arc(10, -9, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(10, -5); ctx.lineTo(10, 6); ctx.moveTo(10, 0); ctx.lineTo(5, 5);
+        ctx.moveTo(10, 6); ctx.lineTo(6, 15); ctx.moveTo(10, 6); ctx.lineTo(15, 14); ctx.stroke();
+      }
+    }
+
   } else if (tipo.includes('SEMAFORO')) {
-    ctx.fillStyle='#1f2937';ctx.strokeStyle='#111827';ctx.fillRect(-13,-32,26,64);ctx.strokeRect(-13,-32,26,64);
-    [['#ef4444',-20],['#facc15',0],['#22c55e',20]].forEach(([color,y])=>{ctx.beginPath();ctx.arc(0,y,7,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();});
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 34); ctx.lineTo(0, 47); ctx.stroke();
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(-16, -35, 32, 70); ctx.strokeRect(-16, -35, 32, 70);
+    [['#ef4444', -22], ['#facc15', 0], ['#22c55e', 22]].forEach(([color, y]) => {
+      ctx.beginPath(); ctx.arc(0, y, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#030712'; ctx.lineWidth = 1.2; ctx.stroke();
+    });
+
   } else if (tipo.includes('SENDA')) {
-    ctx.fillStyle='#2563eb';ctx.strokeStyle='#ffffff';ctx.fillRect(-29,-29,58,58);ctx.strokeRect(-29,-29,58,58);ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(0,-14,5,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,9);ctx.moveTo(0,-2);ctx.lineTo(-10,5);ctx.moveTo(0,-2);ctx.lineTo(9,4);ctx.moveTo(0,9);ctx.lineTo(-8,20);ctx.moveTo(0,9);ctx.lineTo(8,20);ctx.stroke();
+    ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#ffffff';
+    ctx.fillRect(-29, -29, 58, 58); ctx.strokeRect(-29, -29, 58, 58);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -14, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 9); ctx.moveTo(0, -2); ctx.lineTo(-10, 5);
+    ctx.moveTo(0, -2); ctx.lineTo(9, 4); ctx.moveTo(0, 9); ctx.lineTo(-8, 20);
+    ctx.moveTo(0, 9); ctx.lineTo(8, 20); ctx.stroke();
+
   } else {
-    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 8px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 0, () => ctx.fillText(String(el.texto || 'SEÑAL'), 0, 0, 48));
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#dc2626';
+    ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 8px Arial';
+    dibujarTextoCroquisLegible(ctx, el, 0, 0, () => ctx.fillText(String(el.texto || 'SEÑAL'), 0, 0, 48));
   }
   ctx.restore();
 }
@@ -3683,6 +3807,29 @@ function dibujarDobleAmarilla(ctx, el = {}) {
   });
   ctx.restore();
 }
+function dibujarMarcaCarril(ctx, el = {}) {
+  const tipo = String(el.texto || 'CARRIL DISCONTINUO').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+  const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+  const discontinua = tipo.includes('DISCONTINUA');
+  const amarilla = tipo.includes('AMARILLA');
+  ctx.save();
+  ctx.scale(largo, ancho);
+  ctx.lineCap = 'butt';
+  ctx.setLineDash(discontinua ? [13, 10] : []);
+  ctx.beginPath();
+  ctx.moveTo(-50, 0);
+  ctx.lineTo(50, 0);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.strokeStyle = amarilla ? '#eab308' : '#ffffff';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
 function limitarDesplazamientoVistaCroquis(canvas = obtenerElemento('canvasCroquis')) {
   if (!canvas || zoomCroquisVial <= 1.001) {
     desplazamientoVistaCroquis.x = 0;
@@ -4686,6 +4833,7 @@ function dibujarCroquis() {
       case 'detencion': dibujarLineaDetencion(ctx, el); break;
       case 'flechaVial': dibujarFlechaVial(ctx, el); break;
       case 'dobleAmarilla': dibujarDobleAmarilla(ctx, el); break;
+      case 'marcaCarril': dibujarMarcaCarril(ctx, el); break;
     }
 
     // Previsualización de selección al pasar el puntero, sin cambiar el objeto activo.

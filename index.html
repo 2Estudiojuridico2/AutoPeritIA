@@ -324,6 +324,7 @@
           <button type="button" class="tool-btn" id="tool-detencion" onclick="seleccionarHerramienta('detencion', this)">━ Línea de detención</button>
           <button type="button" class="tool-btn" id="tool-flechaVial" onclick="seleccionarHerramienta('flechaVial', this)">➜ Flecha vial</button>
           <button type="button" class="tool-btn" id="tool-dobleAmarilla" onclick="seleccionarHerramienta('dobleAmarilla', this)">═ Doble amarilla</button>
+          <button type="button" class="tool-btn" id="tool-marcaCarril" onclick="seleccionarHerramienta('marcaCarril', this)">〰️ Demarcación de carril</button>
           <button type="button" class="tool-btn" id="tool-texto" onclick="seleccionarHerramienta('texto', this)">🏷️ Nota / Referencia</button>
           <button type="button" class="tool-btn" id="tool-linea" onclick="seleccionarHerramienta('linea', this)">／ Línea libre (trazar)</button>
         </div>
@@ -341,15 +342,42 @@
               <option value="CEDA EL PASO">Reglamentaria: CEDA EL PASO</option>
               <option value="CONTRAMANO">Reglamentaria: CONTRAMANO</option>
               <option value="PROHIBIDO GIRAR">Reglamentaria: PROHIBIDO GIRAR</option>
-              <option value="VEL. MÁXIMA">Reglamentaria: VEL. MÁXIMA</option>
+              <option value="PROHIBIDO ESTACIONAR">Reglamentaria: PROHIBIDO ESTACIONAR</option>
+              <option value="PROHIBIDO DETENERSE">Reglamentaria: PROHIBIDO DETENERSE</option>
+              <option value="ESTACIONAMIENTO">Informativa: ESTACIONAMIENTO</option>
+              <option value="SENTIDO OBLIGATORIO">Reglamentaria: SENTIDO OBLIGATORIO</option>
+              <option value="VEL. MÁXIMA 20">Reglamentaria: VEL. MÁXIMA 20</option>
+              <option value="VEL. MÁXIMA 40">Reglamentaria: VEL. MÁXIMA 40</option>
+              <option value="VEL. MÁXIMA 60">Reglamentaria: VEL. MÁXIMA 60</option>
+              <option value="VEL. MÁXIMA 80">Reglamentaria: VEL. MÁXIMA 80</option>
+              <option value="VEL. MÁXIMA 100">Reglamentaria: VEL. MÁXIMA 100</option>
+              <option value="VEL. MÁXIMA 110">Reglamentaria: VEL. MÁXIMA 110</option>
               <option value="CURVA / TRAZA">Preventiva: CURVA / TRAZA</option>
+              <option value="ESCUELA">Preventiva: ESCUELA</option>
+              <option value="CRUCE PEATONAL">Preventiva: CRUCE PEATONAL</option>
+              <option value="CRUCE FERROVIARIO">Preventiva: CRUCE FERROVIARIO</option>
               <option value="SEMÁFORO">Señalización: SEMÁFORO</option>
-              <option value="SENDA PEATONAL">Demarcación: SENDA PEATONAL</option>
+              <option value="SENDA PEATONAL">Informativa: SENDA PEATONAL</option>
             </select>
           </div>
           <div>
             <label>Rotación elemento (grados):</label>
             <input type="number" id="croquisRotacion" value="0" min="-180" max="180" step="15" oninput="rotarElementoSeleccionado()">
+          </div>
+        </div>
+        <div class="row-2" style="margin-top:8px;">
+          <div>
+            <label for="croquisMarcaCarrilTipo">Tipo de demarcación horizontal:</label>
+            <select id="croquisMarcaCarrilTipo" onchange="actualizarTipoMarcaCarrilSeleccionada(this.value)">
+              <option value="CARRIL DISCONTINUO">Separación de carriles — discontinua blanca</option>
+              <option value="CARRIL CONTINUO">Separación de carriles — continua blanca</option>
+              <option value="BORDE DE CALZADA">Línea de borde de calzada — blanca</option>
+              <option value="EJE AMARILLO CONTINUO">Eje de calzada — amarilla continua</option>
+              <option value="EJE AMARILLO DISCONTINUO">Eje de calzada — amarilla discontinua</option>
+            </select>
+          </div>
+          <div style="align-self:center; color:var(--muted); font-size:.78rem; line-height:1.4;">
+            Seleccioná el subtipo y luego usá «Demarcación de carril» para colocarlo. El largo y ancho se ajustan desde las asas del elemento.
           </div>
         </div>
 
@@ -522,7 +550,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
 <script src="./js/core.js?v=20261201-vehiculo-activo-capturas"></script>
-<script src="./js/croquis.js?v=20261202-nivel-croquis-selector-1"></script>
+<script src="./js/croquis.js?v=20261202-senalizacion-pericial-1"></script>
 <script src="./js/export.js?v=20261201-vehiculo-activo-capturas"></script>
 <script src="./js/db.js?v=20261201-backup-validado"></script>
 
