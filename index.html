@@ -623,6 +623,160 @@ function imprimirAnexoFotosSolo() {
     : new Promise(resolve => { img.onload = resolve; img.onerror = resolve; })
   )).then(imprimirCuandoCarguenLasFotos);
 }
+
+<script>
+/* Autoguardado local: conserva el expediente activo sin depender de la conexión. */
+(function instalarAutoguardadoPeritIA() {
+  let timer = null;
+  let guardando = false;
+  let pendiente = false;
+  let promesaGuardado = Promise.resolve(true);
+  let estado = '';
+  const contador = document.getElementById('dbCounter');
+  const estadoUI = document.createElement('span');
+  estadoUI.id = 'estadoAutoguardado';
+  estadoUI.style.cssText = 'font-size:0.78rem;color:var(--muted);';
+  if (contador?.parentNode) contador.parentNode.insertBefore(estadoUI, contador.nextSibling);
+
+  function mostrarEstado(texto) {
+    estado = texto;
+    estadoUI.textContent = texto ? ' · ' + texto : '';
+    estadoUI.style.color = texto.includes('error') ? 'var(--danger)' : 'var(--muted)';
+  }
+
+  function hayDatos() {
+    return Boolean(informeActualId) ||
+      ['numInforme','sumario','comisaria','fiscalia','caratula','horaArribo','consigna',
+       'lugarHecho','ocularCalzada','ocularLuz','ocularEscena','ocularDetalle','notasExtra']
+        .some(id => String(document.getElementById(id)?.value || '').trim()) ||
+      Boolean(fotosAnexo?.length) ||
+      Boolean(elementosCroquis?.length) ||
+      Boolean(croquisFijadoDataUrl);
+  }
+
+  async function guardarPendiente() {
+    if (guardando) {
+      const anterior = await promesaGuardado;
+      if (!anterior) return false;
+      return pendiente ? guardarPendiente() : true;
+    }
+    if (!pendiente || !hayDatos()) {
+      pendiente = false;
+      return true;
+    }
+    if (!db) {
+      mostrarEstado('pendiente: base local iniciando');
+      return false;
+    }
+
+    guardando = true;
+    pendiente = false;
+    mostrarEstado('guardando…');
+    promesaGuardado = (async () => {
+      try {
+        const ok = await guardarEnBD(true);
+        mostrarEstado(ok ? 'autoguardado confirmado ✓' : 'error de autoguardado');
+        return ok;
+      } catch (error) {
+        console.error('Error de autoguardado:', error);
+        mostrarEstado('error de autoguardado');
+        return false;
+      } finally {
+        guardando = false;
+        if (pendiente) programar(0);
+      }
+    })();
+    return promesaGuardado;
+  }
+
+  function programar(demora = 300) {
+    if (!hayDatos()) return;
+    pendiente = true;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      guardarPendiente();
+    }, Math.max(0, demora));
+  }
+
+  async function vaciarCola() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!pendiente && !guardando) return true;
+    return guardarPendiente();
+  }
+
+  window.programarAutoguardadoPeritIA = programar;
+
+  function observarCampo(event) {
+    const campo = event.target;
+    if (!(campo instanceof Element)) return;
+    if (!campo.matches('input, select, textarea, [contenteditable="true"]')) return;
+    if (['inputFotos','syncSalaInput','syncUrlInput','buscadorDB'].includes(campo.id)) return;
+    if (!campo.closest('#tab-editor, #tab-anexo, #tab-croquis')) return;
+    programar(300);
+  }
+  document.addEventListener('input', observarCampo, true);
+  document.addEventListener('change', observarCampo, true);
+
+  // Los botones y herramientas pueden modificar estructuras sin generar input/change.
+  ['tab-editor','tab-anexo','tab-croquis'].forEach(id => {
+    const zona = document.getElementById(id);
+    zona?.addEventListener('click', event => {
+      if (event.target?.closest?.('[onclick*="guardarEnBD"]')) return;
+      programar(300);
+    }, true);
+  });
+  document.getElementById('canvasCroquis')?.addEventListener('pointerup', () => programar(250), true);
+  document.getElementById('tab-croquis')?.addEventListener('keyup', () => programar(250), true);
+
+  // La galería cambia al agregar, clasificar o eliminar fotografías.
+  const galeria = document.getElementById('galeriaFotos');
+  if (galeria && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => programar(0)).observe(galeria, { childList: true, subtree: true });
+  }
+
+  // Antes de abrir otra pericia o iniciar una nueva, se confirma primero el guardado pendiente.
+  const cargarOriginal = window.cargarDesdeBD;
+  if (typeof cargarOriginal === 'function') {
+    window.cargarDesdeBD = function(id) {
+      if (!pendiente && !guardando && !timer) return cargarOriginal(id);
+      vaciarCola().then(ok => {
+        if (ok) cargarOriginal(id);
+        else alert('No se pudo confirmar el autoguardado. La pericia actual permanece abierta; no se abrió otro registro para evitar perder cambios.');
+      });
+    };
+  }
+  const nuevoOriginal = window.nuevoInforme;
+  if (typeof nuevoOriginal === 'function') {
+    window.nuevoInforme = function() {
+      if (!pendiente && !guardando && !timer) return nuevoOriginal();
+      vaciarCola().then(ok => {
+        if (ok) nuevoOriginal();
+        else alert('No se pudo confirmar el autoguardado. No se inició una pericia nueva para proteger los datos actuales.');
+      });
+    };
+  }
+
+  // Solicita al navegador conservar la base local y fuerza un último intento al ocultarse.
+  requestDB?.addEventListener?.('success', () => {
+    if (navigator.storage?.persist) {
+      navigator.storage.persist().then(persistente => {
+        if (!persistente) console.info('El navegador no concedió almacenamiento persistente.');
+      }).catch(error => console.warn('No se pudo solicitar almacenamiento persistente:', error));
+    }
+    if (pendiente) programar(0);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && pendiente) programar(0);
+  });
+  window.addEventListener('pagehide', () => {
+    if (pendiente) programar(0);
+  });
+})();
+</script>
 </script>
 </body>
 </html>
