@@ -78,10 +78,10 @@ const CONFIG_CROQUIS = {
 };
 
 const TIPOS_CROQUIS = {
-  vehiculo: { nombre: 'Vehículo', radio: 35 },
-  moto: { nombre: 'Motocicleta', radio: 25 },
-  camion: { nombre: 'Camión', radio: 58 },
-  camioneta: { nombre: 'Camioneta / Pick-up', radio: 50 },
+  vehiculo: { nombre: 'Automóvil', radio: 46 },
+  moto: { nombre: 'Motocicleta', radio: 38 },
+  camion: { nombre: 'Camión', radio: 72 },
+  camioneta: { nombre: 'Camioneta / Pick-up', radio: 68 },
   colectivo: { nombre: 'Colectivo', radio: 78 },
   camionAcoplado: { nombre: 'Camión con acoplado', radio: 142 },
   peaton: { nombre: 'Peatón', radio: 20 },
