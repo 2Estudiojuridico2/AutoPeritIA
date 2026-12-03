@@ -121,6 +121,48 @@ function obtenerPreferenciasCasoActual() {
   };
 }
 
+async function calcularHuellaSHA256(contenido) {
+  if (!window.crypto?.subtle || typeof TextEncoder === 'undefined') {
+    throw new Error('Este navegador no ofrece SHA-256 en un contexto seguro. Abrí la aplicación mediante HTTPS para verificar la integridad.');
+  }
+  const bytes = new TextEncoder().encode(contenido);
+  const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function verificarSelloIntegridadPericia(registroSellado) {
+  const sello = registroSellado?._integridad;
+  if (!sello) return { verificado: false, registro: registroSellado };
+
+  if (sello.version !== 1 || sello.algoritmo !== 'SHA-256' ||
+      typeof sello.huella !== 'string' || !/^[a-f0-9]{64}$/i.test(sello.huella) ||
+      sello.registroId == null || typeof sello.identidadRegistro !== 'string') {
+    throw new Error('El sello de integridad está incompleto o tiene un formato desconocido.');
+  }
+
+  const registro = { ...registroSellado };
+  delete registro._integridad;
+
+  if (String(registro.id) !== String(sello.registroId)) {
+    throw new Error('El identificador de la pericia no coincide con el sello de integridad.');
+  }
+  if (String(registro.identidadRegistro || '') !== sello.identidadRegistro) {
+    throw new Error('La identidad del expediente no coincide con el sello de integridad.');
+  }
+
+  const claveExpediente = obtenerClaveNaturalPericia(registro);
+  if ((claveExpediente || null) !== (sello.claveExpediente || null)) {
+    throw new Error('La identificación COP/sumario/año no coincide con el sello de integridad.');
+  }
+
+  const huellaCalculada = await calcularHuellaSHA256(JSON.stringify(registro));
+  if (huellaCalculada.toLowerCase() !== sello.huella.toLowerCase()) {
+    throw new Error('La huella SHA-256 no coincide. El archivo pudo haber sido alterado o dañado; no se importó ningún registro.');
+  }
+
+  return { verificado: true, registro };
+}
+
 function aplicarPreferenciasCaso(preferencias) {
   if (!preferencias || typeof preferencias !== 'object' || Array.isArray(preferencias) ||
       Number(preferencias.version) !== 1) return false;
@@ -676,8 +718,24 @@ async function exportarPericiaIndividual(id) {
       return;
     }
 
-    // El formato sigue siendo una lista JSON de registros, pero contiene exactamente uno.
-    const jsonStr = JSON.stringify([registro], null, 2);
+    // La huella se calcula sobre el contenido completo de una sola pericia.
+    // No se incorpora a IndexedDB: pertenece únicamente al archivo exportado.
+    const registroExportado = { ...registro };
+    delete registroExportado._integridad;
+    registroExportado.identidadRegistro = registroExportado.identidadRegistro ||
+      obtenerIdentidadLegadaPericia(registroExportado) || '';
+    const huella = await calcularHuellaSHA256(JSON.stringify(registroExportado));
+    registroExportado._integridad = {
+      version: 1,
+      algoritmo: 'SHA-256',
+      huella,
+      registroId: String(registroExportado.id),
+      identidadRegistro: String(registroExportado.identidadRegistro || ''),
+      claveExpediente: obtenerClaveNaturalPericia(registroExportado)
+    };
+
+    // Mantiene el formato de lista que ya acepta el importador, con exactamente un registro.
+    const jsonStr = JSON.stringify([registroExportado], null, 2);
     const limpiarNombre = valor => String(valor || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -756,7 +814,7 @@ function importarBackupJSON(event) {
   }
 
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     let datos;
     try {
       datos = JSON.parse(e.target.result);
@@ -783,6 +841,30 @@ function importarBackupJSON(event) {
       }
     } catch (err) {
       alert('Archivo de respaldo inválido. No se importó ningún informe.');
+      event.target.value = '';
+      return;
+    }
+
+    let registrosVerificados = 0;
+    let registrosHeredados = 0;
+    try {
+      const registrosListos = [];
+      for (const registroOriginal of datos) {
+        if (registroOriginal?._integridad) {
+          const resultado = await verificarSelloIntegridadPericia(registroOriginal);
+          registrosListos.push(resultado.registro);
+          registrosVerificados++;
+        } else {
+          // Compatibilidad deliberada con respaldos anteriores al sello SHA-256.
+          registrosListos.push(registroOriginal);
+          registrosHeredados++;
+        }
+      }
+      datos = registrosListos;
+    } catch (errorIntegridad) {
+      console.error('Falló la verificación de integridad del respaldo:', errorIntegridad);
+      alert('No se importó ningún registro. Falló la verificación de integridad: ' +
+        (errorIntegridad?.message || 'sello inválido.'));
       event.target.value = '';
       return;
     }
@@ -844,7 +926,9 @@ function importarBackupJSON(event) {
         renderizarBD();
         alert('Respaldo procesado: ' + importados + ' nuevos, ' + actualizados +
           ' actualizados y ' + conflictos +
-          ' conflictos conservados como copias separadas. No se sobrescribieron expedientes de identidad distinta.');
+          ' conflictos conservados como copias separadas. Integridad verificada: ' +
+          registrosVerificados + '. Respaldos heredados sin sello: ' + registrosHeredados +
+          '. No se sobrescribieron expedientes de identidad distinta.');
         event.target.value = '';
       };
       tx.onerror = () => {
