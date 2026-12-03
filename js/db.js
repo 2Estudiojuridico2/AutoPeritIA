@@ -352,12 +352,14 @@ function renderizarBD() {
           <span class="badge-estado ${badgeClass}">${escapeHTML(r.estadoSync || 'Local')}</span>
           <p>${escapeHTML(r.fechaGuardado)} | ${escapeHTML(r.origen || 'Dispositivo')} | ${escapeHTML(r.lugarHecho || 'Sin ubicación')} | 📷 ${r.fotos?.length || 0} fotos | 🗺️ ${(r.croquisElementos?.length || 0) + (r.croquisFijadoDataUrl ? 1 : 0)} marcas</p>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" data-accion-registro="abrir">Abrir</button>
-          <button type="button" class="btn-danger" data-accion-registro="eliminar">Eliminar</button>
+          <button type="button" class="btn-success" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" data-accion-registro="exportar">Exportar</button>
+          <button type="button" class="btn-danger" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" data-accion-registro="eliminar">Eliminar</button>
         </div>
       `;
       div.querySelector('[data-accion-registro="abrir"]').addEventListener('click', () => cargarDesdeBD(r.id));
+      div.querySelector('[data-accion-registro="exportar"]').addEventListener('click', () => exportarPericiaIndividual(r.id));
       div.querySelector('[data-accion-registro="eliminar"]').addEventListener('click', () => eliminarDeBD(r.id));
       lista.appendChild(div);
     });
@@ -552,6 +554,82 @@ function nuevoInforme() {
   recalcularFojasTotales();
   renderizarGaleria();
   actualizarNotaElevacion();
+}
+
+async function exportarPericiaIndividual(id) {
+  if (!db) {
+    alert('La base de datos local todavía no está disponible.');
+    return;
+  }
+
+  try {
+    // Si se exporta la pericia actualmente abierta, confirmar primero su última edición.
+    if (informeActualId != null && String(informeActualId) === String(id)) {
+      const guardado = await guardarEnBD(true);
+      if (!guardado) {
+        alert('No se pudo confirmar el último guardado. No se exportó el archivo para evitar generar un respaldo incompleto.');
+        return;
+      }
+    }
+
+    const tx = db.transaction(["informes"], "readonly");
+    const registro = await new Promise((resolve, reject) => {
+      const req = tx.objectStore("informes").get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error || new Error('No se pudo leer la pericia seleccionada.'));
+    });
+
+    if (!registro) {
+      alert('No se encontró la pericia seleccionada en la base local.');
+      return;
+    }
+
+    // El formato sigue siendo una lista JSON de registros, pero contiene exactamente uno.
+    const jsonStr = JSON.stringify([registro], null, 2);
+    const limpiarNombre = valor => String(valor || '')
+      .normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48) || 'sin-dato';
+
+    const fecha = String(registro.fechaInformeInput || '');
+    const anioFecha = fecha.match(/^\\d{4}/)?.[0];
+    const anioGuardado = String(registro.fechaGuardado || '').match(/\\b(?:19|20)\\d{2}\\b/)?.[0];
+    const anio = anioFecha || anioGuardado || 'sin-anio';
+    const cop = limpiarNombre(registro.numInforme || 'sin-cop');
+    const sumario = limpiarNombre(registro.sumario || 'sin-sumario');
+    const fileName = 'Pericia_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '.json';
+    const file = new File([jsonStr], fileName, { type: 'application/json' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: 'Respaldo individual de pericia',
+          text: 'Una sola pericia, con sus datos, fotografías y croquis.'
+        });
+        return;
+      } catch (error) {
+        // Si el usuario cancela el menú de compartir, no iniciar una descarga inesperada.
+        if (error?.name === 'AbortError') return;
+        console.warn('No se pudo compartir la pericia; se intentará descargar el archivo:', error);
+      }
+    }
+
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  } catch (error) {
+    console.error('Error al exportar la pericia individual:', error);
+    alert('No se pudo exportar esta pericia. Los datos originales permanecen en la base local.');
+  }
 }
 
 async function compartirBackupMovil() {
