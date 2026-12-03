@@ -7,6 +7,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="stylesheet" href="./css/styles.css?v=20261202-croquis-scroll-normal" />
+  <style>
+    /* Evita el pull-to-refresh accidental en navegadores móviles sin bloquear el scroll normal. */
+    html, body { overscroll-behavior-y: none; }
+  </style>
 </head>
 <body>
 
