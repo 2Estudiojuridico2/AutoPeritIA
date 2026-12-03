@@ -2940,6 +2940,18 @@ function inicializarEventosCanvas() {
 // 16. DIBUJO DE SÍMBOLOS
 // ------------------------------------------------------------
 
+function dibujarTextoCroquisLegible(ctx, el, x, y, dibujar) {
+  // La figura conserva su rotación, pero el texto compensa ese giro alrededor
+  // de su propio punto de anclaje. Así la etiqueta se desplaza con el objeto
+  // sin quedar invertida cuando éste supera los 90°.
+  const angulo = (Number(el?.rotacion) || 0) * Math.PI / 180;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-angulo);
+  dibujar();
+  ctx.restore();
+}
+
 function dibujarVehiculo(ctx, el, color = '#2563eb') {
   ctx.fillStyle = color;
   ctx.strokeStyle = '#0f172a';
@@ -2955,7 +2967,7 @@ function dibujarVehiculo(ctx, el, color = '#2563eb') {
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(el.texto, -8, 0);
+  dibujarTextoCroquisLegible(ctx, el, -8, 0, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarMotocicleta(ctx, el) {
@@ -2983,7 +2995,7 @@ function dibujarMotocicleta(ctx, el) {
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -22);
+  dibujarTextoCroquisLegible(ctx, el, 0, -22, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarCamion(ctx, el) {
@@ -3001,7 +3013,7 @@ function dibujarCamion(ctx, el) {
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, -12, 3);
+  dibujarTextoCroquisLegible(ctx, el, -12, 3, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarPeaton(ctx, el) {
@@ -3030,7 +3042,7 @@ function dibujarPeaton(ctx, el) {
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -23);
+  dibujarTextoCroquisLegible(ctx, el, 0, -23, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarFlecha(ctx, el) {
@@ -3059,7 +3071,7 @@ function dibujarFlecha(ctx, el) {
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#064e3b';
-  ctx.fillText(el.texto || '', 0, -13 * escalaAncho);
+  dibujarTextoCroquisLegible(ctx, el, 0, -13 * escalaAncho, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarVestigio(ctx, el) {
@@ -3075,7 +3087,7 @@ function dibujarVestigio(ctx, el) {
   ctx.fillStyle = '#991b1b';
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -14);
+  dibujarTextoCroquisLegible(ctx, el, 0, -14, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarCota(ctx, el) {
@@ -3112,7 +3124,7 @@ function dibujarCota(ctx, el) {
   ctx.fillStyle = '#4c1d95';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(etiqueta, mx, my - 16);
+  dibujarTextoCroquisLegible(ctx, el, mx, my - 16, () => ctx.fillText(etiqueta, 0, 0));
 
   // Asas de edición directa: mayor tamaño y contraste para mouse y pantalla táctil.
   [ [ax, ay], [bx, by] ].forEach(([x, y]) => {
@@ -3161,7 +3173,7 @@ function dibujarRosaNorte(ctx, el) {
   ctx.fill();
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText('N', 0, -30);
+  dibujarTextoCroquisLegible(ctx, el, 0, -30, () => ctx.fillText('N', 0, 0));
   ctx.restore();
 }
 
@@ -3173,10 +3185,10 @@ function dibujarCartel(ctx, el) {
     ctx.beginPath();
     for (let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4,x=Math.cos(a)*29,y=Math.sin(a)*29;if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
     ctx.closePath(); ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();
-    ctx.lineWidth=1;ctx.strokeStyle='#991b1b';ctx.stroke();ctx.fillStyle='#ffffff';ctx.font='bold 13px Arial';ctx.fillText('PARE',0,1);
+    ctx.lineWidth=1;ctx.strokeStyle='#991b1b';ctx.stroke();ctx.fillStyle='#ffffff';ctx.font='bold 13px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText('PARE', 0, 0));
   } else if (tipo.includes('CEDA')) {
     ctx.beginPath();ctx.moveTo(-32,-22);ctx.lineTo(32,-22);ctx.lineTo(0,34);ctx.closePath();
-    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 7px Arial';ctx.fillText('CEDA EL',0,-2);ctx.fillText('PASO',0,7);
+    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 7px Arial';dibujarTextoCroquisLegible(ctx, el, 0, -2, () => ctx.fillText('CEDA EL', 0, 0));dibujarTextoCroquisLegible(ctx, el, 0, 7, () => ctx.fillText('PASO', 0, 0));
   } else if (tipo.includes('CONTRAMANO')) {
     ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#dc2626';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();ctx.fillStyle='#ffffff';ctx.fillRect(-18,-5,36,10);
   } else if (tipo.includes('PROHIBIDO GIRAR')) {
@@ -3185,7 +3197,7 @@ function dibujarCartel(ctx, el) {
     ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-20,20);ctx.lineTo(20,-20);ctx.stroke();
   } else if (tipo.includes('VEL. MAXIMA') || tipo.includes('VEL MAXIMA')) {
     ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.fill();ctx.stroke();
-    const coincidencia=String(el.texto).match(/\d+/);const numero=coincidencia?coincidencia[0]:'MAX';ctx.fillStyle='#111827';ctx.font=coincidencia?'bold 19px Arial':'bold 12px Arial';ctx.fillText(numero,0,1);
+    const coincidencia=String(el.texto).match(/\d+/);const numero=coincidencia?coincidencia[0]:'MAX';ctx.fillStyle='#111827';ctx.font=coincidencia?'bold 19px Arial':'bold 12px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 1, () => ctx.fillText(numero, 0, 0));
   } else if (tipo.includes('CURVA') || tipo.includes('TRAZA')) {
     ctx.rotate(Math.PI/4);ctx.fillStyle='#facc15';ctx.strokeStyle='#111827';ctx.fillRect(-22,-22,44,44);ctx.strokeRect(-22,-22,44,44);ctx.rotate(-Math.PI/4);
     ctx.strokeStyle='#111827';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-10,12);ctx.quadraticCurveTo(12,12,10,-11);ctx.stroke();ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(10,-14);ctx.lineTo(17,-5);ctx.stroke();
@@ -3196,7 +3208,7 @@ function dibujarCartel(ctx, el) {
     ctx.fillStyle='#2563eb';ctx.strokeStyle='#ffffff';ctx.fillRect(-29,-29,58,58);ctx.strokeRect(-29,-29,58,58);ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(0,-14,5,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,9);ctx.moveTo(0,-2);ctx.lineTo(-10,5);ctx.moveTo(0,-2);ctx.lineTo(9,4);ctx.moveTo(0,9);ctx.lineTo(-8,20);ctx.moveTo(0,9);ctx.lineTo(8,20);ctx.stroke();
   } else {
-    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 8px Arial';ctx.fillText(String(el.texto||'SEÑAL'),0,0,48);
+    ctx.fillStyle='#ffffff';ctx.strokeStyle='#dc2626';ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#111827';ctx.font='bold 8px Arial';dibujarTextoCroquisLegible(ctx, el, 0, 0, () => ctx.fillText(String(el.texto || 'SEÑAL'), 0, 0, 48));
   }
   ctx.restore();
 }
@@ -3342,7 +3354,7 @@ function dibujarFrenada(ctx, el) {
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -17);
+  dibujarTextoCroquisLegible(ctx, el, 0, -17, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarArrastre(ctx, el) {
@@ -3362,7 +3374,7 @@ function dibujarArrastre(ctx, el) {
   ctx.fillStyle = '#991b1b';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -16);
+  dibujarTextoCroquisLegible(ctx, el, 0, -16, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function dibujarImpacto(ctx, el) {
@@ -3390,7 +3402,7 @@ function dibujarImpacto(ctx, el) {
   ctx.fillStyle = '#991b1b';
   ctx.font = 'bold 10px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, 25);
+  dibujarTextoCroquisLegible(ctx, el, 0, 25, () => ctx.fillText(el.texto || '', 0, 0));
 }
 
 function crearMapaNodosCompartidosViales() {
@@ -3848,6 +3860,10 @@ function dibujarLinea(ctx, el) {
 }
 
 function dibujarTexto(ctx, el) {
+  const angulo = (Number(el?.rotacion) || 0) * Math.PI / 180;
+  ctx.save();
+  ctx.rotate(-angulo);
+
   ctx.fillStyle = '#fef9c3';
   ctx.strokeStyle = '#ca8a04';
   ctx.lineWidth = 1.5;
@@ -3866,6 +3882,7 @@ function dibujarTexto(ctx, el) {
   ctx.fillStyle = '#0f172a';
   ctx.textBaseline = 'middle';
   ctx.fillText(el.texto, 0, 0, ancho - 8);
+  ctx.restore();
 }
 
 // ------------------------------------------------------------
