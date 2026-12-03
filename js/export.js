@@ -792,13 +792,42 @@ function imprimirInformeSolo() {
     return;
   }
 
+  // Cada cara de una foja física recibe su leyenda: anverso numerado y reverso.
+  // El contador alternado permite que las páginas 1/2 sean Foja 1/Vuelta,
+  // las páginas 3/4 Foja 2/Vuelta, y así sucesivamente.
+  const simbolosFojas = Array.from({ length: 200 }, (_, indice) =>
+    indice % 2 === 0 ? String(Math.floor(indice / 2) + 1) : 'VUELTA'
+  ).map(simbolo => '"' + simbolo + '"').join(' ');
+
   win.document.write(`<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <title>Informe Técnico ${escapeHTML(numero)}</title>
 <style>
-  @page { size: A4 portrait; margin: 4.0cm 1.0cm 2.0cm 3.0cm; }
+  @counter-style fojas-cara {
+    system: fixed;
+    symbols: ${simbolosFojas};
+    suffix: "";
+  }
+  @page {
+    size: A4 portrait;
+    margin: 4.0cm 1.0cm 2.0cm 3.0cm;
+  }
+  @page :right {
+    @bottom-center {
+      content: "FOJA " counter(page, fojas-cara);
+      font-family: "Times New Roman", Times, serif;
+      font-size: 10pt;
+    }
+  }
+  @page :left {
+    @bottom-center {
+      content: "VUELTA";
+      font-family: "Times New Roman", Times, serif;
+      font-size: 10pt;
+    }
+  }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
