@@ -2653,15 +2653,17 @@ function inicializarEventosCanvas() {
           );
           el.grosorVisual = Math.max(0.5, Math.min(4, distancia / 11));
         }
-      } else if (['detencion', 'flechaVial', 'dobleAmarilla'].includes(el.tipo)) {
+      } else if (['detencion', 'flechaVial', 'dobleAmarilla', 'marcaCarril'].includes(el.tipo)) {
         const dimension = dimensionCroquisArrastrada.dimension;
         let valor = 1;
         if (el.tipo === 'detencion') {
           valor = dimension === 'largo' ? Math.abs(local.y) / 32 : Math.abs(local.x) / 8;
         } else if (el.tipo === 'flechaVial') {
           valor = dimension === 'largo' ? Math.abs(local.x) / 38 : Math.abs(local.y) / 15;
-        } else {
+        } else if (el.tipo === 'dobleAmarilla') {
           valor = dimension === 'largo' ? Math.abs(local.x) / 48 : Math.abs(local.y) / 9;
+        } else if (el.tipo === 'marcaCarril') {
+          valor = dimension === 'largo' ? Math.abs(local.x) / 50 : Math.abs(local.y) / 9;
         }
         el[dimension === 'largo' ? 'largoVisual' : 'anchoVisual'] =
           limitarDimensionDirectaCroquis(valor);
