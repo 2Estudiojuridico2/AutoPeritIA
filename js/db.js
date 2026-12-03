@@ -1,6 +1,78 @@
 // ==========================================
 // 4. BASE DE DATOS LOCAL (INDEXEDDB) Y SYNC
 // ==========================================
+
+let identidadPericiaActual = null;
+
+function generarIdentificadorPericia() {
+  const cryptoApi = window.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return 'peritia-' + cryptoApi.randomUUID();
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    return 'peritia-' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  return 'peritia-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
+}
+
+function obtenerClaveNaturalPericia(registro) {
+  if (!registro) return null;
+  const numero = String(registro.numInforme || '').trim().toLocaleUpperCase('es-AR').replace(/\s+/g, ' ');
+  const sumario = String(registro.sumario || '').trim().toLocaleUpperCase('es-AR').replace(/\s+/g, ' ');
+  const fecha = String(registro.fechaInformeInput || '').trim();
+  const anio = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha.slice(0, 4) : '';
+  if (!numero || !sumario || !anio) return null;
+  return numero + '|' + sumario + '|' + anio;
+}
+
+function obtenerIdentidadLegadaPericia(registro) {
+  const clave = obtenerClaveNaturalPericia(registro);
+  if (!clave || registro?.id == null) return null;
+  return 'legado:' + encodeURIComponent(String(registro.id)) + ':' + encodeURIComponent(clave);
+}
+
+function obtenerFirmaPericia(registro) {
+  const vehiculos = Array.isArray(registro?.vehiculosList)
+    ? registro.vehiculosList.map(v => [String(v?.tipo || ''), String(v?.marcaModelo || ''), String(v?.dominio || '')])
+    : [];
+  const fotos = Array.isArray(registro?.fotos)
+    ? registro.fotos.map(f => [String(f?.id ?? ''), String(f?.sectorToma || ''), String(f?.vehiculoId || ''), String(f?.epigrafe || '')])
+    : [];
+  return JSON.stringify([
+    String(registro?.numInforme || ''), String(registro?.sumario || ''),
+    String(registro?.fechaInformeInput || ''), String(registro?.comisaria || ''),
+    String(registro?.caratula || ''), String(registro?.lugarHecho || ''),
+    vehiculos, fotos, Array.isArray(registro?.croquisElementos) ? registro.croquisElementos.length : 0,
+    Boolean(registro?.croquisFijadoDataUrl)
+  ]);
+}
+
+function mismaIdentidadPericia(a, b) {
+  if (!a || !b) return false;
+  const identidadA = String(a.identidadRegistro || '');
+  const identidadB = String(b.identidadRegistro || '');
+  const claveA = obtenerClaveNaturalPericia(a);
+  const claveB = obtenerClaveNaturalPericia(b);
+  if (identidadA && identidadB) {
+    if (identidadA === identidadB) return true;
+    if (identidadA.startsWith('legado:') && identidadB.startsWith('legado:') && claveA && claveA === claveB) return true;
+    return false;
+  }
+  if (claveA && claveB) return claveA === claveB;
+  return String(a.id) === String(b.id) && obtenerFirmaPericia(a) === obtenerFirmaPericia(b);
+}
+
+function crearCopiaConflictoPericia(registro, idOrigen) {
+  const nuevoId = generarIdentificadorPericia();
+  return {
+    ...registro,
+    id: nuevoId,
+    identidadRegistro: nuevoId,
+    idConflictoOrigen: String(idOrigen),
+    firmaConflictoOrigen: obtenerFirmaPericia(registro),
+    estadoSync: 'Conflicto de identidad: copia preservada para revisión'
+  };
+}
 const requestDB = indexedDB.open("PericiasVialesCABA_DB", 1);
 requestDB.onupgradeneeded = (e) => {
   db = e.target.result;
@@ -48,6 +120,7 @@ async function sincronizarAhora(silencioso = false) {
   const locales = await new Promise(resolve => {
     const req = tx.objectStore("informes").getAll();
     req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => resolve([]);
   });
 
   if (!cfg.url || !cfg.sala) {
@@ -56,7 +129,7 @@ async function sincronizarAhora(silencioso = false) {
   }
 
   try {
-    const getResp = await fetch(`${cfg.url}?sala=${encodeURIComponent(cfg.sala)}`);
+    const getResp = await fetch(cfg.url + '?sala=' + encodeURIComponent(cfg.sala));
     let remotos = [];
     if (getResp.ok) {
       const dataRemota = await getResp.json();
@@ -64,26 +137,78 @@ async function sincronizarAhora(silencioso = false) {
     }
 
     const mapaFusion = new Map();
-    locales.forEach(item => mapaFusion.set(String(item.id), item));
+    locales.forEach(item => {
+      if (item && item.id != null) mapaFusion.set(String(item.id), item);
+    });
 
-    remotos.forEach(rem => {
+    remotos.forEach(remOriginal => {
+      if (!remOriginal || remOriginal.id == null) return;
+      const rem = { ...remOriginal };
       const key = String(rem.id);
       const loc = mapaFusion.get(key);
-      if (!loc) {
-        mapaFusion.set(key, { ...rem, estadoSync: 'Sincronizado (PC/Móvil)' });
-      } else {
-        const tsLoc = loc.actualizadoEn || 0;
-        const tsRem = rem.actualizadoEn || 0;
-        if (tsRem > tsLoc) {
-          mapaFusion.set(key, { ...rem, estadoSync: 'Actualizado desde remoto' });
+
+      const copiaConflictoExistente = Array.from(mapaFusion.values()).find(item =>
+        String(item.idConflictoOrigen ?? '') === key
+      );
+      if (copiaConflictoExistente) {
+        if ((rem.actualizadoEn || 0) > (copiaConflictoExistente.actualizadoEn || 0)) {
+          mapaFusion.set(String(copiaConflictoExistente.id), {
+            ...rem,
+            id: copiaConflictoExistente.id,
+            identidadRegistro: copiaConflictoExistente.identidadRegistro,
+            idConflictoOrigen: key,
+            firmaConflictoOrigen: obtenerFirmaPericia(rem),
+            estadoSync: 'Conflicto de identidad: copia preservada para revisión'
+          });
         }
+        return;
       }
+
+      if (!loc) {
+        const mismaPericia = Array.from(mapaFusion.values()).find(item => mismaIdentidadPericia(item, rem));
+        if (mismaPericia) {
+          const identidad = mismaPericia.identidadRegistro ||
+            rem.identidadRegistro || obtenerIdentidadLegadaPericia(mismaPericia) ||
+            obtenerIdentidadLegadaPericia(rem);
+          if ((rem.actualizadoEn || 0) > (mismaPericia.actualizadoEn || 0)) {
+            mapaFusion.set(String(mismaPericia.id), {
+              ...rem, id: mismaPericia.id, identidadRegistro: identidad || undefined,
+              estadoSync: 'Actualizado desde remoto'
+            });
+          } else if (identidad && !mismaPericia.identidadRegistro) {
+            mapaFusion.set(String(mismaPericia.id), { ...mismaPericia, identidadRegistro: identidad });
+          }
+          return;
+        }
+        const identidadRemota = rem.identidadRegistro || obtenerIdentidadLegadaPericia(rem);
+        mapaFusion.set(key, identidadRemota ? { ...rem, identidadRegistro: identidadRemota } : rem);
+        return;
+      }
+
+      if (mismaIdentidadPericia(loc, rem)) {
+        const identidad = loc.identidadRegistro || rem.identidadRegistro ||
+          obtenerIdentidadLegadaPericia(loc) || obtenerIdentidadLegadaPericia(rem);
+        if ((rem.actualizadoEn || 0) > (loc.actualizadoEn || 0)) {
+          mapaFusion.set(key, { ...rem, identidadRegistro: identidad || undefined, estadoSync: 'Actualizado desde remoto' });
+        } else if (identidad && !loc.identidadRegistro) {
+          mapaFusion.set(key, { ...loc, identidadRegistro: identidad });
+        }
+        return;
+      }
+
+      const copia = crearCopiaConflictoPericia(rem, rem.id);
+      mapaFusion.set(String(copia.id), copia);
     });
 
     const fusionados = Array.from(mapaFusion.values());
     const txW = db.transaction(["informes"], "readwrite");
-    const storeW = txW.objectStore("informes");
-    fusionados.forEach(item => storeW.put(item));
+    await new Promise((resolve, reject) => {
+      txW.oncomplete = () => resolve(true);
+      txW.onerror = () => reject(txW.error || new Error('No se pudo confirmar la fusión local.'));
+      txW.onabort = () => reject(txW.error || new Error('La fusión local fue cancelada.'));
+      const storeW = txW.objectStore("informes");
+      fusionados.forEach(item => storeW.put(item));
+    });
 
     await fetch(cfg.url, {
       method: 'POST',
@@ -93,9 +218,10 @@ async function sincronizarAhora(silencioso = false) {
 
     actualizarContadorBD();
     renderizarBD();
-    if (!silencioso) alert('Sincronización completada.');
+    if (!silencioso) alert('Sincronización completada. Los conflictos de identidad se conservaron como copias separadas para revisión.');
   } catch (e) {
-    if (!silencioso) alert('No se pudo conectar al endpoint remoto; los datos siguen seguros en tu base local.');
+    console.error('Error de sincronización:', e);
+    if (!silencioso) alert('No se pudo completar la sincronización. Los datos locales se conservaron; revisá la conexión y volvé a intentar.');
   }
 }
 
@@ -106,8 +232,10 @@ async function guardarEnBD(silencioso = false) {
   }
 
   const ahoraTs = Date.now();
+  const idRegistro = informeActualId == null ? generarIdentificadorPericia() : informeActualId;
   const registro = {
-    id: informeActualId || ahoraTs,
+    id: idRegistro,
+    identidadRegistro: identidadPericiaActual || (informeActualId == null ? idRegistro : null),
     actualizadoEn: ahoraTs,
     origen: detectarOrigenDispositivo(),
     estadoSync: detectarOrigenDispositivo().includes('Móvil') ? 'Borrador de campo' : 'Revisado en PC',
@@ -139,6 +267,7 @@ async function guardarEnBD(silencioso = false) {
     croquisZoom: Number(document.getElementById('zoomCroquisControl')?.value || 1),
     croquisFijadoDataUrl: croquisFijadoDataUrl
   };
+  if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
   try {
     const tx = db.transaction(["informes"], "readwrite");
@@ -153,6 +282,7 @@ async function guardarEnBD(silencioso = false) {
 
     // El identificador solo queda asignado después de confirmar la escritura.
     informeActualId = registro.id;
+    identidadPericiaActual = registro.identidadRegistro || null;
     actualizarContadorBD();
     if (!silencioso) alert('Informe guardado en la base local.');
     return true;
@@ -206,10 +336,12 @@ function renderizarBD() {
           <p>${escapeHTML(r.fechaGuardado)} | ${escapeHTML(r.origen || 'Dispositivo')} | ${escapeHTML(r.lugarHecho || 'Sin ubicación')} | 📷 ${r.fotos?.length || 0} fotos | 🗺️ ${(r.croquisElementos?.length || 0) + (r.croquisFijadoDataUrl ? 1 : 0)} marcas</p>
         </div>
         <div style="display:flex; gap:8px;">
-          <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" onclick="cargarDesdeBD(${r.id})">Abrir</button>
-          <button type="button" class="btn-danger" onclick="eliminarDeBD(${r.id})">Eliminar</button>
+          <button type="button" class="btn-primary" style="padding:6px 12px; font-size:0.82rem; min-width:auto;" data-accion-registro="abrir">Abrir</button>
+          <button type="button" class="btn-danger" data-accion-registro="eliminar">Eliminar</button>
         </div>
       `;
+      div.querySelector('[data-accion-registro="abrir"]').addEventListener('click', () => cargarDesdeBD(r.id));
+      div.querySelector('[data-accion-registro="eliminar"]').addEventListener('click', () => eliminarDeBD(r.id));
       lista.appendChild(div);
     });
   };
@@ -237,6 +369,7 @@ function cargarDesdeBD(id) {
     };
 
     informeActualId = r.id;
+    identidadPericiaActual = r.identidadRegistro || obtenerIdentidadLegadaPericia(r) || null;
     establecerValor('numInforme', r.numInforme);
     establecerValor('sumario', r.sumario);
     establecerValor('comisaria', r.comisaria);
@@ -314,6 +447,7 @@ function eliminarDeBD(id) {
 function nuevoInforme() {
   // Desvincular el nuevo expediente de cualquier registro anterior.
   informeActualId = null;
+  identidadPericiaActual = null;
   textoEditadoManualmente = false;
 
   // Limpiar datos propios del expediente.
@@ -450,9 +584,7 @@ function importarBackupJSON(event) {
       const estructuraValida = Array.isArray(datos) && datos.every(item =>
         item && typeof item === 'object' && !Array.isArray(item) &&
         esIdValido(item.id) &&
-        (item.fotos === undefined || (
-          Array.isArray(item.fotos) && item.fotos.every(esFotoValida)
-        )) &&
+        (item.fotos === undefined || (Array.isArray(item.fotos) && item.fotos.every(esFotoValida))) &&
         (item.vehiculosList === undefined || Array.isArray(item.vehiculosList)) &&
         (item.croquisElementos === undefined || Array.isArray(item.croquisElementos))
       );
@@ -468,21 +600,69 @@ function importarBackupJSON(event) {
       return;
     }
 
+    let importados = 0;
+    let actualizados = 0;
+    let conflictos = 0;
     try {
       const tx = db.transaction(["informes"], "readwrite");
       const store = tx.objectStore("informes");
-      datos.forEach(item => {
-        store.put({ ...item, estadoSync: item.estadoSync || 'Importado en PC' });
-      });
+      const reqExistentes = store.getAll();
+
+      reqExistentes.onsuccess = () => {
+        const existentes = reqExistentes.result || [];
+        datos.forEach(itemOriginal => {
+          const item = { ...itemOriginal };
+          const firma = obtenerFirmaPericia(item);
+
+          const copiaConflicto = existentes.find(registro =>
+            String(registro.idConflictoOrigen ?? '') === String(item.id) &&
+            registro.firmaConflictoOrigen === firma
+          );
+          if (copiaConflicto) return;
+
+          const mismoRegistro = existentes.find(registro => mismaIdentidadPericia(registro, item));
+          if (mismoRegistro) {
+            if ((item.actualizadoEn || 0) > (mismoRegistro.actualizadoEn || 0)) {
+              const identidad = mismoRegistro.identidadRegistro ||
+                item.identidadRegistro || obtenerIdentidadLegadaPericia(mismoRegistro) ||
+                obtenerIdentidadLegadaPericia(item);
+              store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
+              actualizados++;
+            }
+            return;
+          }
+
+          const mismoId = existentes.find(registro => String(registro.id) === String(item.id));
+          if (mismoId) {
+            const copia = crearCopiaConflictoPericia(item, item.id);
+            store.put(copia);
+            existentes.push(copia);
+            conflictos++;
+            return;
+          }
+
+          item.identidadRegistro = item.identidadRegistro || obtenerIdentidadLegadaPericia(item) || undefined;
+          store.put(item);
+          existentes.push(item);
+          importados++;
+        });
+      };
+
+      reqExistentes.onerror = () => {
+        console.error('No se pudieron consultar los registros antes de importar:', reqExistentes.error);
+        try { tx.abort(); } catch (err) {}
+      };
       tx.oncomplete = () => {
         actualizarContadorBD();
         renderizarBD();
-        alert(`Se importaron ${datos.length} informes correctamente.`);
+        alert('Respaldo procesado: ' + importados + ' nuevos, ' + actualizados +
+          ' actualizados y ' + conflictos +
+          ' conflictos conservados como copias separadas. No se sobrescribieron expedientes de identidad distinta.');
         event.target.value = '';
       };
       tx.onerror = () => {
         console.error('Error al importar el respaldo:', tx.error);
-        alert('No se pudo completar la importación. La base local no confirmó los cambios.');
+        alert('No se pudo completar la importación. La base local no confirmó todos los cambios.');
         event.target.value = '';
       };
       tx.onabort = () => {
