@@ -283,7 +283,7 @@
           <input id="zoomCroquisControl" type="range" min="0.7" max="5" step="0.05" value="1" oninput="establecerZoomCalzada(this.value)" aria-label="Nivel de zoom del trazado">
           <button type="button" class="btn-voice" onclick="establecerZoomCalzada(zoomCroquisVial*1.15)" aria-label="Acercar">+</button>
           <output id="zoomCroquisValor">100%</output>
-          <small>Rango 70–500 %. Acerca o aleja toda la vista del croquis sin modificar las coordenadas ni repetir la importación.</small>
+          <small>Rango 70–500 %. Acercá o alejá la vista sin modificar coordenadas. Con el plano ampliado, mové dos dedos juntos para recorrerlo.</small>
         </div>
         <div id="mapaBaseCABA"></div>
         <div class="btn-group">
@@ -504,7 +504,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
 <script src="./js/core.js?v=20261201-vehiculo-activo-capturas"></script>
-<script src="./js/croquis.js?v=20261202-scroll-tactil-1"></script>
+<script src="./js/croquis.js?v=20261202-pan-tactil-1"></script>
 <script src="./js/export.js?v=20261201-vehiculo-activo-capturas"></script>
 <script src="./js/db.js?v=20261201-backup-validado"></script>
 
