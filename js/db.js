@@ -588,15 +588,15 @@ async function exportarPericiaIndividual(id) {
     const jsonStr = JSON.stringify([registro], null, 2);
     const limpiarNombre = valor => String(valor || '')
       .normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9_-]+/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 48) || 'sin-dato';
 
     const fecha = String(registro.fechaInformeInput || '');
-    const anioFecha = fecha.match(/^\\d{4}/)?.[0];
-    const anioGuardado = String(registro.fechaGuardado || '').match(/\\b(?:19|20)\\d{2}\\b/)?.[0];
+    const anioFecha = fecha.match(/^\d{4}/)?.[0];
+    const anioGuardado = String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0];
     const anio = anioFecha || anioGuardado || 'sin-anio';
     const cop = limpiarNombre(registro.numInforme || 'sin-cop');
     const sumario = limpiarNombre(registro.sumario || 'sin-sumario');
