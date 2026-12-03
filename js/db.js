@@ -136,7 +136,9 @@ async function verificarSelloIntegridadPericia(registroSellado) {
 
   if (sello.version !== 1 || sello.algoritmo !== 'SHA-256' ||
       typeof sello.huella !== 'string' || !/^[a-f0-9]{64}$/i.test(sello.huella) ||
-      sello.registroId == null || typeof sello.identidadRegistro !== 'string') {
+      sello.registroId == null || typeof sello.identidadRegistro !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(sello, 'claveExpediente') ||
+      !(sello.claveExpediente === null || typeof sello.claveExpediente === 'string')) {
     throw new Error('El sello de integridad está incompleto o tiene un formato desconocido.');
   }
 
