@@ -97,10 +97,10 @@ function obtenerPreferenciasCasoActual() {
   const porPagina = leer('fotosPorPagina')?.value || '6';
   const alto = Number(leer('altoFotoMM')?.value || 50);
   const columnas = leer('columnasFoto')?.value || '2';
-  const nivel = ['simple', 'intermedio', 'pericial'].includes(window.nivelDetalleCroquis)
-    ? window.nivelDetalleCroquis
-    : (typeof nivelDetalleCroquis !== 'undefined' && ['simple', 'intermedio', 'pericial'].includes(nivelDetalleCroquis)
-      ? nivelDetalleCroquis : 'simple');
+  const nivel = typeof nivelDetalleCroquis !== 'undefined' &&
+    ['simple', 'intermedio', 'pericial'].includes(nivelDetalleCroquis)
+    ? nivelDetalleCroquis
+    : 'simple';
   const orientacion = leer('croquisOrientacion')?.value || 'portrait';
   const papel = leer('croquisPapel')?.value || 'A4';
   const zoom = Number(leer('zoomCroquisControl')?.value || 1);
@@ -122,7 +122,8 @@ function obtenerPreferenciasCasoActual() {
 }
 
 function aplicarPreferenciasCaso(preferencias) {
-  if (!preferencias || typeof preferencias !== 'object' || Array.isArray(preferencias)) return false;
+  if (!preferencias || typeof preferencias !== 'object' || Array.isArray(preferencias) ||
+      Number(preferencias.version) !== 1) return false;
   const foto = preferencias.fotografias || {};
   const croquis = preferencias.croquis || {};
   const establecer = (id, valor, permitidos) => {
