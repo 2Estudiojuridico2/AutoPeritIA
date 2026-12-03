@@ -496,9 +496,24 @@ function cargarDesdeBD(id) {
     croquisFijadoDataUrl = r.croquisFijadoDataUrl || null;
 
     if (typeof establecerZoomCalzada === 'function') establecerZoomCalzada(r.croquisZoom ?? 1);
-    // Los registros nuevos restauran sus preferencias propias; los antiguos conservan
-    // el comportamiento histórico y no reciben preferencias globales de otro expediente.
-    if (r.preferenciasCaso) aplicarPreferenciasCaso(r.preferenciasCaso);
+    // Restaurar las preferencias propias del expediente. Los registros antiguos,
+    // anteriores a este bloque, reciben valores neutros y conservan sus datos históricos
+    // de orientación, papel y zoom, sin heredar preferencias del expediente abierto antes.
+    const preferenciasAplicadas = r.preferenciasCaso
+      ? aplicarPreferenciasCaso(r.preferenciasCaso)
+      : false;
+    if (!preferenciasAplicadas) {
+      aplicarPreferenciasCaso({
+        version: 1,
+        fotografias: { porPagina: '6', altoMM: 50, columnas: '2' },
+        croquis: {
+          nivelDetalle: 'simple',
+          orientacion: r.croquisOrientacion ?? 'portrait',
+          papel: r.croquisPapel ?? 'A4',
+          zoom: r.croquisZoom ?? 1
+        }
+      });
+    }
     if (typeof actualizarFichaCroquis === 'function') actualizarFichaCroquis();
     if (typeof actualizarIndicadorZoomCroquis === 'function') actualizarIndicadorZoomCroquis();
     if (typeof dibujarCroquis === 'function') dibujarCroquis();
