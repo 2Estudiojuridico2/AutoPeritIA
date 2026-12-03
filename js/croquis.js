@@ -1730,7 +1730,7 @@ function localizarControlRotacionCroquis(pt) {
 
 
 function localizarExtremoCotaEnPunto(pt) {
-  const tolerancia=Math.max(2,12/zoomCroquisVial);
+  const tolerancia = Math.max(2.5, 14 / zoomCroquisVial);
   for(let i=elementosCroquis.length-1;i>=0;i--){
     const el=elementosCroquis[i]; if(el.tipo!=='cota')continue;
     const ang=(Number(el.rotacion)||0)*Math.PI/180,escala=obtenerEscalaVisualCroquis(el);
@@ -1777,6 +1777,94 @@ function actualizarEscalaVisualSeleccionada(valor) {
   if (out) out.textContent = porcentaje + '%';
 
   dibujarCroquis();
+}
+
+function limitarDimensionDirectaCroquis(valor, minimo = 0.4, maximo = 3.5) {
+  return Math.max(minimo, Math.min(maximo, Number(valor) || 1));
+}
+
+function obtenerPuntoLocalElementoCroquis(el, puntoGlobal) {
+  const angulo = -((Number(el.rotacion) || 0) * Math.PI / 180);
+  const escala = obtenerEscalaVisualCroquis(el);
+  const dx = puntoGlobal.x - Number(el.x || 0);
+  const dy = puntoGlobal.y - Number(el.y || 0);
+  return {
+    x: (dx * Math.cos(angulo) - dy * Math.sin(angulo)) / escala,
+    y: (dx * Math.sin(angulo) + dy * Math.cos(angulo)) / escala
+  };
+}
+
+function obtenerControlesDimensionCroquis(el) {
+  if (!el) return [];
+  if (el.tipo === 'flecha') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 35 * largo, y: 0, color: '#0369a1' },
+      { dimension: 'ancho', x: 0, y: 11 * ancho, color: '#7c3aed' }
+    ];
+  }
+  if (el.tipo === 'senda') {
+    const largo = limitarDimensionDirectaCroquis(el.largoVisual);
+    const ancho = limitarDimensionDirectaCroquis(el.anchoVisual);
+    return [
+      { dimension: 'largo', x: 45 * largo, y: 0, color: '#0369a1' },
+      { dimension: 'ancho', x: 0, y: 24 * ancho, color: '#7c3aed' }
+    ];
+  }
+  if (el.tipo === 'linea') {
+    const dx = Number(el.x2) - Number(el.x);
+    const dy = Number(el.y2) - Number(el.y);
+    const longitud = Math.hypot(dx, dy);
+    if (longitud < 0.001) return [];
+    const grosor = Math.max(0.5, Math.min(4, Number(el.grosorVisual) || 1));
+    const normalX = -dy / longitud;
+    const normalY = dx / longitud;
+    return [{
+      dimension: 'ancho',
+      x: dx / 2 + normalX * 11 * grosor,
+      y: dy / 2 + normalY * 11 * grosor,
+      color: '#7c3aed'
+    }];
+  }
+  return [];
+}
+
+function dibujarAsaDimensionCroquis(ctx, x, y, color, escalaSimbolo = 1) {
+  const radio = 6.5 / Math.max(0.5, escalaSimbolo);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radio, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 2 / Math.max(0.5, escalaSimbolo);
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, radio * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function dibujarControlesDimensionCroquis(ctx, el, escalaSimbolo = 1) {
+  obtenerControlesDimensionCroquis(el).forEach(control => {
+    dibujarAsaDimensionCroquis(ctx, control.x, control.y, control.color, escalaSimbolo);
+  });
+}
+
+function localizarControlDimensionCroquis(pt) {
+  const idx = elementoSeleccionadoIdx;
+  const el = elementosCroquis[idx];
+  if (!el || !['flecha', 'senda', 'linea'].includes(el.tipo)) return null;
+
+  const local = obtenerPuntoLocalElementoCroquis(el, pt);
+  const escala = obtenerEscalaVisualCroquis(el);
+  const tolerancia = Math.max(3, 13 / (zoomCroquisVial * escala));
+  const control = obtenerControlesDimensionCroquis(el)
+    .find(item => Math.hypot(local.x - item.x, local.y - item.y) <= tolerancia);
+
+  return control ? { idx, dimension: control.dimension } : null;
 }
 
 function localizarExtremoLineaEnPunto(pt) {
@@ -1995,6 +2083,7 @@ function inicializarEventosCanvas() {
 
   let extremoCotaArrastrado = null;
   let extremoLineaArrastrado = null;
+  let dimensionCroquisArrastrada = null;
   let verticeViaArrastrado = null;
   let rotandoElementoIdx = -1;
   let anguloInicialGiro = 0;
@@ -2329,6 +2418,16 @@ function inicializarEventosCanvas() {
       }
     }
 
+    // Las asas de dimensión se toman directamente sobre el objeto seleccionado.
+    const controlDimension = localizarControlDimensionCroquis(pt);
+    if (controlDimension) {
+      dimensionCroquisArrastrada = controlDimension;
+      canvas.style.cursor = 'grabbing';
+      canvas.setPointerCapture(e.pointerId);
+      dibujarCroquis();
+      return;
+    }
+
     // El asa circular superior permite girar el objeto arrastrando el puntero.
     const controlRotacion = localizarControlRotacionCroquis(pt);
     if (controlRotacion) {
@@ -2433,6 +2532,43 @@ function inicializarEventosCanvas() {
   }
 
   function onMove(e) {
+    if (dimensionCroquisArrastrada) {
+      e.preventDefault();
+      const punto = getCanvasCoords(e);
+      const el = elementosCroquis[dimensionCroquisArrastrada.idx];
+      if (!punto || !el) return;
+
+      const local = obtenerPuntoLocalElementoCroquis(el, punto);
+      if (el.tipo === 'flecha') {
+        if (dimensionCroquisArrastrada.dimension === 'largo') {
+          el.largoVisual = limitarDimensionDirectaCroquis(local.x / 35);
+        } else {
+          el.anchoVisual = limitarDimensionDirectaCroquis(Math.abs(local.y) / 11);
+        }
+      } else if (el.tipo === 'senda') {
+        if (dimensionCroquisArrastrada.dimension === 'largo') {
+          el.largoVisual = limitarDimensionDirectaCroquis(local.x / 45);
+        } else {
+          el.anchoVisual = limitarDimensionDirectaCroquis(Math.abs(local.y) / 24);
+        }
+      } else if (el.tipo === 'linea' && dimensionCroquisArrastrada.dimension === 'ancho') {
+        const dx = Number(el.x2) - Number(el.x);
+        const dy = Number(el.y2) - Number(el.y);
+        const longitud = Math.hypot(dx, dy);
+        if (longitud > 0.001) {
+          const normalX = -dy / longitud;
+          const normalY = dx / longitud;
+          const distancia = Math.abs(
+            (local.x - dx / 2) * normalX +
+            (local.y - dy / 2) * normalY
+          );
+          el.grosorVisual = Math.max(0.5, Math.min(4, distancia / 11));
+        }
+      }
+      dibujarCroquis();
+      return;
+    }
+
     if (rotandoElementoIdx >= 0) {
       e.preventDefault();
       const p = getCanvasCoords(e);
@@ -2561,6 +2697,7 @@ function inicializarEventosCanvas() {
   }
 
   function onUp(e) {
+    dimensionCroquisArrastrada = null;
     extremoCotaArrastrado = null;
     extremoLineaArrastrado = null;
     verticeViaArrastrado = null;
@@ -2897,8 +3034,13 @@ function dibujarPeaton(ctx, el) {
 }
 
 function dibujarFlecha(ctx, el) {
-  ctx.strokeStyle = '#059669';
-  ctx.fillStyle = '#059669';
+  const escalaLargo = Math.max(0.4, Math.min(3.5, Number(el.largoVisual) || 1));
+  const escalaAncho = Math.max(0.4, Math.min(3.5, Number(el.anchoVisual) || 1));
+
+  ctx.save();
+  ctx.scale(escalaLargo, escalaAncho);
+  ctx.strokeStyle = '#047857';
+  ctx.fillStyle = '#047857';
   ctx.lineWidth = 3;
 
   ctx.beginPath();
@@ -2912,10 +3054,12 @@ function dibujarFlecha(ctx, el) {
   ctx.lineTo(18, 8);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 
   ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText(el.texto, 0, -13);
+  ctx.fillStyle = '#064e3b';
+  ctx.fillText(el.texto || '', 0, -13 * escalaAncho);
 }
 
 function dibujarVestigio(ctx, el) {
@@ -2970,14 +3114,19 @@ function dibujarCota(ctx, el) {
   ctx.textBaseline = 'middle';
   ctx.fillText(etiqueta, mx, my - 16);
 
-  // Asas visibles para indicar que ambos extremos son editables.
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#6d28d9';
+  // Asas de edición directa: mayor tamaño y contraste para mouse y pantalla táctil.
   [ [ax, ay], [bx, by] ].forEach(([x, y]) => {
     ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#5b21b6';
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#5b21b6';
+    ctx.fill();
   });
   ctx.restore();
 }
@@ -3051,9 +3200,20 @@ function dibujarCartel(ctx, el) {
   }
   ctx.restore();
 }
-function dibujarSendaPeatonal(ctx) {
-  ctx.save();ctx.fillStyle='#ffffff';ctx.strokeStyle='#d1d5db';ctx.lineWidth=0.8;
-  for(let i=0;i<8;i++){const x=-39+i*11;ctx.fillRect(x,-19,6,38);ctx.strokeRect(x,-19,6,38);}ctx.restore();
+function dibujarSendaPeatonal(ctx, el = {}) {
+  const escalaLargo = Math.max(0.4, Math.min(3.5, Number(el.largoVisual) || 1));
+  const escalaAncho = Math.max(0.4, Math.min(3.5, Number(el.anchoVisual) || 1));
+  ctx.save();
+  ctx.scale(escalaLargo, escalaAncho);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 8; i++) {
+    const x = -39 + i * 11;
+    ctx.fillRect(x, -19, 6, 38);
+    ctx.strokeRect(x, -19, 6, 38);
+  }
+  ctx.restore();
 }
 function dibujarLineaDetencion(ctx) {
   ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(0,24);ctx.stroke();ctx.restore();
@@ -3624,7 +3784,7 @@ function dibujarPlantillaVial(ctx, el) {
 function dibujarLinea(ctx, el) {
   ctx.save();
   ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.5 * Math.max(0.5, Math.min(4, Number(el.grosorVisual) || 1));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -4046,7 +4206,7 @@ function dibujarCroquis() {
         dibujarLinea(ctx, el);
         break;
 
-      case 'senda': dibujarSendaPeatonal(ctx); break;
+      case 'senda': dibujarSendaPeatonal(ctx, el); break;
       case 'detencion': dibujarLineaDetencion(ctx); break;
       case 'flechaVial': dibujarFlechaVial(ctx); break;
       case 'dobleAmarilla': dibujarDobleAmarilla(ctx); break;
@@ -4091,7 +4251,13 @@ function dibujarCroquis() {
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx, dy); ctx.stroke();
         // El contexto ya está trasladado y rotado al sistema local de la línea.
         [[0, 0], [dx, dy]].forEach(([x, y]) => {
-          ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#0369a1';
+          ctx.stroke();
         });
       } else if (el.tipo === 'plantillaVial') {
         const escalaLargo = Math.max(0.5, Math.min(2, Number(el.largoVisual) || 1));
@@ -4099,7 +4265,10 @@ function dibujarCroquis() {
         ctx.strokeRect(-165 * escalaLargo, -165 * Math.max(escalaLargo, escalaAncho), 330 * escalaLargo, 330 * Math.max(escalaLargo, escalaAncho));
       } else ctx.strokeRect(-45, -30, 90, 60);
       ctx.setLineDash([]);
-      if (esPrincipal) dibujarControlRotacionCroquis(ctx, el, escalaSimbolo);
+      if (esPrincipal) {
+        dibujarControlRotacionCroquis(ctx, el, escalaSimbolo);
+        dibujarControlesDimensionCroquis(ctx, el, escalaSimbolo);
+      }
     }
 
     ctx.restore();
