@@ -3216,13 +3216,66 @@ function dibujarSendaPeatonal(ctx, el = {}) {
   ctx.restore();
 }
 function dibujarLineaDetencion(ctx) {
-  ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(0,24);ctx.stroke();ctx.restore();
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(0, -24);
+  ctx.lineTo(0, 24);
+  // Contorno oscuro: mantiene visible la marca sobre la hoja blanca.
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  // Núcleo blanco: conserva el código visual vial sobre el pavimento.
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.restore();
 }
 function dibujarFlechaVial(ctx) {
-  ctx.save();ctx.strokeStyle='#ffffff';ctx.fillStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-28,0);ctx.lineTo(25,0);ctx.stroke();ctx.beginPath();ctx.moveTo(9,-13);ctx.lineTo(26,0);ctx.lineTo(9,13);ctx.closePath();ctx.fill();ctx.restore();
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Eje con doble trazo para mantener contraste en pavimento y hoja blanca.
+  ctx.beginPath();
+  ctx.moveTo(-28, 0);
+  ctx.lineTo(25, 0);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Punta blanca con borde oscuro: no desaparece sobre fondos claros.
+  ctx.beginPath();
+  ctx.moveTo(9, -13);
+  ctx.lineTo(26, 0);
+  ctx.lineTo(9, 13);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2.2;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 function dibujarDobleAmarilla(ctx) {
-  ctx.save();ctx.strokeStyle='#facc15';ctx.lineWidth=2.5;[-4,4].forEach(y=>{ctx.beginPath();ctx.moveTo(-40,y);ctx.lineTo(40,y);ctx.stroke();});ctx.restore();
+  ctx.save();
+  ctx.lineCap = 'butt';
+  [-4, 4].forEach(y => {
+    ctx.beginPath();
+    ctx.moveTo(-40, y);
+    ctx.lineTo(40, y);
+    // Borde oscuro para distinguir amarillo sobre el fondo blanco.
+    ctx.strokeStyle = '#854d0e';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  });
+  ctx.restore();
 }
 function limitarDesplazamientoVistaCroquis(canvas = obtenerElemento('canvasCroquis')) {
   if (!canvas || zoomCroquisVial <= 1.001) {
@@ -3756,8 +3809,8 @@ function dibujarPlantillaVial(ctx, el) {
     ctx.stroke();
   });
 
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.8;
   ctx.setLineDash([8, 7]);
   marcas.forEach(m => {
     ctx.beginPath();
