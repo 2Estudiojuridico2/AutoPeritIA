@@ -295,6 +295,19 @@
       <!-- Herramientas de fijación, cotas y cartelería -->
       <div class="croquis-toolbar">
         <label style="color:#60a5fa; font-weight:700;">2. Elementos, Vestigios, Cotas y Cartelería Vial</label>
+        <div style="display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin:8px 0 10px; padding:10px; border:1px solid var(--border); border-radius:8px; background:rgba(15,23,42,.28);">
+          <div style="flex:1 1 220px; min-width:190px;">
+            <label for="nivelDetalleCroquis">Nivel de detalle del croquis:</label>
+            <select id="nivelDetalleCroquis" onchange="configurarNivelDetalleCroquis(this.value)" style="width:100%;">
+              <option value="simple" selected>Simple — elementos esenciales</option>
+              <option value="intermedio">Intermedio — cotas, trayectorias y motocicletas</option>
+              <option value="pericial">Pericial — biblioteca completa de vehículos y elementos técnicos</option>
+            </select>
+          </div>
+          <div id="estadoNivelCroquis" role="status" aria-live="polite" style="flex:2 1 260px; align-self:center; color:var(--muted); font-size:0.82rem;">
+            Simple: croquis básico de ubicación y elementos principales.
+          </div>
+        </div>
         <div class="tool-row">
           <button type="button" class="tool-btn active" id="tool-mover" onclick="seleccionarHerramienta('mover', this)">✋ Mover / Arrastrar</button>
           <button type="button" class="tool-btn" id="tool-vehiculo" onclick="seleccionarHerramienta('vehiculo', this)">🚗 Automóvil (V1, V2...)</button>
@@ -509,7 +522,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/konva@10.10.0/konva.min.js"></script>
 <script src="./js/core.js?v=20261201-vehiculo-activo-capturas"></script>
-<script src="./js/croquis.js?v=20261202-vehiculos-formas-2"></script>
+<script src="./js/croquis.js?v=20261202-nivel-croquis-selector-1"></script>
 <script src="./js/export.js?v=20261201-vehiculo-activo-capturas"></script>
 <script src="./js/db.js?v=20261201-backup-validado"></script>
 
