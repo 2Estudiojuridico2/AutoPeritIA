@@ -715,41 +715,6 @@ function nuevoInforme() {
   actualizarNotaElevacion();
 }
 
-function construirHTMLCuerpoInformeDesdeTextoRespaldo(textoInforme) {
-  const tpls = getTemplates();
-  const headerHTML = generarHeaderHTML();
-  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((linea, indice) => indice === 0 ? '<b>' + linea + '</b>' : linea).join('<br>');
-  let html = '<div style="text-align:center;font-size:12pt;line-height:1.5;margin-bottom:14pt;">' + headerHTML + '</div>';
-  String(textoInforme || '').split('\n').forEach(linea => {
-    const l = linea.trim();
-    if (!l) return;
-    const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
-    const esReferenciaSrio = l.startsWith('Ref. Srio.');
-    const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
-    const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' || l === 'Ciudad Autónoma de Buenos Aires' || l === 'S/D' || l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
-    const tituloNormalizado = l.replace(/^#{1,6}\s*/, '').replace(/^\*\*(.*)\*\*$/, '$1').replace(/:\s*$/, '').trim().toLocaleUpperCase('es-AR');
-    const titulosPrincipales = new Set(['OBJETOS DE LA INSPECCIÓN', 'ELEMENTOS OFRECIDOS PARA ESTUDIO', 'DILIGENCIAS PRACTICADAS', 'CONCLUSIÓN']);
-    const esTitulo = titulosPrincipales.has(tituloNormalizado);
-    const esSubtitulo = /^(RELEVAMIENTO DEL ESCENARIO|INSPECCIÓN TÉCNICA DE LOS VEHÍCULOS|INSPECCION TÉCNICA DE LOS VEHÍCULOS|DAÑOS ESTRUCTURALES Y VESTIGIOS|SISTEMAS DE SEGURIDAD|ESTADO MECÁNICO|POSICIÓN FINAL Y ORIENTACIÓN)/i.test(tituloNormalizado);
-    const identificacionVehiculo = l.match(/^((?:[a-z]\)\s*)?(?:•\s*)?)(VEHÍCULO\s+\d+\s*[—–-]\s*IDENTIFICACIÓN)\s*:\s*(.*)$/i);
-    const apartadoVehiculo = l.match(/^(?:[b-d]\)\s*)?(Posición final y orientación|Daños estructurales y vestigios constatados|Sistemas de seguridad\s*\/\s*estado mecánico)\s*:\s*(.*)$/i);
-    const apartadoEscenario = l.match(/^(Ubicación del relevamiento|Características y condiciones de la calzada|Iluminación|Estado de preservación de la escena|Observaciones y vestigios)\s*:\s*(.*)$/i);
-    const esItemVehiculo = Boolean(identificacionVehiculo) || l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
-    if (esNumInforme) html += '<p style="text-align:right;font-weight:normal;text-indent:0;margin:0;line-height:1.1;">' + escapeHTML(l) + '</p>';
-    else if (esReferenciaSrio) html += '<p style="text-align:right;font-weight:bold;text-decoration:underline;text-indent:0;margin:0;line-height:1.1;">' + escapeHTML(l) + '</p>';
-    else if (esLugarFecha) html += '<p style="text-align:right;text-indent:0;margin-bottom:16pt;">' + escapeHTML(l) + '</p>';
-    else if (esDestinatario) html += '<p style="text-align:left;font-weight:normal;text-indent:0;margin:0 0 2pt;line-height:1.15;">' + escapeHTML(l) + '</p>';
-    else if (esTitulo) html += '<p style="text-align:left;font-weight:bold;text-indent:0;margin-top:12pt;margin-bottom:6pt;text-transform:uppercase;">' + escapeHTML(l) + '</p>';
-    else if (esSubtitulo) html += '<p style="text-align:left;font-weight:bold;text-decoration:underline;text-indent:0;margin-top:8pt;margin-bottom:4pt;">' + escapeHTML(l) + '</p>';
-    else if (identificacionVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:6pt;line-height:1.5;">' + escapeHTML(identificacionVehiculo[1]) + '<b>' + escapeHTML(identificacionVehiculo[2]) + ':</b> ' + escapeHTML(identificacionVehiculo[3]) + '</p>';
-    else if (apartadoVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:5pt;line-height:1.5;"><b>' + escapeHTML(apartadoVehiculo[1]) + ':</b> ' + escapeHTML(apartadoVehiculo[2]) + '</p>';
-    else if (apartadoEscenario) html += '<p style="text-align:justify;text-indent:0;margin-left:12pt;margin-bottom:5pt;line-height:1.5;"><b>' + escapeHTML(apartadoEscenario[1]) + ':</b> ' + escapeHTML(apartadoEscenario[2]) + '</p>';
-    else if (esItemVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:6pt;line-height:1.5;">' + escapeHTML(l) + '</p>';
-    else html += '<p style="text-align:justify;text-indent:1.25cm;margin-bottom:8pt;line-height:1.5;">' + escapeHTML(l) + '</p>';
-  });
-  html += '<div style="text-align:right;font-size:12pt;line-height:1.5;margin-top:20pt;">' + firmaHTML + '</div>';
-  return html;
-}
 
 async function exportarPericiaIndividual(id) {
   if (!db) {
@@ -855,7 +820,7 @@ async function exportarPericiaIndividual(id) {
       const textoInforme = String(registro.textoFinal || '');
       if (textoInforme.trim() && !textoInforme.startsWith('Completá los datos')) {
         try {
-          const htmlInforme = construirHTMLCuerpoInformeDesdeTextoRespaldo(textoInforme);
+          const htmlInforme = construirHTMLCuerpoInforme(textoInforme);
           const docSource = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page SectionInforme { size: 595.3pt 841.9pt; margin: 113.4pt 28.35pt 56.7pt 85.05pt; mso-header-margin: 28.35pt; mso-footer-margin: 28.35pt; mso-paper-source: 0; } div.SectionInforme { page: SectionInforme; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } p { orphans: 3; widows: 3; }</style></head><body><div class="SectionInforme">' + htmlInforme + '</div></body></html>';
           const nombreInforme = 'Informe_Tecnico_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '_' + marcaTemporal + '.doc';
           const archivoInforme = await carpetaInforme.getFileHandle(nombreInforme, { create: true });
