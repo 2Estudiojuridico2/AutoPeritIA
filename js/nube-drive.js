@@ -58,7 +58,7 @@
         },
         error_callback: error => reject(new Error(error?.message || 'Se canceló la autorización de Google.'))
       });
-      clienteToken.requestAccessToken({ prompt: 'consent' });
+      clienteToken.requestAccessToken({ prompt: '' });
     });
   }
 
@@ -109,12 +109,29 @@
       const carpetaId = await buscarOCrearCarpeta();
       const registros = await obtenerRegistrosLocales();
       if (!registros.length) throw new Error('La base local no contiene pericias para respaldar.');
+      const registrosSellados = [];
+      for (const registroOriginal of registros) {
+        const registro = { ...registroOriginal };
+        delete registro._integridad;
+        registro.identidadRegistro = registro.identidadRegistro ||
+          (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
+        const huella = await calcularHuellaSHA256(JSON.stringify(registro));
+        registro._integridad = {
+          version: 1,
+          algoritmo: 'SHA-256',
+          huella: huella,
+          registroId: String(registro.id),
+          identidadRegistro: String(registro.identidadRegistro || ''),
+          claveExpediente: obtenerClaveNaturalPericia(registro)
+        };
+        registrosSellados.push(registro);
+      }
       const contenido = JSON.stringify({
         aplicacion: 'AutoPeritIA',
         versionRespaldo: 1,
         creadoEn: new Date().toISOString(),
-        cantidad: registros.length,
-        informes: registros
+        cantidad: registrosSellados.length,
+        informes: registrosSellados
       });
       const bytes = new TextEncoder().encode(contenido).length;
       const marca = new Date().toISOString().replace(/[:.]/g, '-');
@@ -137,7 +154,10 @@
       if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga reanudable.');
       const carga = await fetch(urlCarga, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
         body: new Blob([contenido], { type: 'application/json' })
       });
       if (!carga.ok) {
