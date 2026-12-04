@@ -591,7 +591,7 @@ ELEMENTOS OFRECIDOS PARA ESTUDIO
 • LUGAR DEL RELEVAMIENTO: ...
 
 DILIGENCIAS PRACTICADAS
-[Párrafo de comisión por Sala de Situación, arribo en fecha y hora, entrevista con consigna policial]
+[Relatá la intervención pericial con los datos efectivamente aportados: hora de arribo, cuando esté consignada, y contacto con el efectivo de consigna, cuando se haya identificado. No atribuyas la comisión a Sala de Situación ni indiques una fecha de intervención si esos datos no fueron expresamente proporcionados.]
 Relevamiento del Escenario e Infraestructura Vial:
 [Desarrollá en apartados breves, con rótulos y en el siguiente orden, únicamente los aspectos que cuenten con información: UBICACIÓN DEL RELEVAMIENTO; CARACTERÍSTICAS Y CONDICIONES DE LA CALZADA; ILUMINACIÓN; ESTADO DE PRESERVACIÓN DE LA ESCENA; OBSERVACIONES Y VESTIGIOS. Cada apartado debe redactarse en prosa técnica completa, sin formato telegráfico. No generes rótulos vacíos ni repitas el mismo dato en más de un apartado. Si un aspecto no fue informado, omitilo.]
 Tras la correspondiente fijación fotográfica de los rodados, se procedió al examen técnico analítico de las unidades:
@@ -601,7 +601,7 @@ La totalidad de las constataciones periciales fueron practicadas sobre las unida
 
 CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
 1. Redactá el cuerpo en prosa técnica, clara, cohesionada y suficientemente desarrollada. No conviertas las observaciones en una lista telegráfica ni las reduzcas a frases genéricas. Evitá también reiteraciones y fórmulas vacías.
-2. En DILIGENCIAS PRACTICADAS, narrá cronológicamente la comisión, el arribo, el contacto con la consigna y el inicio de las tareas, utilizando exclusivamente los datos proporcionados. No inventes fechas, horarios, nombres, jerarquías ni circunstancias.
+2. En DILIGENCIAS PRACTICADAS, narrá cronológicamente la intervención, el arribo, el contacto con la consigna y el inicio de las tareas, utilizando exclusivamente los datos proporcionados. El formulario aporta hora de arribo y datos de consigna, pero no una fecha específica del procedimiento: nunca tomes la fecha de emisión del informe como fecha de intervención. Tampoco afirmes que la comisión fue cursada por Sala de Situación, salvo que esa circunstancia esté expresamente indicada en las notas aportadas. No inventes fechas, horarios, nombres, jerarquías ni circunstancias.
 3. En el Relevamiento del Escenario e Infraestructura Vial, desarrollá por separado y en este orden lógico: ubicación del relevamiento; características y condiciones de la calzada; iluminación; estado de preservación de la escena; observaciones y vestigios. Utilizá esos rótulos solo cuando el campo correspondiente tenga información y redactá cada apartado en prosa técnica completa. No generes apartados vacíos, no dupliques datos y no supongas señalización, sentidos de circulación, dimensiones, visibilidad, clima ni condiciones que no hayan sido consignadas.
 4. En la inspección de cada vehículo, mantené un bloque individual, separado de los demás, y respetá exactamente la cantidad y numeración de unidades cargadas. Presentá los datos siempre en este orden y con estas etiquetas, cada una en una línea o párrafo independiente:
    a) • VEHÍCULO N — IDENTIFICACIÓN: consigná tipo, marca, modelo y dominio colocado, únicamente con los datos suministrados.
