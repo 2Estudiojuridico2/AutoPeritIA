@@ -811,7 +811,9 @@ async function exportarPericiaIndividual(id) {
     const fileName = 'Pericia_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '.json';
 
     if (directorioBaseSeleccionado) {
-      const carpetaAplicacion = await directorioBaseSeleccionado.getDirectoryHandle('AUTO PERITIA', { create: true });
+      const carpetaAplicacion = directorioBaseSeleccionado.name === 'AUTO PERITIA'
+        ? directorioBaseSeleccionado
+        : await directorioBaseSeleccionado.getDirectoryHandle('AUTO PERITIA', { create: true });
       const identificadorPericia = cop + ' - ' + sumario + ' - ' + anio;
       const carpetaPericia = await carpetaAplicacion.getDirectoryHandle(identificadorPericia, { create: true });
 
