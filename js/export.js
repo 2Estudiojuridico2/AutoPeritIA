@@ -596,9 +596,10 @@ function construirHTMLCuerpoInforme() {
     ]);
     const esTitulo = titulosPrincipales.has(tituloNormalizado);
     const esSubtitulo = /^(RELEVAMIENTO DEL ESCENARIO|INSPECCIÓN TÉCNICA DE LOS VEHÍCULOS|INSPECCION TÉCNICA DE LOS VEHÍCULOS|DAÑOS ESTRUCTURALES Y VESTIGIOS|SISTEMAS DE SEGURIDAD|ESTADO MECÁNICO|POSICIÓN FINAL Y ORIENTACIÓN)/i.test(tituloNormalizado);
+    const identificacionVehiculo = l.match(/^((?:[a-z]\)\s*)?(?:•\s*)?)(VEHÍCULO\s+\d+\s*[—–-]\s*IDENTIFICACIÓN)\s*:\s*(.*)$/i);
     const apartadoVehiculo = l.match(/^(Posición final y orientación|Daños estructurales y vestigios constatados|Sistemas de seguridad\s*\/\s*estado mecánico)\s*:\s*(.*)$/i);
     const apartadoEscenario = l.match(/^(Ubicación del relevamiento|Características y condiciones de la calzada|Iluminación|Estado de preservación de la escena|Observaciones y vestigios)\s*:\s*(.*)$/i);
-    const esItemVehiculo = l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
+    const esItemVehiculo = Boolean(identificacionVehiculo) || l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
 
     if (esNumInforme) {
       html += `<p style="text-align:right; font-weight:normal; text-indent:0; margin:0; line-height:1.1;">${escapeHTML(l)}</p>`;
@@ -612,6 +613,8 @@ function construirHTMLCuerpoInforme() {
       html += `<p style="text-align:left; font-weight:bold; text-indent:0; margin-top:12pt; margin-bottom:6pt; text-transform:uppercase;">${escapeHTML(l)}</p>`;
     } else if (esSubtitulo) {
       html += `<p style="text-align:left; font-weight:bold; text-decoration:underline; text-indent:0; margin-top:8pt; margin-bottom:4pt;">${escapeHTML(l)}</p>`;
+    } else if (identificacionVehiculo) {
+      html += `<p style="text-align:justify; text-indent:0; margin-left:18pt; margin-bottom:6pt; line-height:1.5;">${escapeHTML(identificacionVehiculo[1])}<b>${escapeHTML(identificacionVehiculo[2])}:</b> ${escapeHTML(identificacionVehiculo[3])}</p>`;
     } else if (apartadoVehiculo) {
       html += `<p style="text-align:justify; text-indent:0; margin-left:18pt; margin-bottom:5pt; line-height:1.5;"><b>${escapeHTML(apartadoVehiculo[1])}:</b> ${escapeHTML(apartadoVehiculo[2])}</p>`;
     } else if (apartadoEscenario) {
