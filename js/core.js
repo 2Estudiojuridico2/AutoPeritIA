@@ -396,7 +396,7 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
   const hayDatosDanios = Array.isArray(vehiculosList) &&
     vehiculosList.some(vehiculo => String(vehiculo?.danos || '').trim().length > 0);
   const conclusion = hayDatosDanios
-    ? 'Los daños estructurales y vestigios consignados para cada unidad se describen en los apartados individuales correspondientes. Respecto de los aspectos no informados, no se formula conclusión sobre su presencia o ausencia.'
+    ? 'Los datos relativos a daños estructurales y vestigios que fueron consignados se desarrollan en los apartados individuales correspondientes. Respecto de las unidades o aspectos sobre los que no se aportó información, no corresponde formular conclusiones sobre la presencia o ausencia de daños.'
     : 'No se incorporaron datos específicos sobre daños estructurales o vestigios en los campos de inspección de los vehículos; por lo tanto, no corresponde formular una conclusión sobre su presencia o ausencia.';
   const derivacion = 'Se sugiere respetuosamente al magistrado actuante que, de requerirse la determinación de la mecánica secuencial del hecho, atribución de roles (embestidor/embestido) o cálculo de velocidades de impacto, se gire copia íntegra de las actuaciones y material de videograbación disponible a la División Ingeniería Vial (ingenieriavialcaba@gmail.com, Av. Ramón Castillo 1720, 9° piso, CABA).-';
   const cierre = 'Es todo cuanto tengo para informar.-';
