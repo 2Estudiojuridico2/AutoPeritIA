@@ -640,6 +640,8 @@ function imprimirAnexoFotosSolo() {
   let pendiente = false;
   let promesaGuardado = Promise.resolve(true);
   let estado = '';
+  let edicionHabilitada = false;
+  // Solo se habilita el autoguardado después de una edición real del expediente.
   const contador = document.getElementById('dbCounter');
   const estadoUI = document.createElement('span');
   estadoUI.id = 'estadoAutoguardado';
@@ -719,7 +721,7 @@ function imprimirAnexoFotosSolo() {
   }
 
   function programar(demora = 5000) {
-    if (!hayDatos()) return;
+    if (!edicionHabilitada || !hayDatos()) return;
     pendiente = true;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
@@ -745,6 +747,7 @@ function imprimirAnexoFotosSolo() {
     if (!campo.matches('input, select, textarea, [contenteditable="true"]')) return;
     if (['inputFotos','syncSalaInput','syncUrlInput','buscadorDB'].includes(campo.id)) return;
     if (!campo.closest('#tab-editor, #tab-anexo, #tab-croquis')) return;
+    edicionHabilitada = true;
     programar(5000);
   }
   document.addEventListener('input', observarCampo, true);
@@ -758,22 +761,37 @@ function imprimirAnexoFotosSolo() {
       programar(5000);
     }, true);
   });
-  document.getElementById('canvasCroquis')?.addEventListener('pointerup', () => programar(5000), true);
-  document.getElementById('tab-croquis')?.addEventListener('keyup', () => programar(5000), true);
+  document.getElementById('canvasCroquis')?.addEventListener('pointerup', () => {
+    edicionHabilitada = true;
+    programar(5000);
+  }, true);
+  document.getElementById('tab-croquis')?.addEventListener('keyup', () => {
+    edicionHabilitada = true;
+    programar(5000);
+  }, true);
 
   // La galería cambia al agregar, clasificar o eliminar fotografías.
   const galeria = document.getElementById('galeriaFotos');
   if (galeria && typeof MutationObserver !== 'undefined') {
-    new MutationObserver(() => programar(5000)).observe(galeria, { childList: true, subtree: true });
+    new MutationObserver(() => {
+      if (Array.isArray(fotosAnexo) && fotosAnexo.length) edicionHabilitada = true;
+      programar(5000);
+    }).observe(galeria, { childList: true, subtree: true });
   }
 
   // Antes de abrir otra pericia o iniciar una nueva, se confirma primero el guardado pendiente.
   const cargarOriginal = window.cargarDesdeBD;
   if (typeof cargarOriginal === 'function') {
     window.cargarDesdeBD = function(id) {
-      if (!pendiente && !guardando && !timer) return cargarOriginal(id);
+      if (!pendiente && !guardando && !timer) {
+        edicionHabilitada = true;
+        return cargarOriginal(id);
+      }
       vaciarCola().then(ok => {
-        if (ok) cargarOriginal(id);
+        if (ok) {
+          edicionHabilitada = true;
+          cargarOriginal(id);
+        }
         else alert('No se pudo confirmar el autoguardado. La pericia actual permanece abierta; no se abrió otro registro para evitar perder cambios.');
       });
     };
@@ -781,9 +799,15 @@ function imprimirAnexoFotosSolo() {
   const nuevoOriginal = window.nuevoInforme;
   if (typeof nuevoOriginal === 'function') {
     window.nuevoInforme = function() {
-      if (!pendiente && !guardando && !timer) return nuevoOriginal();
+      if (!pendiente && !guardando && !timer) {
+        edicionHabilitada = false;
+        return nuevoOriginal();
+      }
       vaciarCola().then(ok => {
-        if (ok) nuevoOriginal();
+        if (ok) {
+          edicionHabilitada = false;
+          nuevoOriginal();
+        }
         else alert('No se pudo confirmar el autoguardado. No se inició una pericia nueva para proteger los datos actuales.');
       });
     };
