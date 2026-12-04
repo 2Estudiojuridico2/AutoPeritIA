@@ -594,7 +594,7 @@ DILIGENCIAS PRACTICADAS
 [Relatá la intervención pericial con los datos efectivamente aportados: hora de arribo, cuando esté consignada, y contacto con el efectivo de consigna, cuando se haya identificado. No atribuyas la comisión a Sala de Situación ni indiques una fecha de intervención si esos datos no fueron expresamente proporcionados.]
 Relevamiento del Escenario e Infraestructura Vial:
 [Desarrollá en apartados breves, con rótulos y en el siguiente orden, únicamente los aspectos que cuenten con información: UBICACIÓN DEL RELEVAMIENTO; CARACTERÍSTICAS Y CONDICIONES DE LA CALZADA; ILUMINACIÓN; ESTADO DE PRESERVACIÓN DE LA ESCENA; OBSERVACIONES Y VESTIGIOS. Cada apartado debe redactarse en prosa técnica completa, sin formato telegráfico. No generes rótulos vacíos ni repitas el mismo dato en más de un apartado. Si un aspecto no fue informado, omitilo.]
-Tras la correspondiente fijación fotográfica de los rodados, se procedió al examen técnico analítico de las unidades, describiéndose cada una de ellas mediante el siguiente orden:
+A continuación, describí el examen técnico analítico de las unidades, describiendo cada una de ellas mediante el siguiente orden. No afirmes que se realizó fijación fotográfica de los rodados por el solo hecho de existir fotografías en el Anexo I.
 a) • VEHÍCULO 1 — IDENTIFICACIÓN: [Tipo de unidad, marca, modelo y dominio colocado, según los datos aportados].
 b) Posición final y orientación: [Descripción de la posición y orientación, únicamente si fueron informadas].
 c) Daños estructurales y vestigios constatados: [Descripción individual de los daños efectivamente consignados, sin agregar causas ni ubicaciones no informadas].
@@ -623,6 +623,8 @@ CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
 CIERRE DEL CUERPO TÉCNICO
 No redactes una sección CONCLUSIÓN, no incluyas una recomendación de derivación institucional y no agregues la fórmula “Es todo cuanto tengo para informar.-”. AutoPeritIA incorpora esos tres elementos una sola vez, después del cuerpo técnico. No repitas la recomendación institucional en ninguna otra sección.`;
 
+  const cantidadFotosAnexo = Array.isArray(fotosAnexo) ? fotosAnexo.length : 0;
+
   const datosUsuario = `
 DATOS ADMINISTRATIVOS LITERALES — NO MODIFICAR, NORMALIZAR, COMPLETAR NI REESCRIBIR:
 - Número de Informe Técnico: ${document.getElementById('numInforme').value || '[Completar]'}
@@ -647,6 +649,9 @@ INSPECCIÓN OCULAR DEL ESCENARIO:
 - Iluminación: ${document.getElementById('ocularLuz').value || 'No informada'}
 - Estado de preservación de escena: ${document.getElementById('ocularEscena').value || 'No informado'}
 - Detalles y vestigios observados en inspección ocular: ${document.getElementById('ocularDetalle').value || 'No se aportó información adicional sobre observaciones o vestigios.'}
+
+REGISTRO FOTOGRÁFICO — ANEXO I: ${cantidadFotosAnexo} fotografía(s) incorporada(s).
+Si el total es mayor que cero, podés mencionar únicamente que se incorpora registro fotográfico en el Anexo I, sin atribuir contenido ni afirmar que todas las imágenes corresponden a vehículos. Si el total es cero, no menciones fijación fotográfica ni Anexo I.
 
 VEHÍCULOS PERITADOS (TOTAL: ${vehiculosList.length}):
 ${bloquesVehiculos}
