@@ -692,6 +692,42 @@ function nuevoInforme() {
   actualizarNotaElevacion();
 }
 
+function construirHTMLCuerpoInformeDesdeTextoRespaldo(textoInforme) {
+  const tpls = getTemplates();
+  const headerHTML = generarHeaderHTML();
+  const firmaHTML = escapeHTML(tpls.firma).split('\n').map((linea, indice) => indice === 0 ? '<b>' + linea + '</b>' : linea).join('<br>');
+  let html = '<div style="text-align:center;font-size:12pt;line-height:1.5;margin-bottom:14pt;">' + headerHTML + '</div>';
+  String(textoInforme || '').split('\n').forEach(linea => {
+    const l = linea.trim();
+    if (!l) return;
+    const esNumInforme = l.startsWith('Informe Técnico Vial preliminar Nro.') || l.startsWith('INFORME TÉCNICO');
+    const esReferenciaSrio = l.startsWith('Ref. Srio.');
+    const esLugarFecha = l.startsWith('Ciudad Autónoma de Buenos Aires,');
+    const esDestinatario = l === 'Sr. jefe' || l === 'División ingeniería Vial' || l === 'Ciudad Autónoma de Buenos Aires' || l === 'S/D' || l.startsWith('AL SEÑOR JEFE') || l.startsWith('S...');
+    const tituloNormalizado = l.replace(/^#{1,6}\s*/, '').replace(/^\*\*(.*)\*\*$/, '$1').replace(/:\s*$/, '').trim().toLocaleUpperCase('es-AR');
+    const titulosPrincipales = new Set(['OBJETOS DE LA INSPECCIÓN', 'ELEMENTOS OFRECIDOS PARA ESTUDIO', 'DILIGENCIAS PRACTICADAS', 'CONCLUSIÓN']);
+    const esTitulo = titulosPrincipales.has(tituloNormalizado);
+    const esSubtitulo = /^(RELEVAMIENTO DEL ESCENARIO|INSPECCIÓN TÉCNICA DE LOS VEHÍCULOS|INSPECCION TÉCNICA DE LOS VEHÍCULOS|DAÑOS ESTRUCTURALES Y VESTIGIOS|SISTEMAS DE SEGURIDAD|ESTADO MECÁNICO|POSICIÓN FINAL Y ORIENTACIÓN)/i.test(tituloNormalizado);
+    const identificacionVehiculo = l.match(/^((?:[a-z]\)\s*)?(?:•\s*)?)(VEHÍCULO\s+\d+\s*[—–-]\s*IDENTIFICACIÓN)\s*:\s*(.*)$/i);
+    const apartadoVehiculo = l.match(/^(?:[b-d]\)\s*)?(Posición final y orientación|Daños estructurales y vestigios constatados|Sistemas de seguridad\s*\/\s*estado mecánico)\s*:\s*(.*)$/i);
+    const apartadoEscenario = l.match(/^(Ubicación del relevamiento|Características y condiciones de la calzada|Iluminación|Estado de preservación de la escena|Observaciones y vestigios)\s*:\s*(.*)$/i);
+    const esItemVehiculo = Boolean(identificacionVehiculo) || l.startsWith('•') || l.startsWith('VEHÍCULO') || l.startsWith('LUGAR DEL RELEVAMIENTO');
+    if (esNumInforme) html += '<p style="text-align:right;font-weight:normal;text-indent:0;margin:0;line-height:1.1;">' + escapeHTML(l) + '</p>';
+    else if (esReferenciaSrio) html += '<p style="text-align:right;font-weight:bold;text-decoration:underline;text-indent:0;margin:0;line-height:1.1;">' + escapeHTML(l) + '</p>';
+    else if (esLugarFecha) html += '<p style="text-align:right;text-indent:0;margin-bottom:16pt;">' + escapeHTML(l) + '</p>';
+    else if (esDestinatario) html += '<p style="text-align:left;font-weight:normal;text-indent:0;margin:0 0 2pt;line-height:1.15;">' + escapeHTML(l) + '</p>';
+    else if (esTitulo) html += '<p style="text-align:left;font-weight:bold;text-indent:0;margin-top:12pt;margin-bottom:6pt;text-transform:uppercase;">' + escapeHTML(l) + '</p>';
+    else if (esSubtitulo) html += '<p style="text-align:left;font-weight:bold;text-decoration:underline;text-indent:0;margin-top:8pt;margin-bottom:4pt;">' + escapeHTML(l) + '</p>';
+    else if (identificacionVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:6pt;line-height:1.5;">' + escapeHTML(identificacionVehiculo[1]) + '<b>' + escapeHTML(identificacionVehiculo[2]) + ':</b> ' + escapeHTML(identificacionVehiculo[3]) + '</p>';
+    else if (apartadoVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:5pt;line-height:1.5;"><b>' + escapeHTML(apartadoVehiculo[1]) + ':</b> ' + escapeHTML(apartadoVehiculo[2]) + '</p>';
+    else if (apartadoEscenario) html += '<p style="text-align:justify;text-indent:0;margin-left:12pt;margin-bottom:5pt;line-height:1.5;"><b>' + escapeHTML(apartadoEscenario[1]) + ':</b> ' + escapeHTML(apartadoEscenario[2]) + '</p>';
+    else if (esItemVehiculo) html += '<p style="text-align:justify;text-indent:0;margin-left:18pt;margin-bottom:6pt;line-height:1.5;">' + escapeHTML(l) + '</p>';
+    else html += '<p style="text-align:justify;text-indent:1.25cm;margin-bottom:8pt;line-height:1.5;">' + escapeHTML(l) + '</p>';
+  });
+  html += '<div style="text-align:right;font-size:12pt;line-height:1.5;margin-top:20pt;">' + firmaHTML + '</div>';
+  return html;
+}
+
 async function exportarPericiaIndividual(id) {
   if (!db) {
     alert('La base de datos local todavía no está disponible.');
@@ -779,28 +815,46 @@ async function exportarPericiaIndividual(id) {
       const identificadorPericia = cop + ' - ' + sumario + ' - ' + anio;
       const carpetaPericia = await carpetaAplicacion.getDirectoryHandle(identificadorPericia, { create: true });
 
-      // Se crea la estructura completa; los próximos exportadores podrán guardar
-      // el informe formal, las fotografías y el croquis en sus carpetas respectivas.
-      await carpetaPericia.getDirectoryHandle('Informe', { create: true });
+      const carpetaInforme = await carpetaPericia.getDirectoryHandle('Informe', { create: true });
       await carpetaPericia.getDirectoryHandle('Anexo I - Fotografías', { create: true });
       await carpetaPericia.getDirectoryHandle('Anexo II - Croquis', { create: true });
       const carpetaRespaldo = await carpetaPericia.getDirectoryHandle('Respaldo de datos', { create: true });
-
-      // La marca temporal evita sobrescribir silenciosamente un respaldo anterior.
       const ahora = new Date();
       const dos = valor => String(valor).padStart(2, '0');
-      const marcaTemporal = ahora.getFullYear() + dos(ahora.getMonth() + 1) +
-        dos(ahora.getDate()) + '-' + dos(ahora.getHours()) +
-        dos(ahora.getMinutes()) + dos(ahora.getSeconds()) +
-        '-' + String(ahora.getMilliseconds()).padStart(3, '0');
+      const marcaTemporal = ahora.getFullYear() + dos(ahora.getMonth() + 1) + dos(ahora.getDate()) + '-' +
+        dos(ahora.getHours()) + dos(ahora.getMinutes()) + dos(ahora.getSeconds()) + '-' +
+        String(ahora.getMilliseconds()).padStart(3, '0');
+
+      let informeFormalGuardado = false;
+      let motivoErrorInforme = '';
+      const textoInforme = String(registro.textoFinal || '');
+      if (textoInforme.trim() && !textoInforme.startsWith('Completá los datos')) {
+        try {
+          const htmlInforme = construirHTMLCuerpoInformeDesdeTextoRespaldo(textoInforme);
+          const docSource = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page SectionInforme { size: 21.0cm 29.7cm; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } div.SectionInforme { page: SectionInforme; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionInforme">' + htmlInforme + '</div></body></html>';
+          const nombreInforme = 'Informe_Tecnico_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '_' + marcaTemporal + '.doc';
+          const archivoInforme = await carpetaInforme.getFileHandle(nombreInforme, { create: true });
+          const escrituraInforme = await archivoInforme.createWritable();
+          await escrituraInforme.write(new Blob(['\ufeff', docSource], { type: 'application/msword;charset=utf-8' }));
+          await escrituraInforme.close();
+          informeFormalGuardado = true;
+        } catch (errorInforme) {
+          console.error('No se pudo guardar el informe formal en su carpeta:', errorInforme);
+          motivoErrorInforme = String(errorInforme?.message || errorInforme || 'error desconocido');
+        }
+      }
+
       const nombreRespaldo = fileName.slice(0, -5) + '_Respaldo-' + marcaTemporal + '.json';
       const archivoRespaldo = await carpetaRespaldo.getFileHandle(nombreRespaldo, { create: true });
       const escritura = await archivoRespaldo.createWritable();
       await escritura.write(jsonStr);
       await escritura.close();
-
+      const detalleInforme = informeFormalGuardado
+        ? '\nEl informe formal también quedó guardado en “Informe”.'
+        : (textoInforme.trim() ? '\nNo se pudo guardar el informe formal: ' + motivoErrorInforme :
+          '\nNo se generó un informe formal porque el registro no contiene texto final.');
       alert('Respaldo guardado y carpetas creadas en:\nAUTO PERITIA / ' + identificadorPericia +
-        '\n\nEl archivo JSON quedó en “Respaldo de datos”.');
+        '\n\nEl archivo JSON quedó en “Respaldo de datos”.' + detalleInforme);
       return;
     }
 
