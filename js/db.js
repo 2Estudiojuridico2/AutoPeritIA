@@ -831,7 +831,7 @@ async function exportarPericiaIndividual(id) {
       if (textoInforme.trim() && !textoInforme.startsWith('Completá los datos')) {
         try {
           const htmlInforme = construirHTMLCuerpoInformeDesdeTextoRespaldo(textoInforme);
-          const docSource = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page SectionInforme { size: 21.0cm 29.7cm; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } div.SectionInforme { page: SectionInforme; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionInforme">' + htmlInforme + '</div></body></html>';
+          const docSource = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>@page SectionInforme { size: 595.3pt 841.9pt; margin: 113.4pt 28.35pt 56.7pt 85.05pt; mso-header-margin: 28.35pt; mso-footer-margin: 28.35pt; mso-paper-source: 0; } div.SectionInforme { page: SectionInforme; } html, body { margin: 0; padding: 0; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; } p { orphans: 3; widows: 3; }</style></head><body><div class="SectionInforme">' + htmlInforme + '</div></body></html>';
           const nombreInforme = 'Informe_Tecnico_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '_' + marcaTemporal + '.doc';
           const archivoInforme = await carpetaInforme.getFileHandle(nombreInforme, { create: true });
           const escrituraInforme = await archivoInforme.createWritable();
