@@ -594,9 +594,12 @@ DILIGENCIAS PRACTICADAS
 [Relatá la intervención pericial con los datos efectivamente aportados: hora de arribo, cuando esté consignada, y contacto con el efectivo de consigna, cuando se haya identificado. No atribuyas la comisión a Sala de Situación ni indiques una fecha de intervención si esos datos no fueron expresamente proporcionados.]
 Relevamiento del Escenario e Infraestructura Vial:
 [Desarrollá en apartados breves, con rótulos y en el siguiente orden, únicamente los aspectos que cuenten con información: UBICACIÓN DEL RELEVAMIENTO; CARACTERÍSTICAS Y CONDICIONES DE LA CALZADA; ILUMINACIÓN; ESTADO DE PRESERVACIÓN DE LA ESCENA; OBSERVACIONES Y VESTIGIOS. Cada apartado debe redactarse en prosa técnica completa, sin formato telegráfico. No generes rótulos vacíos ni repitas el mismo dato en más de un apartado. Si un aspecto no fue informado, omitilo.]
-Tras la correspondiente fijación fotográfica de los rodados, se procedió al examen técnico analítico de las unidades:
-• VEHÍCULO 1 (...): [Descripción completa y detallada de posición final, daños y sistemas]
-(y sucesivos vehículos si los hubiera)
+Tras la correspondiente fijación fotográfica de los rodados, se procedió al examen técnico analítico de las unidades, describiéndose cada una de ellas mediante el siguiente orden:
+a) • VEHÍCULO 1 — IDENTIFICACIÓN: [Tipo de unidad, marca, modelo y dominio colocado, según los datos aportados].
+b) Posición final y orientación: [Descripción de la posición y orientación, únicamente si fueron informadas].
+c) Daños estructurales y vestigios constatados: [Descripción individual de los daños efectivamente consignados, sin agregar causas ni ubicaciones no informadas].
+d) Sistemas de seguridad / estado mecánico: [Detalle de los sistemas efectivamente examinados y sus resultados; indicar cuando no hayan sido evaluados].
+Repetí íntegramente este mismo bloque, con numeración correlativa, para cada uno de los restantes vehículos cargados. No agrupes varias unidades en un mismo bloque ni omitas apartados por abreviar; cuando un aspecto no cuente con información, respetá la indicación de dato no consignado o no evaluado que corresponda.
 La totalidad de las constataciones periciales fueron practicadas sobre las unidades inmovilizadas en el lugar de relevamiento.
 
 CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
