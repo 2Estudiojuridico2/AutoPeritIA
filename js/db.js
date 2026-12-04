@@ -793,14 +793,14 @@ async function exportarPericiaIndividual(id) {
         dos(ahora.getDate()) + '-' + dos(ahora.getHours()) +
         dos(ahora.getMinutes()) + dos(ahora.getSeconds()) +
         '-' + String(ahora.getMilliseconds()).padStart(3, '0');
-      const nombreRespaldo = fileName.replace(/\\.json$/i, '') + '_Respaldo-' + marcaTemporal + '.json';
+      const nombreRespaldo = fileName.slice(0, -5) + '_Respaldo-' + marcaTemporal + '.json';
       const archivoRespaldo = await carpetaRespaldo.getFileHandle(nombreRespaldo, { create: true });
       const escritura = await archivoRespaldo.createWritable();
       await escritura.write(jsonStr);
       await escritura.close();
 
-      alert('Respaldo guardado y carpetas creadas en:\\nAUTO PERITIA\\' + identificadorPericia +
-        '\\n\\nEl archivo JSON quedó en “Respaldo de datos”.');
+      alert('Respaldo guardado y carpetas creadas en:\nAUTO PERITIA / ' + identificadorPericia +
+        '\n\nEl archivo JSON quedó en “Respaldo de datos”.');
       return;
     }
 
