@@ -564,8 +564,10 @@ function generarHeaderHTML() {
   ).join('<br>');
 }
 
-function construirHTMLCuerpoInforme() {
-  const texto = document.getElementById('resultadoInforme').innerText;
+function construirHTMLCuerpoInforme(textoInforme) {
+  const texto = typeof textoInforme === 'string'
+    ? textoInforme
+    : document.getElementById('resultadoInforme').innerText;
   const tpls = getTemplates();
   const headerHTML = generarHeaderHTML();
   const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
