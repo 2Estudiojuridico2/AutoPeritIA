@@ -600,7 +600,7 @@ b) Posición final y orientación: [Descripción de la posición y orientación,
 c) Daños estructurales y vestigios constatados: [Descripción individual de los daños efectivamente consignados, sin agregar causas ni ubicaciones no informadas].
 d) Sistemas de seguridad / estado mecánico: [Detalle de los sistemas efectivamente examinados y sus resultados; indicar cuando no hayan sido evaluados].
 Repetí íntegramente este mismo bloque, con numeración correlativa, para cada uno de los restantes vehículos cargados. No agrupes varias unidades en un mismo bloque ni omitas apartados por abreviar; cuando un aspecto no cuente con información, respetá la indicación de dato no consignado o no evaluado que corresponda.
-La totalidad de las constataciones periciales fueron practicadas sobre las unidades inmovilizadas en el lugar de relevamiento.
+Consigná el lugar y las condiciones en que se efectuó el examen únicamente cuando estén expresamente indicados en los datos aportados. No presupongas que las unidades estaban inmovilizadas ni que todas las constataciones se realizaron en el lugar del relevamiento.
 
 CRITERIOS DE DESARROLLO TÉCNICO Y RIGOR DESCRIPTIVO:
 1. Redactá el cuerpo en prosa técnica, clara, cohesionada y suficientemente desarrollada. No conviertas las observaciones en una lista telegráfica ni las reduzcas a frases genéricas. Evitá también reiteraciones y fórmulas vacías.
