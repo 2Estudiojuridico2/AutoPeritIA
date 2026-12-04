@@ -885,7 +885,9 @@ async function exportarPericiaIndividual(id) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   } catch (error) {
     console.error('Error al exportar la pericia individual:', error);
-    alert('No se pudo exportar esta pericia. Los datos originales permanecen en la base local.');
+    const detalle = String(error?.message || error || 'Error desconocido');
+    const tipo = String(error?.name || 'Error');
+    alert('No se pudo exportar esta pericia. Los datos originales permanecen en la base local.\\n\\nDetalle técnico: ' + tipo + ' — ' + detalle);
   }
 }
 
