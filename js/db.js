@@ -855,10 +855,43 @@ async function exportarPericiaIndividual(id) {
         }
       }
 
-      if (registro.croquisFijadoDataUrl) {
+      let imagenCroquisRespaldo = registro.croquisFijadoDataUrl || '';
+      if (!imagenCroquisRespaldo && Array.isArray(registro.croquisElementos) &&
+          registro.croquisElementos.length && typeof dibujarCroquis === 'function') {
+        const canvasCroquisRespaldo = document.getElementById('canvasCroquis');
+        if (canvasCroquisRespaldo) {
+          const estadoCroquisAnterior = {
+            elementos: elementosCroquis,
+            fondo: fondoPlanoImg,
+            seleccionado: elementoSeleccionadoIdx,
+            puntoInicio: puntoInicioTrazo,
+            herramienta: herramientaActual
+          };
+          try {
+            elementosCroquis = registro.croquisElementos;
+            fondoPlanoImg = null;
+            elementoSeleccionadoIdx = -1;
+            puntoInicioTrazo = null;
+            herramientaActual = 'mover';
+            dibujarCroquis();
+            imagenCroquisRespaldo = canvasCroquisRespaldo.toDataURL('image/png');
+          } catch (errorRenderCroquis) {
+            erroresAnexos.push('No se pudo generar la vista del croquis: ' +
+              String(errorRenderCroquis && errorRenderCroquis.message || errorRenderCroquis));
+          } finally {
+            elementosCroquis = estadoCroquisAnterior.elementos;
+            fondoPlanoImg = estadoCroquisAnterior.fondo;
+            elementoSeleccionadoIdx = estadoCroquisAnterior.seleccionado;
+            puntoInicioTrazo = estadoCroquisAnterior.puntoInicio;
+            herramientaActual = estadoCroquisAnterior.herramienta;
+            dibujarCroquis();
+          }
+        }
+      }
+      if (imagenCroquisRespaldo) {
         try {
-          const blobCroquis = await convertirDataURLABlob(registro.croquisFijadoDataUrl);
-          await escribirArchivo(carpetaCroquis, 'Croquis_Fijado.' +
+          const blobCroquis = await convertirDataURLABlob(imagenCroquisRespaldo);
+          await escribirArchivo(carpetaCroquis, 'Croquis_Representacion.' +
             (blobCroquis.type.includes('png') ? 'png' : 'img'), blobCroquis);
           croquisGuardados++;
         } catch (errorCroquis) {
