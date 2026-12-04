@@ -806,9 +806,81 @@ async function exportarPericiaIndividual(id) {
       const carpetaPericia = await carpetaAplicacion.getDirectoryHandle(identificadorPericia, { create: true });
 
       const carpetaInforme = await carpetaPericia.getDirectoryHandle('Informe', { create: true });
-      await carpetaPericia.getDirectoryHandle('Anexo I - Fotografías', { create: true });
-      await carpetaPericia.getDirectoryHandle('Anexo II - Croquis', { create: true });
+      const carpetaFotos = await carpetaPericia.getDirectoryHandle('Anexo I - Fotografías', { create: true });
+      const carpetaCroquis = await carpetaPericia.getDirectoryHandle('Anexo II - Croquis', { create: true });
       const carpetaRespaldo = await carpetaPericia.getDirectoryHandle('Respaldo de datos', { create: true });
+
+      // Completa el respaldo local de los anexos sin alterar los datos originales de IndexedDB.
+      const erroresAnexos = [];
+      let fotosGuardadas = 0;
+      let croquisGuardados = 0;
+      const nombreSeguro = valor => String(valor || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/-+/g, '-')
+        .replace(/^-|-$/g, '').slice(0, 36) || 'sin-dato';
+      const escribirArchivo = async (directorio, nombre, contenido) => {
+        const handle = await directorio.getFileHandle(nombre, { create: true });
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(contenido);
+          await writable.close();
+        } catch (error) {
+          try { await writable.abort(); } catch (_) {}
+          throw error;
+        }
+      };
+      const convertirDataURLABlob = async dataUrl => {
+        if (typeof dataUrl !== 'string' || !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(dataUrl)) {
+          throw new Error('La imagen no contiene un Data URL válido.');
+        }
+        const respuesta = await fetch(dataUrl);
+        if (!respuesta.ok) throw new Error('No se pudo convertir la imagen almacenada.');
+        return respuesta.blob();
+      };
+
+      for (let indice = 0; indice < (Array.isArray(registro.fotos) ? registro.fotos.length : 0); indice++) {
+        const foto = registro.fotos[indice];
+        try {
+          const blobFoto = await convertirDataURLABlob(foto && foto.dataUrl);
+          const extension = blobFoto.type.includes('png') ? 'png' :
+            (blobFoto.type.includes('webp') ? 'webp' : 'jpg');
+          const sector = nombreSeguro(foto && foto.sectorToma || 'Fotografia');
+          const idFoto = nombreSeguro(foto && foto.id != null ? foto.id : String(indice + 1));
+          const nombreFoto = 'Foto_' + String(indice + 1).padStart(3, '0') +
+            '_' + sector + '_' + idFoto + '.' + extension;
+          await escribirArchivo(carpetaFotos, nombreFoto, blobFoto);
+          fotosGuardadas++;
+        } catch (errorFoto) {
+          erroresAnexos.push('Fotografía ' + (indice + 1) + ': ' + String(errorFoto && errorFoto.message || errorFoto));
+        }
+      }
+
+      if (registro.croquisFijadoDataUrl) {
+        try {
+          const blobCroquis = await convertirDataURLABlob(registro.croquisFijadoDataUrl);
+          await escribirArchivo(carpetaCroquis, 'Croquis_Fijado.' +
+            (blobCroquis.type.includes('png') ? 'png' : 'img'), blobCroquis);
+          croquisGuardados++;
+        } catch (errorCroquis) {
+          erroresAnexos.push('Imagen del croquis: ' + String(errorCroquis && errorCroquis.message || errorCroquis));
+        }
+      }
+      if (Array.isArray(registro.croquisElementos) && registro.croquisElementos.length) {
+        try {
+          const fuenteCroquis = {
+            version: 1,
+            identificadorPericia: identificadorPericia,
+            orientacion: registro.croquisOrientacion || 'portrait',
+            papel: registro.croquisPapel || 'A4',
+            elementos: registro.croquisElementos
+          };
+          await escribirArchivo(carpetaCroquis, 'Croquis_Elementos_Editables.json',
+            JSON.stringify(fuenteCroquis, null, 2));
+          croquisGuardados++;
+        } catch (errorElementos) {
+          erroresAnexos.push('Elementos editables del croquis: ' + String(errorElementos && errorElementos.message || errorElementos));
+        }
+      }
       const ahora = new Date();
       const dos = valor => String(valor).padStart(2, '0');
       const marcaTemporal = ahora.getFullYear() + dos(ahora.getMonth() + 1) + dos(ahora.getDate()) + '-' +
@@ -843,8 +915,12 @@ async function exportarPericiaIndividual(id) {
         ? '\nEl informe formal también quedó guardado en “Informe”.'
         : (textoInforme.trim() ? '\nNo se pudo guardar el informe formal: ' + motivoErrorInforme :
           '\nNo se generó un informe formal porque el registro no contiene texto final.');
+      const detalleAnexos = '\nFotografías guardadas: ' + fotosGuardadas + ' de ' +
+        (Array.isArray(registro.fotos) ? registro.fotos.length : 0) +
+        '\nArchivos de croquis guardados: ' + croquisGuardados + '.' +
+        (erroresAnexos.length ? '\n\nAdvertencias en anexos:\n' + erroresAnexos.slice(0, 5).join('\n') : '');
       alert('Respaldo guardado y carpetas creadas en:\nAUTO PERITIA / ' + identificadorPericia +
-        '\n\nEl archivo JSON quedó en “Respaldo de datos”.' + detalleInforme);
+        '\n\nEl archivo JSON quedó en “Respaldo de datos”.' + detalleInforme + detalleAnexos);
       return;
     }
 
