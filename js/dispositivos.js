@@ -1,0 +1,281 @@
+/* Vinculación directa entre dispositivos mediante WebRTC DataChannel. */
+(function instalarVinculacionDispositivos() {
+  'use strict';
+
+  let peer = null;
+  let canal = null;
+  let transferenciaEntrante = null;
+
+  function estado(texto, error) {
+    const nodo = document.getElementById('estadoVinculacionPeritIA');
+    if (!nodo) return;
+    nodo.textContent = texto;
+    nodo.style.color = error ? '#fca5a5' : '#a7f3d0';
+  }
+
+  function codificarSenal(valor) {
+    const bytes = new TextEncoder().encode(JSON.stringify(valor));
+    let binario = '';
+    for (let i = 0; i < bytes.length; i++) binario += String.fromCharCode(bytes[i]);
+    return btoa(binario);
+  }
+
+  function decodificarSenal(codigo) {
+    const binario = atob(String(codigo || '').trim());
+    const bytes = Uint8Array.from(binario, caracter => caracter.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  function codificarBase64(texto) {
+    const bytes = new TextEncoder().encode(texto);
+    let salida = '';
+    const bloque = 0x8000;
+    for (let i = 0; i < bytes.length; i += bloque) {
+      salida += String.fromCharCode.apply(null, bytes.subarray(i, i + bloque));
+    }
+    return btoa(salida);
+  }
+
+  function decodificarBase64(texto) {
+    const binario = atob(texto);
+    const bytes = Uint8Array.from(binario, caracter => caracter.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  function esperarRecoleccionICE(conexion) {
+    if (conexion.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const limite = setTimeout(() => {
+        limpiar();
+        reject(new Error('La red no completó la preparación de la conexión. Verificá que ambos dispositivos estén conectados a la misma Wi-Fi.'));
+      }, 30000);
+      const cambio = () => {
+        if (conexion.iceGatheringState === 'complete') {
+          limpiar();
+          resolve();
+        }
+      };
+      function limpiar() {
+        clearTimeout(limite);
+        conexion.removeEventListener('icegatheringstatechange', cambio);
+      }
+      conexion.addEventListener('icegatheringstatechange', cambio);
+    });
+  }
+
+  function prepararConexion() {
+    if (!window.RTCPeerConnection) throw new Error('Este navegador no admite conexión directa WebRTC.');
+    if (peer) peer.close();
+    canal = null;
+    peer = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    });
+    peer.addEventListener('connectionstatechange', () => {
+      if (peer && peer.connectionState === 'connected') estado('Dispositivos conectados. Ya podés transferir las pericias.');
+      if (peer && ['failed', 'disconnected'].includes(peer.connectionState)) {
+        estado('La conexión se interrumpió. Conservá ambas bases locales y volvé a vincular.', true);
+      }
+    });
+    return peer;
+  }
+
+  function configurarCanal(nuevoCanal) {
+    canal = nuevoCanal;
+    canal.binaryType = 'arraybuffer';
+    canal.onopen = () => estado('Conexión establecida. Las dos bases locales siguen intactas.');
+    canal.onclose = () => estado('Canal cerrado. Los datos locales permanecen guardados.');
+    canal.onerror = () => estado('Se produjo un error en el canal de transferencia.', true);
+    canal.onmessage = recibirMensaje;
+  }
+
+  async function prepararOferta() {
+    try {
+      const conexion = prepararConexion();
+      configurarCanal(conexion.createDataChannel('autoperitia-transferencia', { ordered: true }));
+      const oferta = await conexion.createOffer();
+      await conexion.setLocalDescription(oferta);
+      await esperarRecoleccionICE(conexion);
+      document.getElementById('codigoVinculacionLocal').value = codificarSenal(conexion.localDescription);
+      estado('Código de vinculación generado en este dispositivo. Copialo y pegalo en el otro.');
+    } catch (error) {
+      estado(error.message || 'No se pudo preparar la conexión.', true);
+    }
+  }
+
+  async function aceptarOferta() {
+    try {
+      const oferta = decodificarSenal(document.getElementById('codigoVinculacionRemoto').value);
+      if (!oferta || oferta.type !== 'offer' || !oferta.sdp) throw new Error('El código recibido no contiene una oferta válida.');
+      const conexion = prepararConexion();
+      conexion.ondatachannel = evento => configurarCanal(evento.channel);
+      await conexion.setRemoteDescription(oferta);
+      const respuesta = await conexion.createAnswer();
+      await conexion.setLocalDescription(respuesta);
+      await esperarRecoleccionICE(conexion);
+      document.getElementById('codigoVinculacionLocal').value = codificarSenal(conexion.localDescription);
+      estado('Respuesta generada. Copiala y pegala en el dispositivo que inició la vinculación.');
+    } catch (error) {
+      estado(error.message || 'No se pudo aceptar el código recibido.', true);
+    }
+  }
+
+  async function aplicarRespuesta() {
+    try {
+      if (!peer) throw new Error('Primero prepará la conexión en este dispositivo.');
+      const respuesta = decodificarSenal(document.getElementById('codigoVinculacionRemoto').value);
+      if (!respuesta || respuesta.type !== 'answer' || !respuesta.sdp) throw new Error('El código recibido no contiene una respuesta válida.');
+      await peer.setRemoteDescription(respuesta);
+      estado('Respuesta aplicada. Esperando que se establezca el canal entre dispositivos…');
+    } catch (error) {
+      estado(error.message || 'No se pudo completar la vinculación.', true);
+    }
+  }
+
+  function esperarCanalDisponible() {
+    if (!canal || canal.readyState !== 'open') throw new Error('Primero completá la vinculación y esperá el estado «Dispositivos conectados».');
+    return canal;
+  }
+
+  async function enviarPericias() {
+    try {
+      const conexion = esperarCanalDisponible();
+      if (!db) throw new Error('La base local todavía se está inicializando.');
+      const tx = db.transaction(['informes'], 'readonly');
+      const registros = await new Promise((resolve, reject) => {
+        const req = tx.objectStore('informes').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error || new Error('No se pudieron leer las pericias locales.'));
+      });
+      const contenido = codificarBase64(JSON.stringify(registros));
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const tamano = 12000;
+      const total = Math.ceil(contenido.length / tamano);
+      conexion.send('BEGIN|' + id + '|' + total);
+      for (let i = 0; i < total; i++) {
+        while (conexion.bufferedAmount > 512 * 1024) {
+          await new Promise(resolve => {
+            const anterior = conexion.onbufferedamountlow;
+            conexion.onbufferedamountlow = () => {
+              conexion.onbufferedamountlow = anterior;
+              resolve();
+            };
+            conexion.bufferedAmountLowThreshold = 256 * 1024;
+          });
+        }
+        conexion.send('CHUNK|' + id + '|' + i + '|' + contenido.slice(i * tamano, (i + 1) * tamano));
+      }
+      conexion.send('END|' + id);
+      estado('Transferencia enviada: ' + registros.length + ' pericias. Esperando confirmación del otro dispositivo.');
+    } catch (error) {
+      estado(error.message || 'No se pudo enviar la base local.', true);
+    }
+  }
+
+  function recibirMensaje(evento) {
+    const mensaje = String(evento.data || '');
+    const partes = mensaje.split('|');
+    const tipo = partes[0];
+    if (tipo === 'BEGIN') {
+      const total = Number(partes[2]);
+      if (!Number.isSafeInteger(total) || total < 0 || total > 100000) {
+        estado('Se rechazó una transferencia con tamaño inválido.', true);
+        transferenciaEntrante = null;
+        return;
+      }
+      transferenciaEntrante = { id: partes[1], total: total, bloques: new Array(total), recibidos: 0 };
+      estado('Recibiendo respaldo del otro dispositivo…');
+      return;
+    }
+    if (tipo === 'CHUNK' && transferenciaEntrante && partes[1] === transferenciaEntrante.id) {
+      const indice = Number(partes[2]);
+      if (Number.isSafeInteger(indice) && indice >= 0 && indice < transferenciaEntrante.total &&
+          transferenciaEntrante.bloques[indice] === undefined) {
+        transferenciaEntrante.bloques[indice] = partes.slice(3).join('|');
+        transferenciaEntrante.recibidos++;
+      }
+      return;
+    }
+    if (tipo === 'END' && transferenciaEntrante && partes[1] === transferenciaEntrante.id) {
+      const transferencia = transferenciaEntrante;
+      transferenciaEntrante = null;
+      if (transferencia.recibidos !== transferencia.total) {
+        estado('La transferencia llegó incompleta. No se importó ningún dato.', true);
+        return;
+      }
+      try {
+        const json = decodificarBase64(transferencia.bloques.join(''));
+        JSON.parse(json);
+        const archivo = new File([json], 'Transferencia_AutoPeritIA.json', { type: 'application/json' });
+        importarBackupJSON({ target: { files: [archivo], value: '' } });
+        estado('Respaldo recibido. Se inició la importación con las validaciones de integridad y conflictos habituales.');
+      } catch (error) {
+        estado('No se pudo procesar la transferencia recibida: ' + (error.message || error), true);
+      }
+    }
+  }
+
+  function copiarCodigo() {
+    const campo = document.getElementById('codigoVinculacionLocal');
+    if (!campo || !campo.value) {
+      estado('Todavía no hay un código local para copiar.', true);
+      return;
+    }
+    campo.focus();
+    campo.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(campo.value).then(
+        () => estado('Código copiado.'),
+        () => estado('Seleccioná el código y copialo manualmente.')
+      );
+    } else {
+      estado('Código seleccionado. Copialo manualmente.');
+    }
+  }
+
+  function cerrarVinculacion() {
+    if (peer) peer.close();
+    peer = null;
+    canal = null;
+    transferenciaEntrante = null;
+    estado('Vinculación cerrada. No se borró ninguna pericia.');
+  }
+
+  function instalarPanel() {
+    const tab = document.getElementById('tab-basedatos');
+    const aviso = tab && tab.querySelector('.notice-box');
+    if (!aviso || document.getElementById('panelVinculacionPeritIA')) return;
+    const panel = document.createElement('section');
+    panel.id = 'panelVinculacionPeritIA';
+    panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:9px;background:#172033;';
+    panel.innerHTML = `
+      <h3 style="margin:0 0 8px;">Vinculación directa teléfono ⇄ PC</h3>
+      <p style="font-size:.88rem;color:var(--muted);">Conectá ambos dispositivos a la misma red Wi-Fi. El intercambio se establece directamente entre navegadores; no utiliza una cuenta ni un servidor de almacenamiento. La señal se intercambia copiando y pegando un código en cada equipo.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
+        <button type="button" class="btn-primary" id="btnCrearOfertaPeritIA">1. Preparar este dispositivo</button>
+        <button type="button" class="btn-success" id="btnAceptarOfertaPeritIA">2. Aceptar oferta recibida</button>
+        <button type="button" class="btn-voice" id="btnAplicarRespuestaPeritIA">3. Aplicar respuesta recibida</button>
+        <button type="button" class="btn-warning" id="btnCerrarVinculacionPeritIA">Cerrar conexión</button>
+      </div>
+      <label for="codigoVinculacionRemoto">Código recibido del otro dispositivo</label>
+      <textarea id="codigoVinculacionRemoto" rows="4" style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Pegá aquí el código que te enviaron"></textarea>
+      <label for="codigoVinculacionLocal" style="margin-top:8px;">Código generado en este dispositivo</label>
+      <textarea id="codigoVinculacionLocal" rows="4" readonly style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Aquí aparecerá el código para copiar al otro dispositivo"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+        <button type="button" class="btn-voice" id="btnCopiarCodigoPeritIA">Copiar mi código</button>
+        <button type="button" class="btn-success" id="btnEnviarPericiasPeritIA">Enviar todas mis pericias</button>
+      </div>
+      <p id="estadoVinculacionPeritIA" role="status" style="font-size:.86rem;margin:8px 0 0;color:#a7f3d0;">Sin vincular.</p>
+      <small style="display:block;color:var(--muted);margin-top:8px;">La recepción usa el importador habitual: verifica los sellos SHA-256 disponibles, actualiza la misma pericia cuando corresponde y conserva como copias los conflictos de identidad. La base del dispositivo emisor no se elimina.</small>
+    `;
+    aviso.insertAdjacentElement('afterend', panel);
+    document.getElementById('btnCrearOfertaPeritIA').addEventListener('click', prepararOferta);
+    document.getElementById('btnAceptarOfertaPeritIA').addEventListener('click', aceptarOferta);
+    document.getElementById('btnAplicarRespuestaPeritIA').addEventListener('click', aplicarRespuesta);
+    document.getElementById('btnCopiarCodigoPeritIA').addEventListener('click', copiarCodigo);
+    document.getElementById('btnEnviarPericiasPeritIA').addEventListener('click', enviarPericias);
+    document.getElementById('btnCerrarVinculacionPeritIA').addEventListener('click', cerrarVinculacion);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', instalarPanel);
+  else instalarPanel();
+})();
