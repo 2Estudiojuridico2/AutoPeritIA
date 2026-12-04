@@ -166,8 +166,10 @@
       }
       mostrarEstado('Respaldo en la nube completado: ' + registros.length + ' pericias. Se conservó la base local y también los respaldos anteriores.');
       await listarRespaldos(carpetaId);
+      return true;
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo respaldar en Google Drive.', true);
+      return false;
     }
   }
 
@@ -227,6 +229,118 @@
     }
   }
 
+  async function sincronizarConDrive() {
+    try {
+      mostrarEstado('Buscando el último respaldo y preparando la fusión segura…');
+      const carpetaId = await buscarOCrearCarpeta();
+      const archivos = await listarRespaldos(carpetaId);
+      if (!archivos.length) {
+        mostrarEstado('Todavía no hay respaldos en la nube. Se creará el primero con la base local.');
+        await subirRespaldo();
+        return;
+      }
+      const ultimo = archivos[0];
+      const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(ultimo.id) + '?alt=media');
+      const contenido = JSON.parse(await respuesta.text());
+      const remotos = Array.isArray(contenido) ? contenido : contenido.informes;
+      if (!Array.isArray(remotos)) throw new Error('El último respaldo de Drive no contiene una lista válida de pericias.');
+
+      const registrosLocales = await obtenerRegistrosLocales();
+      const mapa = new Map(registrosLocales.filter(item => item && item.id != null).map(item => [String(item.id), item]));
+      let incorporados = 0;
+      let actualizados = 0;
+      let conflictos = 0;
+      let duplicados = 0;
+
+      for (const remotoOriginal of remotos) {
+        if (!remotoOriginal || remotoOriginal.id == null) throw new Error('El respaldo remoto contiene un registro sin identificador.');
+        let remoto = remotoOriginal;
+        if (remotoOriginal._integridad) {
+          const verificacion = await verificarSelloIntegridadPericia(remotoOriginal);
+          remoto = verificacion.registro;
+        }
+        const clave = String(remoto.id);
+        const copiaYaPreservada = Array.from(mapa.values()).find(item =>
+          String(item.idConflictoOrigen == null ? '' : item.idConflictoOrigen) === clave &&
+          item.firmaConflictoOrigen === obtenerFirmaPericia(remoto)
+        );
+        if (copiaYaPreservada) {
+          duplicados++;
+          continue;
+        }
+
+        const localMismoId = mapa.get(clave);
+        if (!localMismoId) {
+          const mismaIdentidad = Array.from(mapa.values()).find(item => mismaIdentidadPericia(item, remoto));
+          if (mismaIdentidad) {
+            if ((remoto.actualizadoEn || 0) > (mismaIdentidad.actualizadoEn || 0)) {
+              const identidad = mismaIdentidad.identidadRegistro || remoto.identidadRegistro ||
+                obtenerIdentidadLegadaPericia(mismaIdentidad) || obtenerIdentidadLegadaPericia(remoto);
+              mapa.set(String(mismaIdentidad.id), {
+                ...remoto, id: mismaIdentidad.id, identidadRegistro: identidad || undefined,
+                estadoSync: 'Actualizado desde Google Drive'
+              });
+              actualizados++;
+            } else {
+              duplicados++;
+            }
+            continue;
+          }
+          remoto.identidadRegistro = remoto.identidadRegistro || obtenerIdentidadLegadaPericia(remoto) || undefined;
+          mapa.set(clave, remoto);
+          incorporados++;
+          continue;
+        }
+
+        if (mismaIdentidadPericia(localMismoId, remoto)) {
+          if ((remoto.actualizadoEn || 0) > (localMismoId.actualizadoEn || 0)) {
+            const identidad = localMismoId.identidadRegistro || remoto.identidadRegistro ||
+              obtenerIdentidadLegadaPericia(localMismoId) || obtenerIdentidadLegadaPericia(remoto);
+            mapa.set(clave, {
+              ...remoto, id: localMismoId.id, identidadRegistro: identidad || undefined,
+              estadoSync: 'Actualizado desde Google Drive'
+            });
+            actualizados++;
+          } else {
+            duplicados++;
+          }
+          continue;
+        }
+
+        const copia = crearCopiaConflictoPericia(remoto, remoto.id);
+        mapa.set(String(copia.id), copia);
+        conflictos++;
+      }
+
+      const fusionados = Array.from(mapa.values());
+      if (!db) throw new Error('La base local dejó de estar disponible durante la sincronización.');
+      const tx = db.transaction(['informes'], 'readwrite');
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error('No se pudo confirmar la fusión local.'));
+        tx.onabort = () => reject(tx.error || new Error('La fusión local fue cancelada.'));
+        const store = tx.objectStore('informes');
+        fusionados.forEach(item => store.put(item));
+      });
+      if (typeof actualizarContadorBD === 'function') actualizarContadorBD();
+      if (typeof renderizarBD === 'function') renderizarBD();
+
+      mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
+        ' actualizadas, ' + conflictos + ' conflictos preservados y ' + duplicados +
+        ' sin cambios. Publicando la base fusionada en Drive…');
+      const subidaCorrecta = await subirRespaldo();
+      if (!subidaCorrecta) {
+        mostrarEstado('La fusión local quedó guardada, pero no se pudo publicar la copia fusionada en Drive. La base local se conserva.', true);
+        return;
+      }
+      mostrarEstado('Sincronización con Drive completada. Nuevas: ' + incorporados +
+        '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
+        '. Se creó un nuevo respaldo sin borrar los anteriores.');
+    } catch (error) {
+      mostrarEstado(error.message || 'No se pudo completar la sincronización con Google Drive.', true);
+    }
+  }
+
   async function conectarDrive() {
     try {
       mostrarEstado('Solicitando autorización de Google…');
@@ -253,6 +367,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
         <button type="button" class="btn-primary" id="btnConectarDrivePeritIA">Conectar Google Drive</button>
         <button type="button" class="btn-success" id="btnSubirDrivePeritIA">Crear respaldo en la nube</button>
+        <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
         <button type="button" class="btn-voice" id="btnListarDrivePeritIA">Actualizar lista de respaldos</button>
       </div>
       <label for="selectorRespaldoDrivePeritIA">Respaldos disponibles</label>
@@ -265,6 +380,7 @@
     document.getElementById('driveClientIdPeritIA').value = localStorage.getItem(CLAVE_CLIENTE) || '';
     document.getElementById('btnConectarDrivePeritIA').addEventListener('click', conectarDrive);
     document.getElementById('btnSubirDrivePeritIA').addEventListener('click', subirRespaldo);
+    document.getElementById('btnSincronizarDrivePeritIA').addEventListener('click', sincronizarConDrive);
     document.getElementById('btnListarDrivePeritIA').addEventListener('click', () => listarRespaldos());
     document.getElementById('btnRestaurarDrivePeritIA').addEventListener('click', restaurarRespaldo);
   }
