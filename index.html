@@ -653,10 +653,10 @@ function imprimirAnexoFotosSolo() {
   }
 
   function hayDatos() {
-    // Un registro ya abierto puede autoguardarse aunque sus campos estén vacíos.
-    if (informeActualId != null) return true;
+    // La existencia de un ID abierto no habilita por sí sola el autoguardado.
+    // Tanto los registros nuevos como los ya abiertos requieren contenido real.
 
-    // En un expediente nuevo solo cuentan datos de trabajo reales.
+    // Solo cuentan datos de trabajo reales.
     // Se excluyen los valores administrativos predeterminados y la leyenda inicial.
     const camposConDatos = [
       'numInforme','sumario','comisaria','horaArribo','consigna',
