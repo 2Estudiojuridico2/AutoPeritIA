@@ -395,6 +395,29 @@ async function guardarEnBD(silencioso = false) {
     preferenciasCaso: obtenerPreferenciasCasoActual(),
     croquisFijadoDataUrl: croquisFijadoDataUrl
   };
+  // El autoguardado nunca debe crear ni actualizar un registro sin contenido de trabajo.
+  // Esta validación central protege también frente a eventos indirectos o carreras de la interfaz.
+  const textoFinalReal = String(registro.textoFinal || '').trim();
+  const tieneContenidoReal = [
+    registro.numInforme, registro.sumario, registro.comisaria, registro.horaArribo,
+    registro.consigna, registro.lugarHecho, registro.ocularCalzada, registro.ocularLuz,
+    registro.ocularEscena, registro.ocularDetalle, registro.notasExtra,
+    registro.croquisCondicion, registro.croquisCooperacion, registro.croquisActuante
+  ].some(valor => String(valor || '').trim()) ||
+    (Array.isArray(registro.vehiculosList) && registro.vehiculosList.some(v =>
+      ['tipo', 'marcaModelo', 'dominio', 'posicionFinal', 'danos', 'sistemas']
+        .some(campo => String(v?.[campo] || '').trim())
+    )) ||
+    (textoFinalReal && !textoFinalReal.startsWith('Completá los datos por solapas a la izquierda')) ||
+    Boolean(registro.fotos?.length) ||
+    Boolean(registro.croquisElementos?.length) ||
+    Boolean(registro.croquisFijadoDataUrl);
+
+  if (silencioso && !tieneContenidoReal) {
+    console.info('Autoguardado omitido: no hay contenido real en la pericia.');
+    return true;
+  }
+
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
   try {
