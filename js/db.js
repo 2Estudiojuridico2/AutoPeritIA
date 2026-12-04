@@ -699,6 +699,26 @@ async function exportarPericiaIndividual(id) {
   }
 
   try {
+    // En PC, ofrecer una estructura real de carpetas mediante el selector nativo del navegador.
+    // En móviles se conserva el flujo actual de compartir/descargar el JSON.
+    let directorioBaseSeleccionado = null;
+    const esDispositivoMovil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (!esDispositivoMovil && window.isSecureContext &&
+        typeof window.showDirectoryPicker === 'function') {
+      const guardarEnCarpetas = confirm(
+        '¿Crear la estructura de carpetas AUTO PERITIA en la PC?\\n\\n' +
+        'Seleccioná la carpeta donde se creará AUTO PERITIA. Dentro se organizará la pericia por COP, sumario y año.'
+      );
+      if (guardarEnCarpetas) {
+        try {
+          directorioBaseSeleccionado = await window.showDirectoryPicker({ mode: 'readwrite' });
+        } catch (errorSelector) {
+          if (errorSelector?.name === 'AbortError') return;
+          throw errorSelector;
+        }
+      }
+    }
+
     // Si se exporta la pericia actualmente abierta, confirmar primero su última edición.
     if (informeActualId != null && String(informeActualId) === String(id)) {
       const guardado = await guardarEnBD(true);
@@ -753,6 +773,37 @@ async function exportarPericiaIndividual(id) {
     const cop = limpiarNombre(registro.numInforme || 'sin-cop');
     const sumario = limpiarNombre(registro.sumario || 'sin-sumario');
     const fileName = 'Pericia_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '.json';
+
+    if (directorioBaseSeleccionado) {
+      const carpetaAplicacion = await directorioBaseSeleccionado.getDirectoryHandle('AUTO PERITIA', { create: true });
+      const identificadorPericia = cop + ' - ' + sumario + ' - ' + anio;
+      const carpetaPericia = await carpetaAplicacion.getDirectoryHandle(identificadorPericia, { create: true });
+
+      // Se crea la estructura completa; los próximos exportadores podrán guardar
+      // el informe formal, las fotografías y el croquis en sus carpetas respectivas.
+      await carpetaPericia.getDirectoryHandle('Informe', { create: true });
+      await carpetaPericia.getDirectoryHandle('Anexo I - Fotografías', { create: true });
+      await carpetaPericia.getDirectoryHandle('Anexo II - Croquis', { create: true });
+      const carpetaRespaldo = await carpetaPericia.getDirectoryHandle('Respaldo de datos', { create: true });
+
+      // La marca temporal evita sobrescribir silenciosamente un respaldo anterior.
+      const ahora = new Date();
+      const dos = valor => String(valor).padStart(2, '0');
+      const marcaTemporal = ahora.getFullYear() + dos(ahora.getMonth() + 1) +
+        dos(ahora.getDate()) + '-' + dos(ahora.getHours()) +
+        dos(ahora.getMinutes()) + dos(ahora.getSeconds()) +
+        '-' + String(ahora.getMilliseconds()).padStart(3, '0');
+      const nombreRespaldo = fileName.replace(/\\.json$/i, '') + '_Respaldo-' + marcaTemporal + '.json';
+      const archivoRespaldo = await carpetaRespaldo.getFileHandle(nombreRespaldo, { create: true });
+      const escritura = await archivoRespaldo.createWritable();
+      await escritura.write(jsonStr);
+      await escritura.close();
+
+      alert('Respaldo guardado y carpetas creadas en:\\nAUTO PERITIA\\' + identificadorPericia +
+        '\\n\\nEl archivo JSON quedó en “Respaldo de datos”.');
+      return;
+    }
+
     const file = new File([jsonStr], fileName, { type: 'application/json' });
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
