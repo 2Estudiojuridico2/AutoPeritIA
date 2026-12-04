@@ -640,6 +640,7 @@ function imprimirAnexoFotosSolo() {
   let pendiente = false;
   let promesaGuardado = Promise.resolve(true);
   let estado = '';
+  let estadoTimer = null;
   let edicionHabilitada = false;
   // Solo se habilita el autoguardado después de una edición real del expediente.
   const contador = document.getElementById('dbCounter');
@@ -649,9 +650,21 @@ function imprimirAnexoFotosSolo() {
   if (contador?.parentNode) contador.parentNode.insertBefore(estadoUI, contador.nextSibling);
 
   function mostrarEstado(texto) {
+    if (estadoTimer) {
+      clearTimeout(estadoTimer);
+      estadoTimer = null;
+    }
     estado = texto;
     estadoUI.textContent = texto ? ' · ' + texto : '';
     estadoUI.style.color = texto.includes('error') ? 'var(--danger)' : 'var(--muted)';
+
+    if (texto === 'autoguardado confirmado ✓') {
+      estadoTimer = setTimeout(() => {
+        estado = '';
+        estadoUI.textContent = '';
+        estadoTimer = null;
+      }, 4000);
+    }
   }
 
   function hayDatos() {
