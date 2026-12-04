@@ -653,10 +653,31 @@ function imprimirAnexoFotosSolo() {
   }
 
   function hayDatos() {
-    return Boolean(informeActualId) ||
-      ['numInforme','sumario','comisaria','fiscalia','caratula','horaArribo','consigna',
-       'lugarHecho','ocularCalzada','ocularLuz','ocularEscena','ocularDetalle','notasExtra']
-        .some(id => String(document.getElementById(id)?.value || '').trim()) ||
+    // Un registro ya abierto puede autoguardarse aunque sus campos estén vacíos.
+    if (informeActualId != null) return true;
+
+    // En un expediente nuevo solo cuentan datos de trabajo reales.
+    // Se excluyen los valores administrativos predeterminados y la leyenda inicial.
+    const camposConDatos = [
+      'numInforme','sumario','comisaria','horaArribo','consigna',
+      'lugarHecho','ocularCalzada','ocularLuz','ocularEscena',
+      'ocularDetalle','notasExtra','croquisCondicion',
+      'croquisCooperacion','croquisActuante'
+    ];
+    const hayCamposCompletados = camposConDatos.some(id =>
+      String(document.getElementById(id)?.value || '').trim()
+    );
+    const hayVehiculosDescriptos = Array.isArray(vehiculosList) && vehiculosList.some(v =>
+      ['tipo','marcaModelo','dominio','posicionFinal','danos','sistemas']
+        .some(campo => String(v?.[campo] || '').trim())
+    );
+    const texto = String(document.getElementById('resultadoInforme')?.innerText || '').trim();
+    const hayInformeRedactado = texto &&
+      !texto.startsWith('Completá los datos por solapas a la izquierda');
+
+    return hayCamposCompletados ||
+      hayVehiculosDescriptos ||
+      hayInformeRedactado ||
       Boolean(fotosAnexo?.length) ||
       Boolean(elementosCroquis?.length) ||
       Boolean(croquisFijadoDataUrl);
