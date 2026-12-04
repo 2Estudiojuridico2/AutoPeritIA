@@ -718,7 +718,7 @@ function imprimirAnexoFotosSolo() {
     return promesaGuardado;
   }
 
-  function programar(demora = 300) {
+  function programar(demora = 5000) {
     if (!hayDatos()) return;
     pendiente = true;
     if (timer) clearTimeout(timer);
@@ -745,7 +745,7 @@ function imprimirAnexoFotosSolo() {
     if (!campo.matches('input, select, textarea, [contenteditable="true"]')) return;
     if (['inputFotos','syncSalaInput','syncUrlInput','buscadorDB'].includes(campo.id)) return;
     if (!campo.closest('#tab-editor, #tab-anexo, #tab-croquis')) return;
-    programar(300);
+    programar(5000);
   }
   document.addEventListener('input', observarCampo, true);
   document.addEventListener('change', observarCampo, true);
@@ -755,16 +755,16 @@ function imprimirAnexoFotosSolo() {
     const zona = document.getElementById(id);
     zona?.addEventListener('click', event => {
       if (event.target?.closest?.('[onclick*="guardarEnBD"]')) return;
-      programar(300);
+      programar(5000);
     }, true);
   });
-  document.getElementById('canvasCroquis')?.addEventListener('pointerup', () => programar(250), true);
-  document.getElementById('tab-croquis')?.addEventListener('keyup', () => programar(250), true);
+  document.getElementById('canvasCroquis')?.addEventListener('pointerup', () => programar(5000), true);
+  document.getElementById('tab-croquis')?.addEventListener('keyup', () => programar(5000), true);
 
   // La galería cambia al agregar, clasificar o eliminar fotografías.
   const galeria = document.getElementById('galeriaFotos');
   if (galeria && typeof MutationObserver !== 'undefined') {
-    new MutationObserver(() => programar(0)).observe(galeria, { childList: true, subtree: true });
+    new MutationObserver(() => programar(5000)).observe(galeria, { childList: true, subtree: true });
   }
 
   // Antes de abrir otra pericia o iniciar una nueva, se confirma primero el guardado pendiente.
