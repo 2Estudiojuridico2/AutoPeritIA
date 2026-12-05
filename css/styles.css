@@ -84,6 +84,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .paper-sheet.simetrica { padding: 26px 30px; }
 .paper-sheet .first-page-banner { text-align: center; padding-bottom: 8px; margin-bottom: 12px; font-size: 10.5pt; line-height: 1.2; color: #000; }
 .paper-sheet .body-content { white-space: pre-wrap; font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; }
+/* Garantiza que el editor conserve los párrafos y saltos de línea del texto pericial. */
+#resultadoInforme.body-content { white-space: pre-wrap !important; overflow-wrap: break-word; }
 
 /* Vista previa del informe: proporciones y márgenes físicos del A4 impreso. */
 .paper-sheet-scroll {
