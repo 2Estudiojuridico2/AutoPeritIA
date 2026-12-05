@@ -280,6 +280,9 @@ async function sincronizarAhora(silencioso = false) {
       const dataRemota = await getResp.json();
       remotos = Array.isArray(dataRemota) ? dataRemota : (dataRemota.informes || []);
     }
+    if (!Array.isArray(remotos) || !remotos.every(validarEstructuraRegistroPericia)) {
+      throw new Error('El servicio remoto devolvió un respaldo con estructura inválida. No se modificó la base local.');
+    }
 
     const mapaFusion = new Map();
     locales.forEach(item => {
