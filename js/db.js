@@ -15,13 +15,39 @@ function generarIdentificadorPericia() {
   return 'peritia-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
 }
 
-function obtenerClaveUnicaCOPPericia(registro) {
-  if (!registro) return null;
-  const cop = String(registro.numInforme || '')
+function normalizarIdentificadorPericia(valor) {
+  return String(valor ?? '')
     .trim()
     .toLocaleUpperCase('es-AR')
-    .replace(/\\s+/g, ' ');
-  return cop || null;
+    .replace(/\s+/g, ' ');
+}
+
+function obtenerAnioNumeracionCOP(registro) {
+  if (registro?.anioNumeracionCOP) return String(registro.anioNumeracionCOP);
+  const fecha = String(registro?.fechaInformeInput || '').trim();
+  const anioFecha = fecha.match(/^(\d{4})-\d{2}-\d{2}$/)?.[1];
+  return anioFecha || String(new Date().getFullYear());
+}
+
+function obtenerPeriodoNumeracionCOP(registro, anio = obtenerAnioNumeracionCOP(registro)) {
+  if (registro?.periodoNumeracionCOP != null && String(registro.periodoNumeracionCOP).trim()) {
+    return String(registro.periodoNumeracionCOP).trim();
+  }
+  try {
+    return String(localStorage.getItem('autoperitia_periodo_cop_' + anio) || '1').trim() || '1';
+  } catch (_) {
+    return '1';
+  }
+}
+
+function obtenerClaveIdentidadPericia(registro) {
+  if (!registro) return null;
+  const cop = normalizarIdentificadorPericia(registro.numInforme);
+  if (!cop) return null;
+  const sumario = normalizarIdentificadorPericia(registro.sumario) || 'N/A';
+  const anio = obtenerAnioNumeracionCOP(registro);
+  const periodo = obtenerPeriodoNumeracionCOP(registro, anio);
+  return [cop, sumario, anio, periodo].join('|');
 }
 
 function obtenerClaveNaturalPericia(registro) {
@@ -425,6 +451,12 @@ async function guardarEnBD(silencioso = false) {
     caratula: document.getElementById('caratula').value,
     horaArribo: document.getElementById('horaArribo').value,
     fechaInformeInput: document.getElementById('fechaInformeInput').value,
+    anioNumeracionCOP: informeActualId == null
+      ? String(new Date().getFullYear())
+      : (obtenerAnioNumeracionCOP({ anioNumeracionCOP: null, fechaInformeInput: document.getElementById('fechaInformeInput').value })),
+    periodoNumeracionCOP: informeActualId == null
+      ? obtenerPeriodoNumeracionCOP(null, String(new Date().getFullYear()))
+      : obtenerPeriodoNumeracionCOP({ periodoNumeracionCOP: null, anioNumeracionCOP: null, fechaInformeInput: document.getElementById('fechaInformeInput').value }),
     usarFechaSistema: document.getElementById('usarFechaSistema').checked,
     consigna: document.getElementById('consigna').value,
     lugarHecho: document.getElementById('lugarHecho').value,
@@ -475,7 +507,7 @@ async function guardarEnBD(silencioso = false) {
 
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
-  const claveCOP = obtenerClaveUnicaCOPPericia(registro);
+  const claveIdentidad = obtenerClaveIdentidadPericia(registro);
   let duplicadoNatural = null;
 
   try {
@@ -490,10 +522,10 @@ async function guardarEnBD(silencioso = false) {
       const consulta = store.getAll();
       consulta.onsuccess = () => {
         const existentes = consulta.result || [];
-        if (claveCOP) {
+        if (claveIdentidad) {
           duplicadoNatural = existentes.find(item =>
             String(item.id) !== String(registro.id) &&
-            obtenerClaveUnicaCOPPericia(item) === claveCOP
+            obtenerClaveIdentidadPericia(item) === claveIdentidad
           ) || null;
         }
         if (!duplicadoNatural) store.put(registro);
@@ -506,7 +538,7 @@ async function guardarEnBD(silencioso = false) {
 
     if (!guardado) {
       if (!silencioso) {
-        alert('No se guardó la pericia porque ya existe un expediente con ese COP. Abrí el expediente existente para continuar, en lugar de crear un duplicado.');
+        alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, sumario, año y período de numeración. Abrí el expediente existente para continuar, en lugar de crear un duplicado.');
       }
       return false;
     }
