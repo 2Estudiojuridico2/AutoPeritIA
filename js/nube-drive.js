@@ -372,20 +372,46 @@
     panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:9px;background:#172033;';
     panel.innerHTML = `
       <h3 style="margin:0 0 8px;">Respaldo en Google Drive institucional</h3>
-      <p style="font-size:.88rem;color:var(--muted);">Esta función crea respaldos integrales independientes en la carpeta AutoPeritIA_Respaldo de tu Google Drive. Cada carga crea una nueva copia: no elimina respaldos anteriores ni borra datos locales. La restauración utiliza el importador protegido de AutoPeritIA.</p>
-      <label for="driveClientIdPeritIA">ID de cliente OAuth de Google Cloud</label>
-      <input id="driveClientIdPeritIA" type="text" autocomplete="off" placeholder="xxxxxxxx.apps.googleusercontent.com" style="width:100%;margin:4px 0 8px;">
-      <div class="drive-actions">
-        <button type="button" class="btn-primary" id="btnConectarDrivePeritIA">Conectar Google Drive</button>
-        <button type="button" class="btn-success" id="btnSubirDrivePeritIA">Crear respaldo en la nube</button>
-        <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
-        <button type="button" class="btn-voice" id="btnListarDrivePeritIA">Actualizar lista de respaldos</button>
-      </div>
-      <label for="selectorRespaldoDrivePeritIA">Respaldos disponibles</label>
-      <select id="selectorRespaldoDrivePeritIA" style="width:100%;margin:4px 0 8px;"><option value="">Conectá Google Drive para consultar</option></select>
-      <button type="button" class="btn-warning" id="btnRestaurarDrivePeritIA">Restaurar respaldo seleccionado</button>
+      <p style="font-size:.88rem;color:var(--muted);">Gestioná los respaldos de la cuenta institucional. Cada operación se abre por separado para mantener despejada la pantalla.</p>
+
+      <details class="sync-accordion" name="autoperitia-sync-options">
+        <summary>1. Conectar o configurar Google Drive</summary>
+        <div class="sync-accordion-content">
+          <p style="font-size:.86rem;color:var(--muted);">Ingresá el ID de cliente OAuth de Google Cloud y autorizá el acceso desde la ventana oficial de Google.</p>
+          <label for="driveClientIdPeritIA">ID de cliente OAuth de Google Cloud</label>
+          <input id="driveClientIdPeritIA" type="text" autocomplete="off" placeholder="xxxxxxxx.apps.googleusercontent.com" style="width:100%;margin:4px 0 8px;">
+          <button type="button" class="btn-primary" id="btnConectarDrivePeritIA">Conectar Google Drive</button>
+        </div>
+      </details>
+
+      <details class="sync-accordion" name="autoperitia-sync-options">
+        <summary>2. Crear un respaldo nuevo en la nube</summary>
+        <div class="sync-accordion-content">
+          <p style="font-size:.86rem;color:var(--muted);">Crea una copia integral independiente. No elimina respaldos anteriores ni borra datos locales.</p>
+          <button type="button" class="btn-success" id="btnSubirDrivePeritIA">Crear respaldo en la nube</button>
+        </div>
+      </details>
+
+      <details class="sync-accordion" name="autoperitia-sync-options">
+        <summary>3. Sincronizar la base local con Google Drive</summary>
+        <div class="sync-accordion-content">
+          <p style="font-size:.86rem;color:var(--muted);">Compara el respaldo más reciente con la base local y realiza una fusión protegida, conservando las pericias y los conflictos de identidad.</p>
+          <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
+        </div>
+      </details>
+
+      <details class="sync-accordion" name="autoperitia-sync-options">
+        <summary>4. Consultar o restaurar respaldos existentes</summary>
+        <div class="sync-accordion-content">
+          <button type="button" class="btn-voice" id="btnListarDrivePeritIA">Actualizar lista de respaldos</button>
+          <label for="selectorRespaldoDrivePeritIA" style="margin-top:8px;">Respaldos disponibles</label>
+          <select id="selectorRespaldoDrivePeritIA" style="width:100%;margin:4px 0 8px;"><option value="">Conectá Google Drive para consultar</option></select>
+          <button type="button" class="btn-warning" id="btnRestaurarDrivePeritIA">Restaurar respaldo seleccionado</button>
+        </div>
+      </details>
+
       <p id="estadoDrivePeritIA" class="drive-status" role="status" aria-live="polite">Pendiente de configuración OAuth.</p>
-      <small style="display:block;color:var(--muted);margin-top:8px;">Requiere crear un ID OAuth de tipo «Aplicación web», habilitar Google Drive API y autorizar el origen exacto de AutoPeritIA. El ID de cliente no es una contraseña; el permiso se solicita mediante la ventana oficial de Google. La autorización se mantiene en memoria durante la sesión y debe renovarse cuando caduque.</small>
+      <small style="display:block;color:var(--muted);margin-top:8px;">La conexión requiere Google Drive API y un ID OAuth de tipo «Aplicación web». El ID de cliente no es una contraseña; el permiso se solicita mediante la ventana oficial de Google. La autorización se mantiene en memoria durante la sesión y debe renovarse cuando caduque.</small>
     `;
     panelAnterior.insertAdjacentElement('afterend', panel);
     document.getElementById('driveClientIdPeritIA').value = localStorage.getItem(CLAVE_CLIENTE) || '';
