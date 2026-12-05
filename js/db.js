@@ -384,6 +384,16 @@ async function sincronizarAhora(silencioso = false) {
   }
 }
 
+function notificarCambioBaseLocal(origen) {
+  try {
+    window.dispatchEvent(new CustomEvent('autoperitia:base-local-modificada', {
+      detail: { origen: String(origen || 'local'), fecha: Date.now() }
+    }));
+  } catch (error) {
+    console.warn('No se pudo notificar el cambio de la base local:', error);
+  }
+}
+
 async function guardarEnBD(silencioso = false) {
   if (!db) {
     if (!silencioso) alert('La base de datos local todavía no está disponible. Esperá a que termine de inicializarse y volvé a guardar.');
@@ -467,6 +477,7 @@ async function guardarEnBD(silencioso = false) {
     informeActualId = registro.id;
     identidadPericiaActual = registro.identidadRegistro || null;
     actualizarContadorBD();
+    notificarCambioBaseLocal('guardado');
     if (!silencioso) alert('Informe guardado en la base local.');
     return true;
   } catch (error) {
@@ -659,7 +670,11 @@ function eliminarDeBD(id) {
   if (!confirm('¿Eliminar este informe?')) return;
   const tx = db.transaction(["informes"], "readwrite");
   tx.objectStore("informes").delete(id);
-  tx.oncomplete = () => { renderizarBD(); actualizarContadorBD(); };
+  tx.oncomplete = () => {
+    renderizarBD();
+    actualizarContadorBD();
+    notificarCambioBaseLocal('eliminacion');
+  };
 }
 
 function nuevoInforme() {
@@ -1166,6 +1181,7 @@ function importarBackupJSON(event) {
       tx.oncomplete = () => {
         actualizarContadorBD();
         renderizarBD();
+        notificarCambioBaseLocal('importacion');
         alert('Respaldo procesado: ' + importados + ' nuevos, ' + actualizados +
           ' actualizados y ' + conflictos +
           ' conflictos conservados como copias separadas. Integridad verificada: ' +
