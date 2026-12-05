@@ -12,8 +12,8 @@
 }
 
 * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
-.container { max-width: 1420px; margin: 0 auto; }
+body { margin: 0; background: var(--bg); color: var(--text); padding: clamp(8px, 1vw, 18px); }
+.container { width: 100%; max-width: 1920px; margin: 0 auto; }
 
 header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px; }
 header h1 { font-size: 1.2rem; margin: 0; }
@@ -233,4 +233,64 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
       "base"
       "formato";
   }
+}
+
+
+/* Ampliación del espacio de trabajo general sin alterar las hojas A4 del informe. */
+@media (min-width: 1500px) {
+  .container { max-width: 100%; }
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+}
+
+/* Panel de Google Drive: estado legible y selección clara del respaldo. */
+#panelDrivePeritIA .drive-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+#panelDrivePeritIA .drive-actions button {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+}
+#panelDrivePeritIA #selectorRespaldoDrivePeritIA {
+  width: 100%;
+  min-height: 44px;
+  margin: 5px 0 10px;
+  font-size: 0.9rem;
+}
+#panelDrivePeritIA .drive-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  margin: 12px 0 0;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+#panelDrivePeritIA .drive-status::before {
+  content: "●";
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+}
+#panelDrivePeritIA .drive-status.is-ok {
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.09);
+}
+#panelDrivePeritIA .drive-status.is-error {
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.09);
+}
+@media (max-width: 680px) {
+  body { padding: 8px; }
+  #panelDrivePeritIA .drive-actions { grid-template-columns: minmax(0, 1fr); }
 }
