@@ -15,6 +15,15 @@ function generarIdentificadorPericia() {
   return 'peritia-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
 }
 
+function obtenerClaveUnicaCOPPericia(registro) {
+  if (!registro) return null;
+  const cop = String(registro.numInforme || '')
+    .trim()
+    .toLocaleUpperCase('es-AR')
+    .replace(/\\s+/g, ' ');
+  return cop || null;
+}
+
 function obtenerClaveNaturalPericia(registro) {
   if (!registro) return null;
   const numero = String(registro.numInforme || '').trim().toLocaleUpperCase('es-AR').replace(/\s+/g, ' ');
@@ -466,7 +475,7 @@ async function guardarEnBD(silencioso = false) {
 
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
-  const claveNatural = obtenerClaveNaturalPericia(registro);
+  const claveCOP = obtenerClaveUnicaCOPPericia(registro);
   let duplicadoNatural = null;
 
   try {
@@ -481,10 +490,10 @@ async function guardarEnBD(silencioso = false) {
       const consulta = store.getAll();
       consulta.onsuccess = () => {
         const existentes = consulta.result || [];
-        if (claveNatural) {
+        if (claveCOP) {
           duplicadoNatural = existentes.find(item =>
             String(item.id) !== String(registro.id) &&
-            obtenerClaveNaturalPericia(item) === claveNatural
+            obtenerClaveUnicaCOPPericia(item) === claveCOP
           ) || null;
         }
         if (!duplicadoNatural) store.put(registro);
@@ -497,7 +506,7 @@ async function guardarEnBD(silencioso = false) {
 
     if (!guardado) {
       if (!silencioso) {
-        alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, sumario y año. Revisá la base local y abrí el expediente existente para continuar, en lugar de crear un duplicado.');
+        alert('No se guardó la pericia porque ya existe un expediente con ese COP. Abrí el expediente existente para continuar, en lugar de crear un duplicado.');
       }
       return false;
     }
