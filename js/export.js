@@ -124,6 +124,7 @@ function cargarFotos(event, sectorTomaForzado = null) {
         fotosAnexo.push({
           id: Date.now() + Math.random(),
           dataUrl: compressedUrl,
+          dataUrlOriginal: e.target.result,
           sectorToma,
           vehiculoId,
           epigrafe: construirEpigrafeFoto(sectorToma)
@@ -236,28 +237,46 @@ function encolarProcesamientoFoto(
   fotosPendientesProcesamiento += 1;
   actualizarEstadoColaFotos();
 
-  // toBlob realiza la codificación JPEG de forma asíncrona sin detener nuevos disparos.
-  const blobPendiente = new Promise(resolve => {
+  // Se conserva una captura de máxima resolución disponible y otra liviana para la interfaz.
+  const blobOriginalPendiente = new Promise(resolve => {
     if (typeof canvas.toBlob !== 'function') {
-      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.82) });
+      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.95) });
       return;
     }
-    canvas.toBlob(blob => resolve({ blob }), 'image/jpeg', 0.82);
+    canvas.toBlob(blob => resolve({ blob }), 'image/jpeg', 0.95);
+  });
+  const canvasVista = document.createElement('canvas');
+  const escalaVista = canvas.width > 720 ? 720 / canvas.width : 1;
+  canvasVista.width = Math.max(1, Math.round(canvas.width * escalaVista));
+  canvasVista.height = Math.max(1, Math.round(canvas.height * escalaVista));
+  canvasVista.getContext('2d').drawImage(canvas, 0, 0, canvasVista.width, canvasVista.height);
+  const blobVistaPendiente = new Promise(resolve => {
+    if (typeof canvasVista.toBlob !== 'function') {
+      resolve({ dataUrl: canvasVista.toDataURL('image/jpeg', 0.82) });
+      return;
+    }
+    canvasVista.toBlob(blob => resolve({ blob }), 'image/jpeg', 0.82);
   });
 
   // La cola serializa la conversión final y conserva el orden exacto de las tomas.
   colaProcesamientoFotos = colaProcesamientoFotos.then(async () => {
     try {
-      const resultado = await blobPendiente;
-      const dataUrl = resultado.dataUrl || (resultado.blob
-        ? await convertirBlobFotoADataURL(resultado.blob)
+      const [resultadoOriginal, resultadoVista] = await Promise.all([
+        blobOriginalPendiente, blobVistaPendiente
+      ]);
+      const dataUrlOriginal = resultadoOriginal.dataUrl || (resultadoOriginal.blob
+        ? await convertirBlobFotoADataURL(resultadoOriginal.blob)
+        : null);
+      const dataUrl = resultadoVista.dataUrl || (resultadoVista.blob
+        ? await convertirBlobFotoADataURL(resultadoVista.blob)
         : null);
 
-      if (!dataUrl) throw new Error('El navegador no pudo codificar la fotografía.');
+      if (!dataUrl || !dataUrlOriginal) throw new Error('El navegador no pudo conservar la fotografía original y su vista optimizada.');
 
       fotosAnexo.push({
         id: Date.now() + Math.random(),
         dataUrl,
+        dataUrlOriginal,
         sectorToma,
         vehiculoId,
         epigrafe: construirEpigrafeFoto(sectorToma)
@@ -417,10 +436,8 @@ function capturarFotoDesdeCamara() {
   }
 
   const canvas = document.createElement('canvas');
-  const maxW = 720;
-  const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     alert('No se pudo preparar la fotografía.');
