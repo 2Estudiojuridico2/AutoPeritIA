@@ -455,9 +455,13 @@ async function guardarEnBD(silencioso = false) {
     Boolean(registro.croquisElementos?.length) ||
     Boolean(registro.croquisFijadoDataUrl);
 
-  if (silencioso && !tieneContenidoReal) {
-    console.info('Autoguardado omitido: no hay contenido real en la pericia.');
-    return true;
+  if (!tieneContenidoReal) {
+    if (silencioso) {
+      console.info('Autoguardado omitido: no hay contenido real en la pericia.');
+      return true;
+    }
+    alert('No se guardó la pericia porque todavía no contiene datos de trabajo. Completá algún dato, incorporá fotografías, agregá elementos al croquis o redactá el informe antes de guardar.');
+    return false;
   }
 
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
