@@ -7,6 +7,12 @@
   let tokenExpira = 0;
   let clienteToken = null;
   let archivosRespaldo = [];
+  let sincronizacionEnCurso = false;
+  let temporizadorSync = null;
+  let temporizadorDebounce = null;
+  const CLAVE_DISPOSITIVO = 'autoperitia_drive_device_id';
+  const CLAVE_ELIMINACIONES = 'autoperitia_drive_eliminaciones';
+  const CLAVE_DETECTAR_BORRADOS = 'autoperitia_drive_detectar_borrados';
 
   function mostrarEstado(texto, error) {
     const nodo = document.getElementById('estadoDrivePeritIA');
@@ -103,6 +109,154 @@
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error || new Error('No se pudo leer la base local.'));
     });
+  }
+
+  function obtenerIdDispositivo() {
+    let id = localStorage.getItem(CLAVE_DISPOSITIVO);
+    if (!id) {
+      id = window.crypto?.randomUUID
+        ? window.crypto.randomUUID()
+        : 'dispositivo-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(CLAVE_DISPOSITIVO, id);
+    }
+    return id;
+  }
+
+  function leerEliminacionesLocales() {
+    try {
+      const datos = JSON.parse(localStorage.getItem(CLAVE_ELIMINACIONES) || '[]');
+      return Array.isArray(datos) ? datos : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function guardarEliminacionesLocales(eliminaciones) {
+    localStorage.setItem(CLAVE_ELIMINACIONES, JSON.stringify(eliminaciones));
+  }
+
+  async function listarEstadosDispositivos(carpetaId) {
+    const consulta = "'" + carpetaId + "' in parents and appProperties has { key='tipo' and value='estado-dispositivo' } and trashed = false";
+    const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
+      '&pageSize=100&fields=files(id,name,appProperties,modifiedTime)';
+    const respuesta = await driveFetch(url);
+    const datos = await respuesta.json();
+    return datos.files || [];
+  }
+
+  async function descargarEstadoDispositivo(archivo) {
+    const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivo.id) + '?alt=media');
+    const datos = JSON.parse(await respuesta.text());
+    if (!datos || datos.aplicacion !== 'AutoPeritIA' || !Array.isArray(datos.informes)) {
+      throw new Error('El estado compartido de ' + (archivo.name || 'un dispositivo') + ' no tiene un formato válido.');
+    }
+    if (typeof validarEstructuraRegistroPericia !== 'function' ||
+        !datos.informes.every(validarEstructuraRegistroPericia)) {
+      throw new Error('El estado compartido contiene pericias con estructura inválida. No se modificó la base local.');
+    }
+    const verificados = [];
+    for (const registro of datos.informes) {
+      if (registro?._integridad) {
+        const resultado = await verificarSelloIntegridadPericia(registro);
+        verificados.push(resultado.registro);
+      } else {
+        verificados.push(registro);
+      }
+    }
+    return { ...datos, informes: verificados, eliminadas: Array.isArray(datos.eliminadas) ? datos.eliminadas : [] };
+  }
+
+  async function publicarEstadoDispositivo(registros, carpetaId, eliminaciones) {
+    const dispositivoId = obtenerIdDispositivo();
+    const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : leerEliminacionesLocales();
+    const registrosSellados = [];
+    for (const registroOriginal of registros) {
+      const registro = { ...registroOriginal };
+      delete registro._integridad;
+      registro.identidadRegistro = registro.identidadRegistro ||
+        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
+      const huella = await calcularHuellaSHA256(JSON.stringify(registro));
+      registro._integridad = {
+        version: 1,
+        algoritmo: 'SHA-256',
+        huella,
+        registroId: String(registro.id),
+        identidadRegistro: String(registro.identidadRegistro || ''),
+        claveExpediente: obtenerClaveNaturalPericia(registro)
+      };
+      registrosSellados.push(registro);
+    }
+    const contenido = JSON.stringify({
+      aplicacion: 'AutoPeritIA',
+      tipo: 'estado-dispositivo',
+      version: 1,
+      dispositivoId,
+      actualizadoEn: new Date().toISOString(),
+      cantidad: registrosSellados.length,
+      eliminadas,
+      informes: registrosSellados
+    });
+    const consulta = "'" + carpetaId + "' in parents and appProperties has { key='dispositivoId' and value='" +
+      dispositivoId + "' } and trashed = false";
+    const urlConsulta = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
+      '&pageSize=10&fields=files(id,name)';
+    const respuestaConsulta = await driveFetch(urlConsulta);
+    const encontrados = (await respuestaConsulta.json()).files || [];
+    const bytes = new TextEncoder().encode(contenido).length;
+    let respuestaCarga;
+    if (encontrados.length) {
+      const id = encontrados[0].id;
+      respuestaCarga = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+        encodeURIComponent(id) + '?uploadType=media', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: contenido
+        });
+    } else {
+      const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': 'application/json',
+          'X-Upload-Content-Length': String(bytes)
+        },
+        body: JSON.stringify({
+          name: 'AutoPeritIA_Estado_' + dispositivoId + '.json',
+          mimeType: 'application/json',
+          parents: [carpetaId],
+          appProperties: { aplicacion: 'AutoPeritIA', tipo: 'estado-dispositivo', dispositivoId }
+        })
+      });
+      const urlCarga = inicio.headers.get('Location');
+      if (!urlCarga) throw new Error('Google Drive no devolvió la dirección para publicar el estado del dispositivo.');
+      respuestaCarga = await fetch(urlCarga, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: new Blob([contenido], { type: 'application/json' })
+      });
+    }
+    if (!respuestaCarga.ok) {
+      const detalle = await respuestaCarga.text().catch(() => '');
+      throw new Error('No se pudo publicar el estado compartido (' + respuestaCarga.status + '). ' + detalle.slice(0, 250));
+    }
+    return true;
+  }
+
+  function programarSincronizacionAutomatica() {
+    if (!token || Date.now() >= tokenExpira - 60000) return;
+    clearTimeout(temporizadorDebounce);
+    temporizadorDebounce = setTimeout(() => {
+      sincronizarConDrive(true);
+    }, 4500);
+  }
+
+  function iniciarSincronizacionAutomatica() {
+    clearInterval(temporizadorSync);
+    temporizadorSync = setInterval(() => {
+      if (document.visibilityState === 'visible' && token && Date.now() < tokenExpira - 60000) {
+        sincronizarConDrive(true);
+      }
+    }, 45000);
   }
 
   async function subirRespaldo() {
@@ -240,31 +394,96 @@
     }
   }
 
-  async function sincronizarConDrive() {
+  async function sincronizarConDrive(silencioso = false) {
+    if (sincronizacionEnCurso) return;
+    sincronizacionEnCurso = true;
     try {
-      mostrarEstado('Buscando el último respaldo y preparando la fusión segura…');
+      if (!silencioso) mostrarEstado('Consultando los dispositivos vinculados y preparando la fusión segura…');
       const carpetaId = await buscarOCrearCarpeta();
-      const archivos = await listarRespaldos(carpetaId, { silencioso: true });
-      if (!archivos.length) {
-        mostrarEstado('Todavía no hay respaldos en la nube. Se creará el primero con la base local.');
-        await subirRespaldo();
-        return;
+      const registrosLocales = await obtenerRegistrosLocales();
+      const dispositivoId = obtenerIdDispositivo();
+      const archivosEstado = await listarEstadosDispositivos(carpetaId);
+      const estados = [];
+      for (const archivoEstado of archivosEstado) {
+        estados.push({ archivo: archivoEstado, datos: await descargarEstadoDispositivo(archivoEstado) });
       }
-      const ultimo = archivos[0];
-      const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(ultimo.id) + '?alt=media');
-      const contenido = JSON.parse(await respuesta.text());
-      const remotos = Array.isArray(contenido) ? contenido : contenido.informes;
-      if (!Array.isArray(remotos)) throw new Error('El último respaldo de Drive no contiene una lista válida de pericias.');
+
+      let remotos = [];
+      let eliminaciones = leerEliminacionesLocales();
+      if (localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1') {
+        const estadoPropio = estados.find(item => item.datos.dispositivoId === dispositivoId);
+        if (estadoPropio) {
+          const actuales = registrosLocales;
+          estadoPropio.datos.informes.forEach(registroAnterior => {
+            const sigueExistiendo = actuales.some(actual =>
+              String(actual.id) === String(registroAnterior.id) ||
+              mismaIdentidadPericia(actual, registroAnterior)
+            );
+            if (!sigueExistiendo) {
+              const identidad = registroAnterior.identidadRegistro ||
+                obtenerIdentidadLegadaPericia(registroAnterior) || String(registroAnterior.id);
+              if (!eliminaciones.some(item => item.identidadRegistro === identidad)) {
+                eliminaciones.push({
+                  id: String(registroAnterior.id),
+                  identidadRegistro: identidad,
+                  eliminadoEn: Date.now()
+                });
+              }
+            }
+          });
+        }
+      }
+      estados.forEach(estado => {
+        remotos.push(...estado.datos.informes);
+        estado.datos.eliminadas.forEach(item => {
+          if (item && item.identidadRegistro && Number(item.eliminadoEn) > 0 &&
+              !eliminaciones.some(actual => actual.identidadRegistro === item.identidadRegistro &&
+                actual.eliminadoEn >= item.eliminadoEn)) eliminaciones.push(item);
+        });
+      });
+
+      if (!estados.length) {
+        const archivos = await listarRespaldos(carpetaId, { silencioso: true });
+        if (archivos.length) {
+          const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivos[0].id) + '?alt=media');
+          const contenido = JSON.parse(await respuesta.text());
+          const heredados = Array.isArray(contenido) ? contenido : contenido.informes;
+          if (!Array.isArray(heredados)) throw new Error('El último respaldo de Drive no contiene una lista válida de pericias.');
+          remotos.push(...heredados);
+        }
+      }
+
       if (typeof validarEstructuraRegistroPericia !== 'function') {
         throw new Error('No está disponible el validador de respaldos. Actualizá AutoPeritIA y volvé a intentar.');
       }
       const indiceInvalido = remotos.findIndex(registro => !validarEstructuraRegistroPericia(registro));
       if (indiceInvalido !== -1) {
-        throw new Error('El respaldo de Google Drive contiene una pericia con estructura inválida (registro ' +
+        throw new Error('Un estado compartido contiene una pericia con estructura inválida (registro ' +
           (indiceInvalido + 1) + '). No se modificó la base local.');
       }
+      const remotosVerificados = [];
+      for (const registroRemoto of remotos) {
+        if (registroRemoto?._integridad) {
+          const verificacion = await verificarSelloIntegridadPericia(registroRemoto);
+          remotosVerificados.push(verificacion.registro);
+        } else {
+          remotosVerificados.push(registroRemoto);
+        }
+      }
+      remotos = remotosVerificados;
 
-      const registrosLocales = await obtenerRegistrosLocales();
+      const identidadEliminada = registro => eliminaciones.find(item =>
+        item.identidadRegistro && item.identidadRegistro ===
+          (registro.identidadRegistro || obtenerIdentidadLegadaPericia(registro))
+      );
+      const estaEliminado = registro => {
+        const marca = identidadEliminada(registro);
+        return Boolean(marca && Number(marca.eliminadoEn) >= Number(registro.actualizadoEn || 0));
+      };
+      const localesActivos = registrosLocales.filter(registro => !estaEliminado(registro));
+      remotos = remotos.filter(registro => !estaEliminado(registro));
+
+      const registrosLocalesBase = localesActivos;
       const mapa = new Map(registrosLocales.filter(item => item && item.id != null).map(item => [String(item.id), item]));
       let incorporados = 0;
       let actualizados = 0;
@@ -344,19 +563,32 @@
       if (typeof actualizarContadorBD === 'function') actualizarContadorBD();
       if (typeof renderizarBD === 'function') renderizarBD();
 
+      const fusionadosActivos = fusionados.filter(registro => !estaEliminado(registro));
+      const eliminacionesActivas = eliminaciones.filter(marca => {
+        const registroVigente = fusionadosActivos.find(item =>
+          (item.identidadRegistro || obtenerIdentidadLegadaPericia(item)) === marca.identidadRegistro
+        );
+        return !registroVigente || Number(marca.eliminadoEn) >= Number(registroVigente.actualizadoEn || 0);
+      });
+      guardarEliminacionesLocales(eliminacionesActivas);
       mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
         ' actualizadas, ' + conflictos + ' conflictos preservados y ' + duplicados +
-        ' sin cambios. Publicando la base fusionada en Drive…');
-      const subidaCorrecta = await subirRespaldo();
-      if (!subidaCorrecta) {
-        mostrarEstado('La fusión local quedó guardada, pero no se pudo publicar la copia fusionada en Drive. La base local se conserva.', true);
-        return;
+        ' sin cambios. Publicando el estado de este dispositivo…');
+      await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
+      localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+      if (!silencioso) {
+        mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
+          '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
+          '. Los dispositivos vinculados recibirán esta base al sincronizar.');
+        await subirRespaldo();
+      } else {
+        mostrarEstado('Sincronización automática actualizada. Nuevas: ' + incorporados +
+          '; actualizadas: ' + actualizados + '; conflictos: ' + conflictos + '.');
       }
-      mostrarEstado('Sincronización con Drive completada. Nuevas: ' + incorporados +
-        '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
-        '. Se creó un nuevo respaldo sin borrar los anteriores.');
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo completar la sincronización con Google Drive.', true);
+    } finally {
+      sincronizacionEnCurso = false;
     }
   }
 
@@ -364,8 +596,10 @@
     try {
       mostrarEstado('Solicitando autorización de Google…');
       await obtenerToken();
-      mostrarEstado('Google Drive conectado para esta sesión. Podés cargar un respaldo o consultar los existentes.');
+      mostrarEstado('Google Drive conectado. Se activará la sincronización automática con los dispositivos vinculados.');
       await listarRespaldos();
+      iniciarSincronizacionAutomatica();
+      await sincronizarConDrive(true);
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo conectar Google Drive.', true);
     }
@@ -429,6 +663,18 @@
     document.getElementById('btnListarDrivePeritIA').addEventListener('click', () => listarRespaldos());
     document.getElementById('btnRestaurarDrivePeritIA').addEventListener('click', restaurarRespaldo);
   }
+
+  window.addEventListener('autoperitia:base-local-modificada', evento => {
+    if (evento.detail?.origen === 'eliminacion') {
+      localStorage.setItem(CLAVE_DETECTAR_BORRADOS, '1');
+    }
+    programarSincronizacionAutomatica();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && token && Date.now() < tokenExpira - 60000) {
+      programarSincronizacionAutomatica();
+    }
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', instalarPanel);
   else instalarPanel();
