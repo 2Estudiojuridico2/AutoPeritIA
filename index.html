@@ -529,35 +529,46 @@
 
   <!-- PESTAÑA 6: BASE DE DATOS Y SINCRONIZACIÓN DINÁMICA CELULAR <-> PC -->
   <div id="tab-basedatos" class="card hidden">
-    <h2>
-      <span>Base de Datos Local y Sincronización Dinámica Celular ⇄ PC</span>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn-success" style="padding:7px 12px; font-size:0.82rem; min-width:auto;" onclick="sincronizarAhora()">🔄 Sincronizar Ahora</button>
-        <button type="button" class="btn-primary" style="padding:7px 12px; font-size:0.82rem; min-width:auto;" onclick="compartirBackupMovil()">📲 Enviar Respaldo (.json)</button>
-        <label style="padding:7px 12px; font-size:0.82rem; background:#334155; color:white; border-radius:6px; cursor:pointer; margin:0;">
-          ⬆️ Importar Respaldo
-          <input type="file" accept=".json" style="display:none;" onchange="importarBackupJSON(event)">
-        </label>
-      </div>
-    </h2>
+    <h2><span>Base de Datos Local y Sincronización Dinámica Celular ⇄ PC</span></h2>
 
     <div class="notice-box">
-      <strong>Sincronización dinámica entre dispositivos:</strong> Si configurás un espacio de sincronización compartida (por ejemplo, una sala/canal o endpoint JSON propio), los informes guardados en la vía pública desde el teléfono quedan disponibles al abrir la PC evitando enviar archivos a mano. Si no hay red o preferís respaldo manual, todo permanece guardado en tu base local (`IndexedDB`) y podés exportar/importar cuando quieras. Ante cambios en ambos lados, el sistema avisa y conserva la versión más reciente según marca de tiempo.
+      <strong>Base local protegida:</strong> Las pericias se conservan en este dispositivo. Elegí la operación necesaria para vincular equipos, transferir archivos o utilizar una copia en la nube. Las operaciones no eliminan automáticamente la base local.
     </div>
 
-    <div class="row-3" style="background:#172033; padding:12px; border-radius:8px; border:1px solid var(--border);">
-      <div>
-        <label>Clave / Sala de Sincronización (Celular ⇄ PC):</label>
-        <input type="text" id="syncSalaInput" placeholder="Ej: CABA-VIAL-ZURITA-2026">
+    <details class="sync-accordion" name="autoperitia-sync-options">
+      <summary>5. Sincronización por sala o endpoint propio (opcional)</summary>
+      <div class="sync-accordion-content">
+        <p style="font-size:.86rem;color:var(--muted);">Esta modalidad requiere que dispongas de un servicio externo compatible con el intercambio JSON. No es necesaria para la vinculación directa ni para Google Drive.</p>
+        <div class="row-3" style="background:#172033;padding:12px;border-radius:8px;border:1px solid var(--border);">
+          <div>
+            <label for="syncSalaInput">Clave / Sala de Sincronización (Celular ⇄ PC):</label>
+            <input type="text" id="syncSalaInput" placeholder="Ej: CABA-VIAL-ZURITA-2026">
+          </div>
+          <div>
+            <label for="syncUrlInput">URL Endpoint Nube (Opcional / Propia):</label>
+            <input type="text" id="syncUrlInput" placeholder="https://tu-endpoint-json.ejemplo/sync">
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:flex-end;">
+            <button type="button" class="btn-voice" onclick="guardarConfigSync()">Guardar configuración</button>
+            <button type="button" class="btn-success" style="margin-top:6px;" onclick="sincronizarAhora()">Sincronizar ahora</button>
+          </div>
+        </div>
       </div>
-      <div>
-        <label>URL Endpoint Nube (Opcional / Propia):</label>
-        <input type="text" id="syncUrlInput" placeholder="https://tu-endpoint-json.ejemplo/sync">
+    </details>
+
+    <details class="sync-accordion" name="autoperitia-sync-options">
+      <summary>6. Enviar o importar un respaldo manual (.json)</summary>
+      <div class="sync-accordion-content">
+        <p style="font-size:.86rem;color:var(--muted);">Usá esta opción para compartir un archivo de respaldo o incorporar uno recibido. La importación aplica las validaciones y protecciones de AutoPeritIA.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-primary" onclick="compartirBackupMovil()">Enviar respaldo (.json)</button>
+          <label style="display:inline-flex;align-items:center;padding:9px 12px;background:#334155;color:white;border-radius:6px;cursor:pointer;margin:0;">
+            Importar respaldo (.json)
+            <input type="file" accept=".json" style="display:none;" onchange="importarBackupJSON(event)">
+          </label>
+        </div>
       </div>
-      <div style="display:flex; flex-direction:column; justify-content:flex-end;">
-        <button type="button" class="btn-voice" onclick="guardarConfigSync()">💾 Guardar Config. Sync</button>
-      </div>
-    </div>
+    </details>
 
     <input type="text" id="buscadorDB" placeholder="🔍 Buscar por N° de Informe, Sumario, Patente o Calle..." onkeyup="renderizarBD()">
     <div class="db-list" id="listaBD"></div>
