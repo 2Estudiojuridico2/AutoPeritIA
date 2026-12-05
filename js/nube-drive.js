@@ -686,7 +686,7 @@
               });
               actualizados++;
             } else {
-              if ((mismaPericia.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
+              if ((mismaIdentidad.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
               duplicados++;
             }
             continue;
