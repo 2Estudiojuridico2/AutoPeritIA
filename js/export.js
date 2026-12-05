@@ -1048,6 +1048,60 @@ function imprimirPDFCompleto() {
   setTimeout(() => { win.print(); }, 450);
 }
 
+
+function imprimirAnexoFotosSolo() {
+  if (!Array.isArray(fotosAnexo) || fotosAnexo.length === 0) {
+    alert('Cargá al menos una fotografía para imprimir el Anexo I.');
+    return;
+  }
+
+  const htmlAnexo = construirHTMLAnexoFotos(false);
+  const win = window.open('', '_blank', 'width=900,height=1100');
+  if (!win) {
+    alert('El navegador bloqueó la ventana de impresión. Permití las ventanas emergentes para AutoPeritIA e intentá nuevamente.');
+    return;
+  }
+
+  win.document.write(`<!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="utf-8">
+      <title>Anexo I — Registro fotográfico</title>
+      <style>
+        @page { size: A4 portrait; margin: 1.2cm 1.4cm; }
+        * { box-sizing: border-box; }
+        html, body {
+          margin: 0;
+          padding: 0;
+          font-family: "Times New Roman", Times, serif;
+          font-size: 12pt;
+          line-height: 1.5;
+          color: #000;
+        }
+        .anexo-fotos-pagina {
+          page: fotos;
+          page-break-before: always;
+          break-before: page;
+          page-break-inside: avoid;
+          break-inside: avoid;
+          width: 100%;
+        }
+        .anexo-fotos-pagina:first-child {
+          page-break-before: auto;
+          break-before: auto;
+        }
+        .anexo-fotos-encabezado { text-align: center; }
+        .anexo-fotos-tabla { width: 100%; table-layout: fixed; }
+        .anexo-foto-img { display: block; max-width: 100%; object-fit: contain; }
+      </style>
+    </head>
+    <body>${htmlAnexo}</body>
+    </html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 450);
+}
+
 function imprimirElevacion() {
   const texto = document.getElementById('vistaNotaElevacion').innerText;
   const headerHTML = generarHeaderHTML();
