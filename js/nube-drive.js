@@ -407,11 +407,11 @@
       for (const archivoEstado of archivosEstado) {
         estados.push({ archivo: archivoEstado, datos: await descargarEstadoDispositivo(archivoEstado) });
       }
+      const estadoPropio = estados.find(item => item.datos.dispositivoId === dispositivoId);
 
       let remotos = [];
       let eliminaciones = leerEliminacionesLocales();
       if (localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1') {
-        const estadoPropio = estados.find(item => item.datos.dispositivoId === dispositivoId);
         if (estadoPropio) {
           const actuales = registrosLocales;
           estadoPropio.datos.informes.forEach(registroAnterior => {
@@ -484,11 +484,12 @@
       remotos = remotos.filter(registro => !estaEliminado(registro));
 
       const registrosLocalesBase = localesActivos;
-      const mapa = new Map(registrosLocales.filter(item => item && item.id != null).map(item => [String(item.id), item]));
+      const mapa = new Map(registrosLocalesBase.filter(item => item && item.id != null).map(item => [String(item.id), item]));
       let incorporados = 0;
       let actualizados = 0;
       let conflictos = 0;
       let duplicados = 0;
+      let localesMasRecientes = 0;
 
       for (const remotoOriginal of remotos) {
         if (!remotoOriginal || remotoOriginal.id == null) throw new Error('El respaldo remoto contiene un registro sin identificador.');
@@ -520,6 +521,7 @@
               });
               actualizados++;
             } else {
+              if ((mismaPericia.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
               duplicados++;
             }
             continue;
@@ -540,6 +542,7 @@
             });
             actualizados++;
           } else {
+            if ((localMismoId.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
             duplicados++;
           }
           continue;
@@ -558,6 +561,7 @@
         tx.onerror = () => reject(tx.error || new Error('No se pudo confirmar la fusión local.'));
         tx.onabort = () => reject(tx.error || new Error('La fusión local fue cancelada.'));
         const store = tx.objectStore('informes');
+        registrosLocales.filter(estaEliminado).forEach(item => store.delete(item.id));
         fusionados.forEach(item => store.put(item));
       });
       if (typeof actualizarContadorBD === 'function') actualizarContadorBD();
@@ -571,11 +575,25 @@
         return !registroVigente || Number(marca.eliminadoEn) >= Number(registroVigente.actualizadoEn || 0);
       });
       guardarEliminacionesLocales(eliminacionesActivas);
-      mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
-        ' actualizadas, ' + conflictos + ' conflictos preservados y ' + duplicados +
-        ' sin cambios. Publicando el estado de este dispositivo…');
-      await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
-      localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+      const localesNoPublicados = registrosLocalesBase.filter(local =>
+        !remotos.some(remoto => String(remoto.id) === String(local.id) ||
+          mismaIdentidadPericia(remoto, local))
+      ).length;
+      const nuevasEliminaciones = eliminacionesActivas.some(marca =>
+        !estadoPropio?.datos.eliminadas.some(anterior =>
+          anterior.identidadRegistro === marca.identidadRegistro &&
+          Number(anterior.eliminadoEn) >= Number(marca.eliminadoEn)
+        )
+      );
+      const necesitaPublicar = !estadoPropio || incorporados > 0 || actualizados > 0 ||
+        conflictos > 0 || localesMasRecientes > 0 || localesNoPublicados > 0 ||
+        nuevasEliminaciones || localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1';
+      if (necesitaPublicar) {
+        mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
+          ' actualizadas, ' + conflictos + ' conflictos preservados. Publicando el estado de este dispositivo…');
+        await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
+        localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+      }
       if (!silencioso) {
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
           '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
