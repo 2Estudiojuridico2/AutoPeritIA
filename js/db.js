@@ -466,16 +466,41 @@ async function guardarEnBD(silencioso = false) {
 
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
+  const claveNatural = obtenerClaveNaturalPericia(registro);
+  let duplicadoNatural = null;
+
   try {
     const tx = db.transaction(["informes"], "readwrite");
 
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(true);
+    const guardado = await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(!duplicadoNatural);
       tx.onerror = () => reject(tx.error || new Error('Error durante la transacción de guardado.'));
       tx.onabort = () => reject(tx.error || new Error('La transacción de guardado fue cancelada.'));
 
-      tx.objectStore("informes").put(registro);
+      const store = tx.objectStore("informes");
+      const consulta = store.getAll();
+      consulta.onsuccess = () => {
+        const existentes = consulta.result || [];
+        if (claveNatural) {
+          duplicadoNatural = existentes.find(item =>
+            String(item.id) !== String(registro.id) &&
+            obtenerClaveNaturalPericia(item) === claveNatural
+          ) || null;
+        }
+        if (!duplicadoNatural) store.put(registro);
+      };
+      consulta.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(consulta.error || new Error('No se pudieron comprobar los expedientes existentes.'));
+      };
     });
+
+    if (!guardado) {
+      if (!silencioso) {
+        alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, sumario y año. Revisá la base local y abrí el expediente existente para continuar, en lugar de crear un duplicado.');
+      }
+      return false;
+    }
 
     // El identificador solo queda asignado después de confirmar la escritura.
     informeActualId = registro.id;
