@@ -130,6 +130,24 @@ async function calcularHuellaSHA256(contenido) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function validarEstructuraRegistroPericia(item) {
+  const esIdValido = id =>
+    (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
+    (typeof id === 'string' && id.trim().length > 0);
+  const esFotoValida = foto =>
+    foto && typeof foto === 'object' && !Array.isArray(foto) &&
+    typeof foto.dataUrl === 'string' &&
+    /^data:image\/(?:jpeg|png|webp);base64,/i.test(foto.dataUrl);
+
+  return Boolean(
+    item && typeof item === 'object' && !Array.isArray(item) &&
+    esIdValido(item.id) &&
+    (item.fotos === undefined || (Array.isArray(item.fotos) && item.fotos.every(esFotoValida))) &&
+    (item.vehiculosList === undefined || Array.isArray(item.vehiculosList)) &&
+    (item.croquisElementos === undefined || Array.isArray(item.croquisElementos))
+  );
+}
+
 async function verificarSelloIntegridadPericia(registroSellado) {
   const sello = registroSellado?._integridad;
   if (!sello) return { verificado: false, registro: registroSellado };
@@ -1041,21 +1059,8 @@ function importarBackupJSON(event) {
     let datos;
     try {
       datos = JSON.parse(e.target.result);
-      const esIdValido = id =>
-        (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
-        (typeof id === 'string' && id.trim().length > 0);
-      const esFotoValida = foto =>
-        foto && typeof foto === 'object' && !Array.isArray(foto) &&
-        typeof foto.dataUrl === 'string' &&
-        /^data:image\/(?:jpeg|png|webp);base64,/i.test(foto.dataUrl);
-
-      const estructuraValida = Array.isArray(datos) && datos.every(item =>
-        item && typeof item === 'object' && !Array.isArray(item) &&
-        esIdValido(item.id) &&
-        (item.fotos === undefined || (Array.isArray(item.fotos) && item.fotos.every(esFotoValida))) &&
-        (item.vehiculosList === undefined || Array.isArray(item.vehiculosList)) &&
-        (item.croquisElementos === undefined || Array.isArray(item.croquisElementos))
-      );
+      const estructuraValida = Array.isArray(datos) &&
+        datos.every(validarEstructuraRegistroPericia);
 
       if (!estructuraValida) {
         alert('El respaldo no tiene una estructura válida. No se importó ningún informe.');
