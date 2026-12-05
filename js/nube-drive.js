@@ -12,7 +12,9 @@
     const nodo = document.getElementById('estadoDrivePeritIA');
     if (!nodo) return;
     nodo.textContent = texto;
-    nodo.style.color = error ? '#fca5a5' : '#a7f3d0';
+    nodo.classList.toggle('is-error', Boolean(error));
+    nodo.classList.toggle('is-ok', !error);
+    nodo.setAttribute('aria-live', 'polite');
   }
 
   function cargarBibliotecaGoogle() {
@@ -165,7 +167,7 @@
         throw new Error('No se pudo completar la carga en Drive (' + carga.status + '). ' + detalle.slice(0, 250));
       }
       mostrarEstado('Respaldo en la nube completado: ' + registros.length + ' pericias. Se conservó la base local y también los respaldos anteriores.');
-      await listarRespaldos(carpetaId);
+      await listarRespaldos(carpetaId, { silencioso: true });
       return true;
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo respaldar en Google Drive.', true);
@@ -173,7 +175,7 @@
     }
   }
 
-  async function listarRespaldos(idCarpeta) {
+  async function listarRespaldos(idCarpeta, opciones) {
     try {
       const carpetaId = idCarpeta || await buscarOCrearCarpeta();
       const consulta = "'" + carpetaId + "' in parents and name contains 'AutoPeritIA_Respaldo_' and trashed = false";
@@ -181,7 +183,9 @@
         '&pageSize=100&orderBy=createdTime%20desc&fields=files(id,name,createdTime,size,mimeType)';
       const respuesta = await driveFetch(url);
       const datos = await respuesta.json();
-      archivosRespaldo = datos.files || [];
+      archivosRespaldo = (datos.files || []).slice().sort((a, b) =>
+        Date.parse(b.createdTime || 0) - Date.parse(a.createdTime || 0)
+      );
       const selector = document.getElementById('selectorRespaldoDrivePeritIA');
       if (selector) {
         selector.innerHTML = '';
@@ -195,10 +199,17 @@
             const opcion = document.createElement('option');
             opcion.value = archivo.id;
             const fecha = archivo.createdTime ? new Date(archivo.createdTime).toLocaleString('es-AR') : 'fecha no disponible';
-            opcion.textContent = fecha + ' — ' + archivo.name;
+            opcion.textContent = (archivosRespaldo[0]?.id === archivo.id ? '★ MÁS RECIENTE — ' : '') +
+              fecha + ' — ' + archivo.name;
             selector.appendChild(opcion);
           });
+          selector.value = archivosRespaldo[0].id;
         }
+      }
+      if (!opciones?.silencioso) {
+        mostrarEstado(archivosRespaldo.length
+          ? 'Google Drive conectado. ' + archivosRespaldo.length + ' respaldos disponibles; está seleccionado el más reciente.'
+          : 'Google Drive conectado. Todavía no hay respaldos almacenados.');
       }
       return archivosRespaldo;
     } catch (error) {
@@ -233,7 +244,7 @@
     try {
       mostrarEstado('Buscando el último respaldo y preparando la fusión segura…');
       const carpetaId = await buscarOCrearCarpeta();
-      const archivos = await listarRespaldos(carpetaId);
+      const archivos = await listarRespaldos(carpetaId, { silencioso: true });
       if (!archivos.length) {
         mostrarEstado('Todavía no hay respaldos en la nube. Se creará el primero con la base local.');
         await subirRespaldo();
@@ -364,7 +375,7 @@
       <p style="font-size:.88rem;color:var(--muted);">Esta función crea respaldos integrales independientes en la carpeta AutoPeritIA_Respaldo de tu Google Drive. Cada carga crea una nueva copia: no elimina respaldos anteriores ni borra datos locales. La restauración utiliza el importador protegido de AutoPeritIA.</p>
       <label for="driveClientIdPeritIA">ID de cliente OAuth de Google Cloud</label>
       <input id="driveClientIdPeritIA" type="text" autocomplete="off" placeholder="xxxxxxxx.apps.googleusercontent.com" style="width:100%;margin:4px 0 8px;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+      <div class="drive-actions">
         <button type="button" class="btn-primary" id="btnConectarDrivePeritIA">Conectar Google Drive</button>
         <button type="button" class="btn-success" id="btnSubirDrivePeritIA">Crear respaldo en la nube</button>
         <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
@@ -373,7 +384,7 @@
       <label for="selectorRespaldoDrivePeritIA">Respaldos disponibles</label>
       <select id="selectorRespaldoDrivePeritIA" style="width:100%;margin:4px 0 8px;"><option value="">Conectá Google Drive para consultar</option></select>
       <button type="button" class="btn-warning" id="btnRestaurarDrivePeritIA">Restaurar respaldo seleccionado</button>
-      <p id="estadoDrivePeritIA" role="status" style="font-size:.86rem;margin:8px 0 0;color:#a7f3d0;">Pendiente de configuración OAuth.</p>
+      <p id="estadoDrivePeritIA" class="drive-status" role="status" aria-live="polite">Pendiente de configuración OAuth.</p>
       <small style="display:block;color:var(--muted);margin-top:8px;">Requiere crear un ID OAuth de tipo «Aplicación web», habilitar Google Drive API y autorizar el origen exacto de AutoPeritIA. El ID de cliente no es una contraseña; el permiso se solicita mediante la ventana oficial de Google. La autorización se mantiene en memoria durante la sesión y debe renovarse cuando caduque.</small>
     `;
     panelAnterior.insertAdjacentElement('afterend', panel);
