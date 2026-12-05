@@ -728,7 +728,9 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
     const cuerpoInforme = aplicarConclusionDeAlcanceLimitado(cuerpoExtraido);
     const encabezadoAdministrativo = construirEncabezadoAdministrativoInforme(fechaEscrito);
     const limpio = `${encabezadoAdministrativo}\n\n${cuerpoInforme}`;
-    output.textContent = limpio;
+    // Usar innerText para materializar los saltos como <br> en el editor contenteditable.
+    // Así los párrafos no dependen exclusivamente de la interpretación CSS de \n.
+    output.innerText = limpio;
     textoEditadoManualmente = false;
 
     const matchElem = limpio.match(/ELEMENTOS OFRECIDOS PARA ESTUDIO([\s\S]*?)DILIGENCIAS PRACTICADAS/);
