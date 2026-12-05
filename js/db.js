@@ -558,7 +558,7 @@ function renderizarBD() {
   };
 }
 
-function cargarDesdeBD(id) {
+function cargarDesdeBD(id, mantenerTab = false) {
   if (!db) {
     alert('La base de datos local todavía no está disponible.');
     return;
@@ -646,7 +646,7 @@ function cargarDesdeBD(id) {
     recalcularFojasTotales();
     renderizarGaleria();
     actualizarNotaElevacion();
-    cambiarTab('editor', document.querySelectorAll('.tab-btn')[0]);
+    if (!mantenerTab) cambiarTab('editor', document.querySelectorAll('.tab-btn')[0]);
   };
 
   req.onerror = () => {
