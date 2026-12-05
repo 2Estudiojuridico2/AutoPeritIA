@@ -146,7 +146,29 @@
         req.onsuccess = () => resolve(req.result || []);
         req.onerror = () => reject(req.error || new Error('No se pudieron leer las pericias locales.'));
       });
-      const contenido = codificarBase64(JSON.stringify(registros));
+      // Sellar copias de los registros antes de transferirlos. La base local no se modifica.
+      const registrosSellados = [];
+      for (const registroOriginal of registros) {
+        const registro = { ...registroOriginal };
+        delete registro._integridad;
+        registro.identidadRegistro = registro.identidadRegistro ||
+          (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
+        if (typeof calcularHuellaSHA256 !== 'function' ||
+            typeof obtenerClaveNaturalPericia !== 'function') {
+          throw new Error('No están disponibles las funciones de integridad. Actualizá AutoPeritIA y volvé a intentar.');
+        }
+        const huella = await calcularHuellaSHA256(JSON.stringify(registro));
+        registro._integridad = {
+          version: 1,
+          algoritmo: 'SHA-256',
+          huella: huella,
+          registroId: String(registro.id),
+          identidadRegistro: String(registro.identidadRegistro || ''),
+          claveExpediente: obtenerClaveNaturalPericia(registro)
+        };
+        registrosSellados.push(registro);
+      }
+      const contenido = codificarBase64(JSON.stringify(registrosSellados));
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const tamano = 12000;
       const total = Math.ceil(contenido.length / tamano);
