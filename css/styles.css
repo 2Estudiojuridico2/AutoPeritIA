@@ -294,3 +294,78 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   body { padding: 8px; }
   #panelDrivePeritIA .drive-actions { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Identidad visual común para las seis áreas de trabajo. */
+.tabs {
+  align-items: stretch;
+  padding: 5px;
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.tab-btn {
+  min-height: 42px;
+  border-radius: 8px;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.tab-btn:hover:not(.active) {
+  color: var(--text);
+  border-color: #64748b;
+  background: #26364f;
+}
+.tab-btn:focus-visible,
+.sub-btn:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+.card {
+  border-radius: 12px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .14);
+}
+.card > h2 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, .22);
+}
+.sub-tabs {
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid rgba(148, 163, 184, .18);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, .42);
+}
+.sub-btn {
+  border-radius: 7px;
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+.sub-btn:hover:not(.active) {
+  color: var(--text);
+  border-color: #64748b;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .13);
+  outline: none;
+}
+.notice-box {
+  border-radius: 9px;
+}
+@media (max-width: 720px) {
+  .tabs { gap: 6px; padding: 4px; }
+  .tab-btn { flex: 1 1 calc(50% - 6px); min-width: 0; padding: 9px 8px; }
+  .card { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-btn, .sub-btn, input, select, textarea { transition: none; }
+}
