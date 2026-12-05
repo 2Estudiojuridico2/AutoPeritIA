@@ -283,6 +283,17 @@ async function sincronizarAhora(silencioso = false) {
     if (!Array.isArray(remotos) || !remotos.every(validarEstructuraRegistroPericia)) {
       throw new Error('El servicio remoto devolvió un respaldo con estructura inválida. No se modificó la base local.');
     }
+    const remotosVerificados = [];
+    for (const registroRemoto of remotos) {
+      if (registroRemoto?._integridad) {
+        const verificacion = await verificarSelloIntegridadPericia(registroRemoto);
+        remotosVerificados.push(verificacion.registro);
+      } else {
+        // Compatibilidad con servicios y respaldos anteriores al sello SHA-256.
+        remotosVerificados.push(registroRemoto);
+      }
+    }
+    remotos = remotosVerificados;
 
     const mapaFusion = new Map();
     locales.forEach(item => {
