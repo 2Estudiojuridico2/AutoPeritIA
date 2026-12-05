@@ -414,7 +414,7 @@
   }
 
   function solicitarRenovacionToken() {
-    if (!clienteToken || !token || Date.now() >= tokenExpira - 10 * 60 * 1000) return;
+    if (!clienteToken || !token || Date.now() < tokenExpira - 10 * 60 * 1000) return;
     if (renovacionSolicitadaPara === tokenExpira) return;
     renovacionSolicitadaPara = tokenExpira;
     try {
@@ -429,7 +429,7 @@
     clearInterval(temporizadorSync);
     temporizadorSync = setInterval(() => {
       if (document.visibilityState !== 'visible' || !token) return;
-      if (Date.now() < tokenExpira - 60 * 60 * 1000) solicitarRenovacionToken();
+      if (Date.now() >= tokenExpira - 10 * 60 * 1000) solicitarRenovacionToken();
       if (Date.now() < tokenExpira - 60000) sincronizarConDrive(true);
     }, 15000);
   }
