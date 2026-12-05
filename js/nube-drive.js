@@ -2,7 +2,8 @@
 (function instalarRespaldoGoogleDrive() {
   'use strict';
   const CLAVE_CLIENTE = 'autoperitia_google_oauth_client_id';
-  const CARPETA_RAIZ = 'AutoPeritIA_Respaldo';
+  const CARPETA_RAIZ = 'autoperitia';
+  const CARPETA_RAIZ_LEGADA = 'AutoPeritIA_Respaldo';
   let token = null;
   let tokenExpira = 0;
   let clienteToken = null;
@@ -89,19 +90,97 @@
     return respuesta;
   }
 
+  async function listarArchivosDrive(consulta, campos) {
+    const archivos = [];
+    let pageToken = '';
+    do {
+      const parametros = new URLSearchParams({
+        q: consulta,
+        pageSize: '100',
+        fields: 'nextPageToken,files(' + (campos || 'id,name,mimeType,parents,appProperties') + ')'
+      });
+      if (pageToken) parametros.set('pageToken', pageToken);
+      const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files?' + parametros.toString());
+      const datos = await respuesta.json();
+      archivos.push(...(datos.files || []));
+      pageToken = datos.nextPageToken || '';
+    } while (pageToken);
+    return archivos;
+  }
+
+  async function consolidarRaicesLegadas(carpetaCanonicaId) {
+    const consulta = "name = '" + escaparConsultaDrive(CARPETA_RAIZ_LEGADA) +
+      "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    const antiguas = await listarArchivosDrive(consulta, 'id,name,parents,appProperties');
+    for (const antigua of antiguas) {
+      if (antigua.id === carpetaCanonicaId) continue;
+      const sufijo = String(antigua.id || '').slice(-8) || String(Date.now());
+      const nombreLegado = 'LEGADO_' + CARPETA_RAIZ_LEGADA + '_' + sufijo;
+      const parametros = new URLSearchParams({ addParents: carpetaCanonicaId, fields: 'id,name,parents,appProperties' });
+      if (Array.isArray(antigua.parents) && antigua.parents.length) {
+        parametros.set('removeParents', antigua.parents.join(','));
+      }
+      await driveFetch('https://www.googleapis.com/drive/v3/files/' +
+        encodeURIComponent(antigua.id) + '?' + parametros.toString(), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: nombreLegado,
+            appProperties: {
+              ...(antigua.appProperties || {}),
+              aplicacion: 'AutoPeritIA',
+              tipo: 'respaldo-legado-consolidado'
+            }
+          })
+        });
+    }
+  }
+
   async function buscarOCrearCarpeta() {
-    const consulta = "name = '" + CARPETA_RAIZ + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-    const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
-      '&pageSize=20&fields=files(id,name,mimeType)';
-    const respuesta = await driveFetch(url);
-    const datos = await respuesta.json();
-    if (datos.files && datos.files.length) return datos.files[0].id;
-    const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: CARPETA_RAIZ, mimeType: 'application/vnd.google-apps.folder' })
-    });
-    return (await creada.json()).id;
+    const consulta = "name = '" + escaparConsultaDrive(CARPETA_RAIZ) +
+      "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    const candidatas = await listarArchivosDrive(consulta, 'id,name,mimeType,appProperties');
+    const marcadas = candidatas.filter(carpeta => carpeta.appProperties?.tipo === 'raiz-respaldo' &&
+      carpeta.appProperties?.aplicacion === 'AutoPeritIA');
+    if (marcadas.length > 1) {
+      throw new Error('Hay más de una carpeta principal autoperitia identificada por AutoPeritIA. Se detuvo la operación para evitar dispersar nuevos respaldos.');
+    }
+    if (!marcadas.length && candidatas.length > 1) {
+      throw new Error('Hay varias carpetas llamadas autoperitia y ninguna tiene identidad única. No se eligió una al azar; revisá Drive antes de continuar.');
+    }
+    let carpetaId;
+    if (marcadas.length === 1) {
+      carpetaId = marcadas[0].id;
+    } else if (candidatas.length === 1) {
+      carpetaId = candidatas[0].id;
+      await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(carpetaId) +
+        '?fields=id,appProperties', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            appProperties: {
+              ...(candidatas[0].appProperties || {}),
+              aplicacion: 'AutoPeritIA',
+              tipo: 'raiz-respaldo'
+            }
+          })
+        });
+    } else {
+      const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name,appProperties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: CARPETA_RAIZ,
+          mimeType: 'application/vnd.google-apps.folder',
+          appProperties: { aplicacion: 'AutoPeritIA', tipo: 'raiz-respaldo' }
+        })
+      });
+      const resultado = await creada.json();
+      if (!resultado.id) throw new Error('Google Drive no devolvió el identificador de la carpeta principal autoperitia.');
+      carpetaId = resultado.id;
+    }
+    await consolidarRaicesLegadas(carpetaId);
+    return carpetaId;
   }
 
   async function obtenerRegistrosLocales() {
@@ -343,7 +422,7 @@
   }
 
   async function archivarPericiasEnDrive(registros, carpetaRaizId) {
-    const carpetaPericiasId = await buscarOCrearSubcarpeta(carpetaRaizId, 'AutoPeritIA');
+    const carpetaPericiasId = carpetaRaizId;
     for (const registro of registros) {
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
