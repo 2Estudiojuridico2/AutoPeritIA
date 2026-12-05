@@ -829,6 +829,19 @@ function imprimirAnexoFotosSolo() {
       });
     };
   }
+
+  // La sincronización remota solo puede refrescar el editor si no hay cambios locales pendientes.
+  // Si el usuario está editando, el módulo de Drive conserva la versión remota como conflicto.
+  window.autoperitiaTieneEdicionPendiente = () =>
+    Boolean(pendiente || guardando || timer);
+
+  window.autoperitiaRecargarPericiaActiva = id => {
+    if (pendiente || guardando || timer) return false;
+    if (informeActualId == null || String(informeActualId) !== String(id)) return false;
+    if (typeof cargarOriginal !== 'function') return false;
+    cargarOriginal(id);
+    return true;
+  };
   const nuevoOriginal = window.nuevoInforme;
   if (typeof nuevoOriginal === 'function') {
     window.nuevoInforme = function() {
