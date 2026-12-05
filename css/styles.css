@@ -379,3 +379,51 @@ textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   .tab-btn, .sub-btn, input, select, textarea { transition: none; }
 }
+
+
+/* Paneles desplegables de sincronización y transferencia */
+.sync-accordion {
+  margin: 9px 0;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, .42);
+  overflow: clip;
+}
+.sync-accordion > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 13px;
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.sync-accordion > summary::-webkit-details-marker { display: none; }
+.sync-accordion > summary::before {
+  content: "›";
+  display: inline-block;
+  color: #93c5fd;
+  font-size: 1.35rem;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform .16s ease;
+}
+.sync-accordion[open] > summary {
+  background: rgba(59, 130, 246, .10);
+  border-bottom: 1px solid rgba(148, 163, 184, .2);
+}
+.sync-accordion[open] > summary::before { transform: rotate(90deg); }
+.sync-accordion > summary:hover { background: rgba(148, 163, 184, .10); }
+.sync-accordion > summary:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: -3px;
+}
+.sync-accordion-content { padding: 12px; }
+.sync-accordion-content > :first-child { margin-top: 0; }
+.sync-accordion-content > :last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .sync-accordion > summary::before { transition: none; }
+}
