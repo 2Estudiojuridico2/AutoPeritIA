@@ -271,23 +271,36 @@
     panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:9px;background:#172033;';
     panel.innerHTML = `
       <h3 style="margin:0 0 8px;">Vinculación directa teléfono ⇄ PC</h3>
-      <p style="font-size:.88rem;color:var(--muted);">Conectá ambos dispositivos a la misma red Wi-Fi. El intercambio se establece directamente entre navegadores; no utiliza una cuenta ni un servidor de almacenamiento. La señal se intercambia copiando y pegando un código en cada equipo.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
-        <button type="button" class="btn-primary" id="btnCrearOfertaPeritIA">1. Preparar este dispositivo</button>
-        <button type="button" class="btn-success" id="btnAceptarOfertaPeritIA">2. Aceptar oferta recibida</button>
-        <button type="button" class="btn-voice" id="btnAplicarRespuestaPeritIA">3. Aplicar respuesta recibida</button>
-        <button type="button" class="btn-warning" id="btnCerrarVinculacionPeritIA">Cerrar conexión</button>
-      </div>
-      <label for="codigoVinculacionRemoto">Código recibido del otro dispositivo</label>
-      <textarea id="codigoVinculacionRemoto" rows="4" style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Pegá aquí el código que te enviaron"></textarea>
-      <label for="codigoVinculacionLocal" style="margin-top:8px;">Código generado en este dispositivo</label>
-      <textarea id="codigoVinculacionLocal" rows="4" readonly style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Aquí aparecerá el código para copiar al otro dispositivo"></textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-        <button type="button" class="btn-voice" id="btnCopiarCodigoPeritIA">Copiar mi código</button>
-        <button type="button" class="btn-success" id="btnEnviarPericiasPeritIA">Enviar todas mis pericias</button>
-      </div>
-      <p id="estadoVinculacionPeritIA" role="status" style="font-size:.86rem;margin:8px 0 0;color:#a7f3d0;">Sin vincular.</p>
-      <small style="display:block;color:var(--muted);margin-top:8px;">La recepción usa el importador habitual: verifica los sellos SHA-256 disponibles, actualiza la misma pericia cuando corresponde y conserva como copias los conflictos de identidad. La base del dispositivo emisor no se elimina.</small>
+      <p style="font-size:.88rem;color:var(--muted);">Conectá ambos dispositivos a Internet. El intercambio se establece directamente entre navegadores mediante WebRTC; no utiliza una cuenta ni un servidor de almacenamiento. La señal se intercambia copiando y pegando un código en cada equipo.</p>
+
+      <details class="sync-accordion" name="autoperitia-device-sync">
+        <summary>1. Vincular los dispositivos</summary>
+        <div class="sync-accordion-content">
+          <p style="font-size:.86rem;color:var(--muted);">En el primer dispositivo, prepará la conexión y copiá el código generado. En el segundo, pegalo y aceptá la oferta. Luego devolvé el código de respuesta al primero para completar la vinculación.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
+            <button type="button" class="btn-primary" id="btnCrearOfertaPeritIA">Preparar este dispositivo</button>
+            <button type="button" class="btn-success" id="btnAceptarOfertaPeritIA">Aceptar oferta recibida</button>
+            <button type="button" class="btn-voice" id="btnAplicarRespuestaPeritIA">Aplicar respuesta recibida</button>
+            <button type="button" class="btn-warning" id="btnCerrarVinculacionPeritIA">Cerrar conexión</button>
+          </div>
+          <label for="codigoVinculacionRemoto">Código recibido del otro dispositivo</label>
+          <textarea id="codigoVinculacionRemoto" rows="3" style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Pegá aquí el código que te enviaron"></textarea>
+          <label for="codigoVinculacionLocal" style="margin-top:8px;">Código generado en este dispositivo</label>
+          <textarea id="codigoVinculacionLocal" rows="3" readonly style="width:100%;font-family:monospace;font-size:.78rem;" placeholder="Aquí aparecerá el código para copiar al otro dispositivo"></textarea>
+          <button type="button" class="btn-voice" id="btnCopiarCodigoPeritIA" style="margin-top:8px;">Copiar mi código</button>
+        </div>
+      </details>
+
+      <details class="sync-accordion" name="autoperitia-device-sync">
+        <summary>2. Transferir las pericias entre dispositivos</summary>
+        <div class="sync-accordion-content">
+          <p style="font-size:.86rem;color:var(--muted);">Esta operación envía todas las pericias de la base local de este dispositivo al otro. No elimina ni modifica los registros del dispositivo emisor.</p>
+          <button type="button" class="btn-success" id="btnEnviarPericiasPeritIA">Enviar todas mis pericias</button>
+          <small style="display:block;color:var(--muted);margin-top:8px;">La recepción utiliza el importador habitual: verifica los sellos SHA-256 disponibles, actualiza la misma pericia cuando corresponde y conserva como copias los conflictos de identidad.</small>
+        </div>
+      </details>
+
+      <p id="estadoVinculacionPeritIA" role="status" aria-live="polite" style="font-size:.86rem;margin:10px 0 0;color:#a7f3d0;">Sin vincular.</p>
     `;
     aviso.insertAdjacentElement('afterend', panel);
     document.getElementById('btnCrearOfertaPeritIA').addEventListener('click', prepararOferta);
