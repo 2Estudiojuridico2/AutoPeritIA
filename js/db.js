@@ -463,7 +463,22 @@ function renderizarBD() {
   req.onsuccess = () => {
     const lista = document.getElementById('listaBD');
     lista.innerHTML = '';
-    const registros = req.result.sort((a, b) => (b.actualizadoEn || b.id) - (a.actualizadoEn || a.id)).filter(r =>
+    const extraerNumeroCOP = registro => {
+      const valor = String(registro?.numInforme ?? '').trim();
+      const coincidencia = valor.match(/\d+/);
+      if (!coincidencia) return null;
+      const numero = Number(coincidencia[0]);
+      return Number.isFinite(numero) ? numero : null;
+    };
+    const registros = req.result.sort((a, b) => {
+      const copA = extraerNumeroCOP(a);
+      const copB = extraerNumeroCOP(b);
+      // Los COP numéricos van primero, de mayor a menor; los no numéricos quedan al final.
+      if (copA == null && copB != null) return 1;
+      if (copA != null && copB == null) return -1;
+      if (copA != null && copB != null && copA !== copB) return copB - copA;
+      return (b.actualizadoEn || b.id) - (a.actualizadoEn || a.id);
+    }).filter(r =>
       (r.numInforme || '').toLowerCase().includes(filtro) ||
       (r.sumario || '').toLowerCase().includes(filtro) ||
       (r.lugarHecho || '').toLowerCase().includes(filtro) ||
