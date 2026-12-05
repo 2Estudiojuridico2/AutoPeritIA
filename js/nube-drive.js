@@ -166,6 +166,162 @@
     return { ...datos, informes: verificados, eliminadas: Array.isArray(datos.eliminadas) ? datos.eliminadas : [] };
   }
 
+  async function buscarOCrearSubcarpeta(carpetaPadreId, nombre) {
+    const nombreSeguro = String(nombre || 'Sin identificar').replace(/'/g, "\\'");
+    const consulta = "'" + carpetaPadreId + "' in parents and name = '" + nombreSeguro +
+      "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
+      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name)');
+    const datos = await respuesta.json();
+    if (datos.files?.length) return datos.files[0].id;
+    const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: String(nombre || 'Sin identificar'),
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [carpetaPadreId]
+      })
+    });
+    const resultado = await creada.json();
+    if (!resultado.id) throw new Error('Google Drive no devolvió el identificador de la carpeta ' + nombre + '.');
+    return resultado.id;
+  }
+
+  async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties) {
+    const nombreSeguro = String(nombre || 'archivo').replace(/'/g, "\\'");
+    const consulta = "'" + carpetaId + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
+    const respuestaConsulta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
+      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name)');
+    const encontrados = (await respuestaConsulta.json()).files || [];
+    if (encontrados.length) {
+      const actualizada = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+        encodeURIComponent(encontrados[0].id) + '?uploadType=media', {
+          method: 'PATCH',
+          headers: { 'Content-Type': mimeType || blob.type || 'application/octet-stream' },
+          body: blob
+        });
+      return actualizada;
+    }
+    const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType || blob.type || 'application/octet-stream',
+        'X-Upload-Content-Length': String(blob.size)
+      },
+      body: JSON.stringify({
+        name: nombre,
+        mimeType: mimeType || blob.type || 'application/octet-stream',
+        parents: [carpetaId],
+        appProperties: {
+          aplicacion: 'AutoPeritIA',
+          tipo: 'archivo-pericia',
+          ...(appProperties || {})
+        }
+      })
+    });
+    const urlCarga = inicio.headers.get('Location');
+    if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga para ' + nombre + '.');
+    const carga = await fetch(urlCarga, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': mimeType || blob.type || 'application/octet-stream' },
+      body: blob
+    });
+    if (!carga.ok) {
+      const detalle = await carga.text().catch(() => '');
+      throw new Error('No se pudo guardar ' + nombre + ' en Drive (' + carga.status + '). ' + detalle.slice(0, 200));
+    }
+    return carga;
+  }
+
+  function limpiarNombreDrive(valor, alternativa) {
+    return String(valor || alternativa || 'Sin dato')
+      .normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 55) || String(alternativa || 'Sin-dato');
+  }
+
+  async function archivarPericiasEnDrive(registros, carpetaRaizId) {
+    const carpetaPericiasId = await buscarOCrearSubcarpeta(carpetaRaizId, '02_Pericias');
+    for (const registro of registros) {
+      const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
+      const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
+      const fecha = String(registro.fechaInformeInput || '');
+      const anio = fecha.match(/^\\d{4}/)?.[0] ||
+        String(registro.fechaGuardado || '').match(/\\b(?:19|20)\\d{2}\\b/)?.[0] || 'Sin-anio';
+      const nombreCaso = [cop, sumario, anio].join('_').slice(0, 150);
+      const carpetaCasoId = await buscarOCrearSubcarpeta(carpetaPericiasId, nombreCaso);
+      const datosPericia = { ...registro };
+      delete datosPericia._integridad;
+      const contenidoDatos = new Blob([JSON.stringify({
+        aplicacion: 'AutoPeritIA',
+        tipo: 'pericia-individual',
+        exportadoEn: new Date().toISOString(),
+        registro: datosPericia
+      }, null, 2)], { type: 'application/json' });
+      await guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
+        idPericia: String(registro.id),
+        componente: 'datos'
+      });
+
+      const carpetaFotosId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo I - Fotografias');
+      const manifiestoFotos = [];
+      for (let i = 0; i < (Array.isArray(registro.fotos) ? registro.fotos.length : 0); i++) {
+        const foto = registro.fotos[i];
+        if (!foto?.dataUrl || !String(foto.dataUrl).startsWith('data:image/')) continue;
+        const respuestaFoto = await fetch(foto.dataUrl);
+        const blobFoto = await respuestaFoto.blob();
+        const extension = blobFoto.type.includes('png') ? 'png' :
+          (blobFoto.type.includes('webp') ? 'webp' : 'jpg');
+        const sector = limpiarNombreDrive(foto.sectorToma, 'General');
+        const nombreFoto = 'Foto_' + String(i + 1).padStart(3, '0') + '_' + sector + '.' + extension;
+        await guardarArchivoDrive(carpetaFotosId, nombreFoto, blobFoto, blobFoto.type || 'image/jpeg', {
+          idPericia: String(registro.id),
+          componente: 'fotografia'
+        });
+        manifiestoFotos.push({
+          archivo: nombreFoto,
+          sectorToma: foto.sectorToma || '',
+          vehiculoId: foto.vehiculoId ?? null,
+          epigrafe: foto.epigrafe || ''
+        });
+      }
+      await guardarArchivoDrive(carpetaFotosId, 'Manifiesto_Fotografico.json',
+        new Blob([JSON.stringify({ actualizadoEn: new Date().toISOString(), fotografias: manifiestoFotos }, null, 2)],
+          { type: 'application/json' }), 'application/json', {
+          idPericia: String(registro.id),
+          componente: 'manifiesto-fotografico'
+        });
+
+      const carpetaCroquisId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo II - Croquis');
+      if (registro.croquisFijadoDataUrl && String(registro.croquisFijadoDataUrl).startsWith('data:image/')) {
+        const respuestaCroquis = await fetch(registro.croquisFijadoDataUrl);
+        const blobCroquis = await respuestaCroquis.blob();
+        await guardarArchivoDrive(carpetaCroquisId, 'Croquis.png', blobCroquis, 'image/png', {
+          idPericia: String(registro.id),
+          componente: 'croquis'
+        });
+      }
+      const datosCroquis = {
+        actualizadoEn: new Date().toISOString(),
+        elementos: Array.isArray(registro.croquisElementos) ? registro.croquisElementos : [],
+        condicion: registro.croquisCondicion || '',
+        cooperacion: registro.croquisCooperacion || '',
+        actuante: registro.croquisActuante || '',
+        orientacion: registro.croquisOrientacion || 'portrait',
+        papel: registro.croquisPapel || 'A4',
+        zoom: registro.croquisZoom || 1
+      };
+      await guardarArchivoDrive(carpetaCroquisId, 'Elementos_Croquis.json',
+        new Blob([JSON.stringify(datosCroquis, null, 2)], { type: 'application/json' }),
+        'application/json', { idPericia: String(registro.id), componente: 'elementos-croquis' });
+    }
+  }
+
   async function publicarEstadoDispositivo(registros, carpetaId, eliminaciones) {
     const dispositivoId = obtenerIdDispositivo();
     const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : leerEliminacionesLocales();
@@ -320,7 +476,15 @@
         const detalle = await carga.text().catch(() => '');
         throw new Error('No se pudo completar la carga en Drive (' + carga.status + '). ' + detalle.slice(0, 250));
       }
-      mostrarEstado('Respaldo en la nube completado: ' + registros.length + ' pericias. Se conservó la base local y también los respaldos anteriores.');
+      try {
+        await archivarPericiasEnDrive(registros, carpetaId);
+      } catch (errorArchivo) {
+        mostrarEstado('El respaldo integral JSON quedó guardado, pero la organización de carpetas por pericia quedó incompleta: ' +
+          (errorArchivo?.message || 'error al guardar anexos.'), true);
+        return false;
+      }
+      mostrarEstado('Respaldo completo en Drive: ' + registros.length +
+        ' pericias, datos individuales, fotografías y croquis. Se conservaron también los respaldos históricos.');
       await listarRespaldos(carpetaId, { silencioso: true });
       return true;
     } catch (error) {
@@ -593,6 +757,20 @@
           ' actualizadas, ' + conflictos + ' conflictos preservados. Publicando el estado de este dispositivo…');
         await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
         localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+        const registrosParaArchivar = !estadoPropio ? fusionadosActivos : fusionadosActivos.filter(registro =>
+          !remotos.some(remoto =>
+            (String(remoto.id) === String(registro.id) || mismaIdentidadPericia(remoto, registro)) &&
+            Number(remoto.actualizadoEn || 0) >= Number(registro.actualizadoEn || 0)
+          )
+        );
+        if (registrosParaArchivar.length) {
+          try {
+            await archivarPericiasEnDrive(registrosParaArchivar, carpetaId);
+          } catch (errorArchivo) {
+            mostrarEstado('La sincronización compartida se actualizó, pero quedó pendiente el archivo organizado de una o más pericias: ' +
+              (errorArchivo?.message || 'error al guardar anexos.'), true);
+          }
+        }
       }
       if (!silencioso) {
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
@@ -655,7 +833,7 @@
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>3. Sincronizar la base local con Google Drive</summary>
         <div class="sync-accordion-content">
-          <p style="font-size:.86rem;color:var(--muted);">Compara el respaldo más reciente con la base local y realiza una fusión protegida, conservando las pericias y los conflictos de identidad.</p>
+          <p style="font-size:.86rem;color:var(--muted);">Vincula esta instalación con la base compartida de Drive. Los cambios se consultan automáticamente mientras la aplicación esté abierta y conectada. Cada pericia conserva sus datos, fotografías y croquis en carpetas propias; los conflictos se preservan.</p>
           <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
         </div>
       </details>
