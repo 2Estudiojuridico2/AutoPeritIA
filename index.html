@@ -623,27 +623,7 @@ function imprimirAnexoFotosSolo() {
 </style>
 </head>
 <body>${htmlAnexo}
-<script>
-  // Atajos propios de AutoPeritIA: Ctrl+Alt+letra.
-  // Se evita accesskey nativo para no delegar la combinación al navegador/Windows.
-  (() => {
-    const destinos = { i: 'editor', f: 'anexo', c: 'croquis', e: 'elevacion', t: 'plantillas', b: 'basedatos' };
-    document.addEventListener('keydown', event => {
-      if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey || event.repeat) return;
-      const destino = destinos[String(event.key || '').toLowerCase()];
-      if (!destino) return;
-      const activo = document.activeElement;
-      if (activo && (activo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName))) return;
-      const boton = Array.from(document.querySelectorAll('.tab-btn')).find(el =>
-        el.getAttribute('onclick')?.includes("cambiarTab('" + destino + "',")
-      );
-      if (!boton) return;
-      event.preventDefault();
-      event.stopPropagation();
-      boton.click();
-    }, true);
-  })();
-</script>
+
 
 </body>
 </html>`);
