@@ -255,6 +255,14 @@
       const contenido = JSON.parse(await respuesta.text());
       const remotos = Array.isArray(contenido) ? contenido : contenido.informes;
       if (!Array.isArray(remotos)) throw new Error('El último respaldo de Drive no contiene una lista válida de pericias.');
+      if (typeof validarEstructuraRegistroPericia !== 'function') {
+        throw new Error('No está disponible el validador de respaldos. Actualizá AutoPeritIA y volvé a intentar.');
+      }
+      const indiceInvalido = remotos.findIndex(registro => !validarEstructuraRegistroPericia(registro));
+      if (indiceInvalido !== -1) {
+        throw new Error('El respaldo de Google Drive contiene una pericia con estructura inválida (registro ' +
+          (indiceInvalido + 1) + '). No se modificó la base local.');
+      }
 
       const registrosLocales = await obtenerRegistrosLocales();
       const mapa = new Map(registrosLocales.filter(item => item && item.id != null).map(item => [String(item.id), item]));
