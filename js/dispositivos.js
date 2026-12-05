@@ -273,7 +273,7 @@
       <h3 style="margin:0 0 8px;">Vinculación directa teléfono ⇄ PC</h3>
       <p style="font-size:.88rem;color:var(--muted);">Conectá ambos dispositivos a Internet. El intercambio se establece directamente entre navegadores mediante WebRTC; no utiliza una cuenta ni un servidor de almacenamiento. La señal se intercambia copiando y pegando un código en cada equipo.</p>
 
-      <details class="sync-accordion" name="autoperitia-device-sync">
+      <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>1. Vincular los dispositivos</summary>
         <div class="sync-accordion-content">
           <p style="font-size:.86rem;color:var(--muted);">En el primer dispositivo, prepará la conexión y copiá el código generado. En el segundo, pegalo y aceptá la oferta. Luego devolvé el código de respuesta al primero para completar la vinculación.</p>
@@ -291,7 +291,7 @@
         </div>
       </details>
 
-      <details class="sync-accordion" name="autoperitia-device-sync">
+      <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>2. Transferir las pericias entre dispositivos</summary>
         <div class="sync-accordion-content">
           <p style="font-size:.86rem;color:var(--muted);">Esta operación envía todas las pericias de la base local de este dispositivo al otro. No elimina ni modifica los registros del dispositivo emisor.</p>
