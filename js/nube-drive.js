@@ -170,9 +170,13 @@
     return { ...datos, informes: verificados, eliminadas: Array.isArray(datos.eliminadas) ? datos.eliminadas : [] };
   }
 
+  function escaparConsultaDrive(valor) {
+    return String(valor ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  }
+
   async function buscarOCrearSubcarpeta(carpetaPadreId, nombre) {
-    const nombreSeguro = String(nombre || 'Sin identificar').replace(/'/g, "\\'");
-    const consulta = "'" + carpetaPadreId + "' in parents and name = '" + nombreSeguro +
+    const nombreSeguro = escaparConsultaDrive(nombre || 'Sin identificar');
+    const consulta = "'" + escaparConsultaDrive(carpetaPadreId) + "' in parents and name = '" + nombreSeguro +
       "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
       encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name)');
@@ -192,20 +196,113 @@
     return resultado.id;
   }
 
+  async function buscarOCrearCarpetaPericia(carpetaPadreId, nombre, idPericia) {
+    const idSeguro = String(idPericia || '').trim();
+    if (!idSeguro) throw new Error('No se puede archivar una pericia sin identificador interno.');
+    const idConsulta = escaparConsultaDrive(idSeguro);
+    const consultaIdentidad = "'" + escaparConsultaDrive(carpetaPadreId) +
+      "' in parents and appProperties has { key='idPericia' and value='" + idConsulta +
+      "' } and trashed = false";
+    const urlBase = 'https://www.googleapis.com/drive/v3/files?q=';
+    const campos = '&pageSize=10&fields=files(id,name,appProperties)';
+    const respuestaIdentidad = await driveFetch(urlBase + encodeURIComponent(consultaIdentidad) + campos);
+    const carpetasIdentidad = (await respuestaIdentidad.json()).files || [];
+    if (carpetasIdentidad.length > 1) {
+      throw new Error('Hay más de una carpeta de Drive asociada al mismo identificador de pericia. Se detuvo el archivo para evitar mezclar datos.');
+    }
+    if (carpetasIdentidad.length === 1) return carpetasIdentidad[0].id;
+
+    // Adopta una carpeta histórica solo cuando el nombre identifica un único destino.
+    const nombreSeguro = escaparConsultaDrive(nombre);
+    const consultaLegada = "'" + escaparConsultaDrive(carpetaPadreId) + "' in parents and name = '" +
+      nombreSeguro + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    const respuestaLegada = await driveFetch(urlBase + encodeURIComponent(consultaLegada) + campos);
+    const carpetasLegadas = (await respuestaLegada.json()).files || [];
+    let carpeta;
+    if (carpetasLegadas.length === 1) {
+      carpeta = carpetasLegadas[0];
+      const identidadExistente = carpeta.appProperties?.idPericia;
+      if (identidadExistente && identidadExistente !== idSeguro) {
+        throw new Error('La carpeta histórica encontrada pertenece a otra pericia. No se modificó.');
+      }
+      await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(carpeta.id) + '?fields=id,appProperties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appProperties: {
+            ...(carpeta.appProperties || {}),
+            aplicacion: 'AutoPeritIA',
+            tipo: 'carpeta-pericia',
+            idPericia: idSeguro
+          }
+        })
+      });
+      return carpeta.id;
+    }
+    if (carpetasLegadas.length > 1) {
+      // No elegir arbitrariamente entre carpetas homónimas: crear un destino inequívoco.
+      nombre = String(nombre).slice(0, 115) + '_' + limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
+    }
+    const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name,appProperties', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: nombre,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [carpetaPadreId],
+        appProperties: {
+          aplicacion: 'AutoPeritIA',
+          tipo: 'carpeta-pericia',
+          idPericia: idSeguro
+        }
+      })
+    });
+    const resultado = await creada.json();
+    if (!resultado.id) throw new Error('Google Drive no devolvió el identificador de la carpeta de la pericia.');
+    return resultado.id;
+  }
+
   async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties) {
-    const nombreSeguro = String(nombre || 'archivo').replace(/'/g, "\\'");
-    const consulta = "'" + carpetaId + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
+    const propiedades = {
+      aplicacion: 'AutoPeritIA',
+      tipo: 'archivo-pericia',
+      ...(appProperties || {})
+    };
+    const nombreSeguro = escaparConsultaDrive(nombre || 'archivo');
+    const carpetaSegura = escaparConsultaDrive(carpetaId);
+    const consulta = "'" + carpetaSegura + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
     const respuestaConsulta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
-      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name)');
+      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name,appProperties)');
     const encontrados = (await respuestaConsulta.json()).files || [];
-    if (encontrados.length) {
-      const actualizada = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
-        encodeURIComponent(encontrados[0].id) + '?uploadType=media', {
+    let archivoExistente = encontrados.find(archivo =>
+      archivo.appProperties?.idPericia === propiedades.idPericia &&
+      archivo.appProperties?.componente === propiedades.componente
+    );
+    if (!archivoExistente && encontrados.length === 1) {
+      const candidato = encontrados[0];
+      const idAjeno = candidato.appProperties?.idPericia;
+      const componenteAjeno = candidato.appProperties?.componente;
+      if ((idAjeno && idAjeno !== propiedades.idPericia) ||
+          (componenteAjeno && componenteAjeno !== propiedades.componente)) {
+        throw new Error('El archivo "' + nombre + '" ya existe en Drive con otra identidad. Se evitó sobrescribirlo.');
+      }
+      await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(candidato.id) + '?fields=id,appProperties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appProperties: { ...(candidato.appProperties || {}), ...propiedades } })
+      });
+      archivoExistente = candidato;
+    }
+    if (encontrados.length > 1 && !archivoExistente) {
+      throw new Error('Hay archivos homónimos con identidades distintas para "' + nombre + '". Se detuvo la actualización para preservar los respaldos.');
+    }
+    if (archivoExistente) {
+      return await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+        encodeURIComponent(archivoExistente.id) + '?uploadType=media', {
           method: 'PATCH',
           headers: { 'Content-Type': mimeType || blob.type || 'application/octet-stream' },
           body: blob
         });
-      return actualizada;
     }
     const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
       method: 'POST',
@@ -218,11 +315,7 @@
         name: nombre,
         mimeType: mimeType || blob.type || 'application/octet-stream',
         parents: [carpetaId],
-        appProperties: {
-          aplicacion: 'AutoPeritIA',
-          tipo: 'archivo-pericia',
-          ...(appProperties || {})
-        }
+        appProperties: propiedades
       })
     });
     const urlCarga = inicio.headers.get('Location');
@@ -258,7 +351,7 @@
       const anio = fecha.match(/^\d{4}/)?.[0] ||
         String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || 'Sin-anio';
       const nombreCaso = [cop, sumario, anio].join('_').slice(0, 150);
-      const carpetaCasoId = await buscarOCrearSubcarpeta(carpetaPericiasId, nombreCaso);
+      const carpetaCasoId = await buscarOCrearCarpetaPericia(carpetaPericiasId, nombreCaso, registro.id);
       const datosPericia = { ...registro };
       delete datosPericia._integridad;
       const contenidoDatos = new Blob([JSON.stringify({
