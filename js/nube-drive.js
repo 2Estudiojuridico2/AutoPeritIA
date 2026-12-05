@@ -238,7 +238,7 @@
   function limpiarNombreDrive(valor, alternativa) {
     return String(valor || alternativa || 'Sin dato')
       .normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9_-]+/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '')
@@ -251,17 +251,18 @@
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
       const fecha = String(registro.fechaInformeInput || '');
-      const anio = fecha.match(/^\\d{4}/)?.[0] ||
-        String(registro.fechaGuardado || '').match(/\\b(?:19|20)\\d{2}\\b/)?.[0] || 'Sin-anio';
+      const anio = fecha.match(/^\d{4}/)?.[0] ||
+        String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || 'Sin-anio';
       const nombreCaso = [cop, sumario, anio].join('_').slice(0, 150);
       const carpetaCasoId = await buscarOCrearSubcarpeta(carpetaPericiasId, nombreCaso);
       const datosPericia = { ...registro };
       delete datosPericia._integridad;
       const contenidoDatos = new Blob([JSON.stringify({
         aplicacion: 'AutoPeritIA',
-        tipo: 'pericia-individual',
-        exportadoEn: new Date().toISOString(),
-        registro: datosPericia
+        versionRespaldo: 1,
+        creadoEn: new Date().toISOString(),
+        cantidad: 1,
+        informes: [datosPericia]
       }, null, 2)], { type: 'application/json' });
       await guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
         idPericia: String(registro.id),
