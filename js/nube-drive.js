@@ -8,8 +8,11 @@
   let clienteToken = null;
   let archivosRespaldo = [];
   let sincronizacionEnCurso = false;
+  let sincronizacionPendiente = false;
+  let proximaSyncSilenciosa = true;
   let temporizadorSync = null;
   let temporizadorDebounce = null;
+  let renovacionSolicitadaPara = 0;
   const CLAVE_DISPOSITIVO = 'autoperitia_drive_device_id';
   const CLAVE_ELIMINACIONES = 'autoperitia_drive_eliminaciones';
   const CLAVE_DETECTAR_BORRADOS = 'autoperitia_drive_detectar_borrados';
@@ -136,7 +139,8 @@
   }
 
   async function listarEstadosDispositivos(carpetaId) {
-    const consulta = "'" + carpetaId + "' in parents and appProperties has { key='tipo' and value='estado-dispositivo' } and trashed = false";
+    const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
+    const consulta = "'" + carpetaJSONId + "' in parents and appProperties has { key='tipo' and value='estado-dispositivo' } and trashed = false";
     const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
       '&pageSize=100&fields=files(id,name,appProperties,modifiedTime)';
     const respuesta = await driveFetch(url);
@@ -246,7 +250,7 @@
   }
 
   async function archivarPericiasEnDrive(registros, carpetaRaizId) {
-    const carpetaPericiasId = await buscarOCrearSubcarpeta(carpetaRaizId, '02_Pericias');
+    const carpetaPericiasId = await buscarOCrearSubcarpeta(carpetaRaizId, 'AutoPeritIA');
     for (const registro of registros) {
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
@@ -273,8 +277,9 @@
       const manifiestoFotos = [];
       for (let i = 0; i < (Array.isArray(registro.fotos) ? registro.fotos.length : 0); i++) {
         const foto = registro.fotos[i];
-        if (!foto?.dataUrl || !String(foto.dataUrl).startsWith('data:image/')) continue;
-        const respuestaFoto = await fetch(foto.dataUrl);
+        const imagenOriginal = foto?.dataUrlOriginal || foto?.dataUrl;
+        if (!imagenOriginal || !String(imagenOriginal).startsWith('data:image/')) continue;
+        const respuestaFoto = await fetch(imagenOriginal);
         const blobFoto = await respuestaFoto.blob();
         const extension = blobFoto.type.includes('png') ? 'png' :
           (blobFoto.type.includes('webp') ? 'webp' : 'jpg');
@@ -353,7 +358,8 @@
       eliminadas,
       informes: registrosSellados
     });
-    const consulta = "'" + carpetaId + "' in parents and appProperties has { key='dispositivoId' and value='" +
+    const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
+    const consulta = "'" + carpetaJSONId + "' in parents and appProperties has { key='dispositivoId' and value='" +
       dispositivoId + "' } and trashed = false";
     const urlConsulta = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
       '&pageSize=10&fields=files(id,name)';
@@ -380,7 +386,7 @@
         body: JSON.stringify({
           name: 'AutoPeritIA_Estado_' + dispositivoId + '.json',
           mimeType: 'application/json',
-          parents: [carpetaId],
+          parents: [carpetaJSONId],
           appProperties: { aplicacion: 'AutoPeritIA', tipo: 'estado-dispositivo', dispositivoId }
         })
       });
@@ -404,16 +410,28 @@
     clearTimeout(temporizadorDebounce);
     temporizadorDebounce = setTimeout(() => {
       sincronizarConDrive(true);
-    }, 4500);
+    }, 1200);
+  }
+
+  function solicitarRenovacionToken() {
+    if (!clienteToken || !token || Date.now() >= tokenExpira - 10 * 60 * 1000) return;
+    if (renovacionSolicitadaPara === tokenExpira) return;
+    renovacionSolicitadaPara = tokenExpira;
+    try {
+      clienteToken.requestAccessToken({ prompt: '' });
+    } catch (error) {
+      console.warn('No se pudo solicitar la renovación silenciosa de Google Drive:', error);
+      renovacionSolicitadaPara = 0;
+    }
   }
 
   function iniciarSincronizacionAutomatica() {
     clearInterval(temporizadorSync);
     temporizadorSync = setInterval(() => {
-      if (document.visibilityState === 'visible' && token && Date.now() < tokenExpira - 60000) {
-        sincronizarConDrive(true);
-      }
-    }, 45000);
+      if (document.visibilityState !== 'visible' || !token) return;
+      if (Date.now() < tokenExpira - 60 * 60 * 1000) solicitarRenovacionToken();
+      if (Date.now() < tokenExpira - 60000) sincronizarConDrive(true);
+    }, 15000);
   }
 
   async function subirRespaldo() {
@@ -459,7 +477,7 @@
         body: JSON.stringify({
           name: nombre,
           mimeType: 'application/json',
-          parents: [carpetaId],
+          parents: [await buscarOCrearSubcarpeta(carpetaId, 'JSON')],
           appProperties: { aplicacion: 'AutoPeritIA', tipo: 'respaldo-integral' }
         })
       });
@@ -497,7 +515,8 @@
   async function listarRespaldos(idCarpeta, opciones) {
     try {
       const carpetaId = idCarpeta || await buscarOCrearCarpeta();
-      const consulta = "'" + carpetaId + "' in parents and name contains 'AutoPeritIA_Respaldo_' and trashed = false";
+      const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
+      const consulta = "( '" + carpetaJSONId + "' in parents or '" + carpetaId + "' in parents ) and name contains 'AutoPeritIA_Respaldo_' and trashed = false";
       const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
         '&pageSize=100&orderBy=createdTime%20desc&fields=files(id,name,createdTime,size,mimeType)';
       const respuesta = await driveFetch(url);
@@ -560,7 +579,11 @@
   }
 
   async function sincronizarConDrive(silencioso = false) {
-    if (sincronizacionEnCurso) return;
+    if (sincronizacionEnCurso) {
+      sincronizacionPendiente = true;
+      if (!silencioso) proximaSyncSilenciosa = false;
+      return;
+    }
     sincronizacionEnCurso = true;
     try {
       if (!silencioso) mostrarEstado('Consultando los dispositivos vinculados y preparando la fusión segura…');
@@ -786,6 +809,14 @@
       mostrarEstado(error.message || 'No se pudo completar la sincronización con Google Drive.', true);
     } finally {
       sincronizacionEnCurso = false;
+      if (sincronizacionPendiente) {
+        const siguienteSilenciosa = proximaSyncSilenciosa;
+        sincronizacionPendiente = false;
+        proximaSyncSilenciosa = true;
+        if (document.visibilityState === 'visible' && token && Date.now() < tokenExpira - 60000) {
+          setTimeout(() => sincronizarConDrive(siguienteSilenciosa), 900);
+        }
+      }
     }
   }
 
