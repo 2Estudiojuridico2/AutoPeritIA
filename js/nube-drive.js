@@ -678,6 +678,7 @@
       let conflictos = 0;
       let duplicados = 0;
       let localesMasRecientes = 0;
+      const idsActualizadosRemotos = new Set();
 
       for (const remotoOriginal of remotos) {
         if (!remotoOriginal || remotoOriginal.id == null) throw new Error('El respaldo remoto contiene un registro sin identificador.');
@@ -701,13 +702,25 @@
           const mismaIdentidad = Array.from(mapa.values()).find(item => mismaIdentidadPericia(item, remoto));
           if (mismaIdentidad) {
             if ((remoto.actualizadoEn || 0) > (mismaIdentidad.actualizadoEn || 0)) {
-              const identidad = mismaIdentidad.identidadRegistro || remoto.identidadRegistro ||
-                obtenerIdentidadLegadaPericia(mismaIdentidad) || obtenerIdentidadLegadaPericia(remoto);
-              mapa.set(String(mismaIdentidad.id), {
-                ...remoto, id: mismaIdentidad.id, identidadRegistro: identidad || undefined,
-                estadoSync: 'Actualizado desde Google Drive'
-              });
-              actualizados++;
+              const editorActivo = typeof informeActualId !== 'undefined' &&
+                String(informeActualId) === String(mismaIdentidad.id);
+              const editorConCambios = editorActivo &&
+                typeof window.autoperitiaTieneEdicionPendiente === 'function' &&
+                window.autoperitiaTieneEdicionPendiente();
+              if (editorConCambios) {
+                const copia = crearCopiaConflictoPericia(remoto, remoto.id);
+                mapa.set(String(copia.id), copia);
+                conflictos++;
+              } else {
+                const identidad = mismaIdentidad.identidadRegistro || remoto.identidadRegistro ||
+                  obtenerIdentidadLegadaPericia(mismaIdentidad) || obtenerIdentidadLegadaPericia(remoto);
+                mapa.set(String(mismaIdentidad.id), {
+                  ...remoto, id: mismaIdentidad.id, identidadRegistro: identidad || undefined,
+                  estadoSync: 'Actualizado desde Google Drive'
+                });
+                actualizados++;
+                idsActualizadosRemotos.add(String(mismaIdentidad.id));
+              }
             } else {
               if ((mismaIdentidad.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
               duplicados++;
@@ -722,13 +735,25 @@
 
         if (mismaIdentidadPericia(localMismoId, remoto)) {
           if ((remoto.actualizadoEn || 0) > (localMismoId.actualizadoEn || 0)) {
-            const identidad = localMismoId.identidadRegistro || remoto.identidadRegistro ||
-              obtenerIdentidadLegadaPericia(localMismoId) || obtenerIdentidadLegadaPericia(remoto);
-            mapa.set(clave, {
-              ...remoto, id: localMismoId.id, identidadRegistro: identidad || undefined,
-              estadoSync: 'Actualizado desde Google Drive'
-            });
-            actualizados++;
+            const editorActivo = typeof informeActualId !== 'undefined' &&
+              String(informeActualId) === String(localMismoId.id);
+            const editorConCambios = editorActivo &&
+              typeof window.autoperitiaTieneEdicionPendiente === 'function' &&
+              window.autoperitiaTieneEdicionPendiente();
+            if (editorConCambios) {
+              const copia = crearCopiaConflictoPericia(remoto, remoto.id);
+              mapa.set(String(copia.id), copia);
+              conflictos++;
+            } else {
+              const identidad = localMismoId.identidadRegistro || remoto.identidadRegistro ||
+                obtenerIdentidadLegadaPericia(localMismoId) || obtenerIdentidadLegadaPericia(remoto);
+              mapa.set(clave, {
+                ...remoto, id: localMismoId.id, identidadRegistro: identidad || undefined,
+                estadoSync: 'Actualizado desde Google Drive'
+              });
+              actualizados++;
+              idsActualizadosRemotos.add(String(localMismoId.id));
+            }
           } else {
             if ((localMismoId.actualizadoEn || 0) > (remoto.actualizadoEn || 0)) localesMasRecientes++;
             duplicados++;
@@ -754,6 +779,14 @@
       });
       if (typeof actualizarContadorBD === 'function') actualizarContadorBD();
       if (typeof renderizarBD === 'function') renderizarBD();
+
+      // Si la pericia abierta recibió una versión remota y no hay edición pendiente,
+      // volver a cargar el formulario desde IndexedDB para evitar que quede visualmente obsoleto.
+      const idEditorActivo = typeof informeActualId !== 'undefined' ? informeActualId : null;
+      if (idEditorActivo != null && idsActualizadosRemotos.has(String(idEditorActivo)) &&
+          typeof window.autoperitiaRecargarPericiaActiva === 'function') {
+        window.autoperitiaRecargarPericiaActiva(idEditorActivo);
+      }
 
       const fusionadosActivos = fusionados.filter(registro => !estaEliminado(registro));
       const eliminacionesActivas = eliminaciones.filter(marca => {
