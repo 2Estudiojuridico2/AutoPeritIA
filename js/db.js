@@ -3,6 +3,7 @@
 // ==========================================
 
 let identidadPericiaActual = null;
+let numeracionPericiaActual = null;
 
 function generarIdentificadorPericia() {
   const cryptoApi = window.crypto;
@@ -453,10 +454,10 @@ async function guardarEnBD(silencioso = false) {
     fechaInformeInput: document.getElementById('fechaInformeInput').value,
     anioNumeracionCOP: informeActualId == null
       ? String(new Date().getFullYear())
-      : (obtenerAnioNumeracionCOP({ anioNumeracionCOP: null, fechaInformeInput: document.getElementById('fechaInformeInput').value })),
+      : (numeracionPericiaActual?.anio || obtenerAnioNumeracionCOP({ fechaInformeInput: document.getElementById('fechaInformeInput').value })),
     periodoNumeracionCOP: informeActualId == null
       ? obtenerPeriodoNumeracionCOP(null, String(new Date().getFullYear()))
-      : obtenerPeriodoNumeracionCOP({ periodoNumeracionCOP: null, anioNumeracionCOP: null, fechaInformeInput: document.getElementById('fechaInformeInput').value }),
+      : (numeracionPericiaActual?.periodo || obtenerPeriodoNumeracionCOP(null, numeracionPericiaActual?.anio || obtenerAnioNumeracionCOP({ fechaInformeInput: document.getElementById('fechaInformeInput').value }))),
     usarFechaSistema: document.getElementById('usarFechaSistema').checked,
     consigna: document.getElementById('consigna').value,
     lugarHecho: document.getElementById('lugarHecho').value,
@@ -546,6 +547,10 @@ async function guardarEnBD(silencioso = false) {
     // El identificador solo queda asignado después de confirmar la escritura.
     informeActualId = registro.id;
     identidadPericiaActual = registro.identidadRegistro || null;
+    numeracionPericiaActual = {
+      anio: obtenerAnioNumeracionCOP(registro),
+      periodo: obtenerPeriodoNumeracionCOP(registro)
+    };
     actualizarContadorBD();
     notificarCambioBaseLocal('guardado');
     if (!silencioso) alert('Informe guardado en la base local.');
@@ -651,6 +656,10 @@ function cargarDesdeBD(id, mantenerTab = false) {
 
     informeActualId = r.id;
     identidadPericiaActual = r.identidadRegistro || obtenerIdentidadLegadaPericia(r) || null;
+    numeracionPericiaActual = {
+      anio: obtenerAnioNumeracionCOP(r),
+      periodo: obtenerPeriodoNumeracionCOP(r)
+    };
     establecerValor('numInforme', r.numInforme);
     establecerValor('sumario', r.sumario);
     establecerValor('comisaria', r.comisaria);
@@ -751,6 +760,7 @@ function nuevoInforme() {
   // Desvincular el nuevo expediente de cualquier registro anterior.
   informeActualId = null;
   identidadPericiaActual = null;
+  numeracionPericiaActual = null;
   textoEditadoManualmente = false;
 
   // Limpiar datos propios del expediente.
