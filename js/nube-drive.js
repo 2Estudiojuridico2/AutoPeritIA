@@ -671,7 +671,7 @@
       const localesActivos = registrosLocales.filter(registro => !estaEliminado(registro));
       remotos = remotos.filter(registro => !estaEliminado(registro));
 
-      const registrosLocalesBase = localesActivos;
+      let registrosLocalesBase = localesActivos;
       const mapa = new Map(registrosLocalesBase.filter(item => item && item.id != null).map(item => [String(item.id), item]));
       let incorporados = 0;
       let actualizados = 0;
@@ -766,7 +766,7 @@
         conflictos++;
       }
 
-      const fusionados = Array.from(mapa.values());
+      let fusionados = Array.from(mapa.values());
       if (!db) throw new Error('La base local dejó de estar disponible durante la sincronización.');
       const tx = db.transaction(['informes'], 'readwrite');
       await new Promise((resolve, reject) => {
@@ -774,8 +774,59 @@
         tx.onerror = () => reject(tx.error || new Error('No se pudo confirmar la fusión local.'));
         tx.onabort = () => reject(tx.error || new Error('La fusión local fue cancelada.'));
         const store = tx.objectStore('informes');
-        registrosLocales.filter(estaEliminado).forEach(item => store.delete(item.id));
-        fusionados.forEach(item => store.put(item));
+        const consultaActual = store.getAll();
+        consultaActual.onsuccess = () => {
+          const actuales = consultaActual.result || [];
+          const mapaFinal = new Map(fusionados.map(item => [String(item.id), item]));
+
+          // Detectar eliminaciones ocurridas mientras la sincronización estaba leyendo Drive.
+          if (localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1') {
+            registrosLocales.forEach(anterior => {
+              const sigueExistiendo = actuales.some(actual =>
+                String(actual.id) === String(anterior.id) || mismaIdentidadPericia(actual, anterior)
+              );
+              if (!sigueExistiendo) {
+                const identidad = anterior.identidadRegistro ||
+                  obtenerIdentidadLegadaPericia(anterior) || String(anterior.id);
+                if (!eliminaciones.some(item => item.identidadRegistro === identidad)) {
+                  eliminaciones.push({
+                    id: String(anterior.id),
+                    identidadRegistro: identidad,
+                    eliminadoEn: Date.now()
+                  });
+                }
+              }
+            });
+          }
+
+          // Incorporar cambios locales producidos después de la lectura inicial.
+          // Ante igualdad temporal se conserva la versión local para evitar sobrescrituras.
+          actuales.forEach(actual => {
+            if (estaEliminado(actual)) return;
+            const claveActual = String(actual.id);
+            let candidato = mapaFinal.get(claveActual);
+            if (!candidato) {
+              candidato = Array.from(mapaFinal.values()).find(item => mismaIdentidadPericia(item, actual));
+            }
+            if (!candidato) {
+              mapaFinal.set(claveActual, actual);
+              return;
+            }
+            if (Number(actual.actualizadoEn || 0) >= Number(candidato.actualizadoEn || 0)) {
+              if (String(candidato.id) !== claveActual) mapaFinal.delete(String(candidato.id));
+              mapaFinal.set(claveActual, actual);
+            }
+          });
+
+          fusionados = Array.from(mapaFinal.values()).filter(item => !estaEliminado(item));
+          registrosLocalesBase = actuales.filter(item => !estaEliminado(item));
+          actuales.filter(estaEliminado).forEach(item => store.delete(item.id));
+          fusionados.forEach(item => store.put(item));
+        };
+        consultaActual.onerror = () => {
+          try { tx.abort(); } catch (_) {}
+          reject(consultaActual.error || new Error('No se pudo verificar la base local antes de confirmar la sincronización.'));
+        };
       });
       if (typeof actualizarContadorBD === 'function') actualizarContadorBD();
       if (typeof renderizarBD === 'function') renderizarBD();
