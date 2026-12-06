@@ -444,9 +444,20 @@
     return resultado.id;
   }
 
-  async function calcularHuellaSHA256(blob) {
+  async function calcularHuellaSHA256(contenido) {
     if (!window.crypto?.subtle) return '';
-    const bytes = await blob.arrayBuffer();
+    let bytes;
+    if (typeof contenido === 'string') {
+      bytes = new TextEncoder().encode(contenido);
+    } else if (contenido instanceof Blob) {
+      bytes = await contenido.arrayBuffer();
+    } else if (contenido instanceof ArrayBuffer) {
+      bytes = contenido;
+    } else if (ArrayBuffer.isView(contenido)) {
+      bytes = contenido;
+    } else {
+      throw new TypeError('No se pudo calcular SHA-256: el contenido no es texto, Blob ni un búfer válido.');
+    }
     const digest = await window.crypto.subtle.digest('SHA-256', bytes);
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
