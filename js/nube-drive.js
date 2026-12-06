@@ -444,7 +444,7 @@
     return resultado.id;
   }
 
-  async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties) {
+  async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties, indiceCarpeta) {
     const propiedades = {
       aplicacion: 'AutoPeritIA',
       tipo: 'archivo-pericia',
@@ -453,9 +453,14 @@
     const nombreSeguro = escaparConsultaDrive(nombre || 'archivo');
     const carpetaSegura = escaparConsultaDrive(carpetaId);
     const consulta = "'" + carpetaSegura + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
-    const respuestaConsulta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
-      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name,appProperties)');
-    const encontrados = (await respuestaConsulta.json()).files || [];
+    let encontrados;
+    if (Array.isArray(indiceCarpeta)) {
+      encontrados = indiceCarpeta.filter(archivo => archivo.name === nombre && !archivo.trashed);
+    } else {
+      const respuestaConsulta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
+        encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name,appProperties)');
+      encontrados = (await respuestaConsulta.json()).files || [];
+    }
     let archivoExistente = encontrados.find(archivo =>
       archivo.appProperties?.idPericia === propiedades.idPericia &&
       archivo.appProperties?.componente === propiedades.componente
@@ -473,6 +478,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ appProperties: { ...(candidato.appProperties || {}), ...propiedades } })
       });
+      candidato.appProperties = { ...(candidato.appProperties || {}), ...propiedades };
       archivoExistente = candidato;
     }
     if (encontrados.length > 1 && !archivoExistente) {
@@ -545,14 +551,20 @@
         cantidad: 1,
         informes: [datosPericia]
       }, null, 2)], { type: 'application/json' });
+      const indiceCaso = await medirEtapaDrive(etiqueta + ': indexar archivos de carpeta', () =>
+        listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) + "' in parents and trashed = false",
+          'id,name,mimeType,appProperties'));
       await medirEtapaDrive(etiqueta + ': guardar Datos_Pericia.json', () =>
         guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
           idPericia: String(registro.id),
           componente: 'datos'
-        }));
+        }, indiceCaso));
 
       const carpetaFotosId = await medirEtapaDrive(etiqueta + ': localizar Anexo I - Fotografias', () =>
         buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo I - Fotografias'));
+      const indiceFotos = await medirEtapaDrive(etiqueta + ': indexar Anexo I', () =>
+        listarArchivosDrive("'" + escaparConsultaDrive(carpetaFotosId) + "' in parents and trashed = false",
+          'id,name,mimeType,appProperties'));
       const manifiestoFotos = [];
       const fotos = Array.isArray(registro.fotos) ? registro.fotos : [];
       for (let i = 0; i < fotos.length; i++) {
@@ -573,7 +585,7 @@
           guardarArchivoDrive(carpetaFotosId, nombreFoto, blobFoto, blobFoto.type || 'image/jpeg', {
             idPericia: String(registro.id),
             componente: 'fotografia'
-          }));
+          }, indiceFotos));
         manifiestoFotos.push({
           archivo: nombreFoto,
           sectorToma: foto.sectorToma || '',
@@ -587,10 +599,13 @@
             { type: 'application/json' }), 'application/json', {
             idPericia: String(registro.id),
             componente: 'manifiesto-fotografico'
-          }));
+          }, indiceFotos));
 
       const carpetaCroquisId = await medirEtapaDrive(etiqueta + ': localizar Anexo II - Croquis', () =>
         buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo II - Croquis'));
+      const indiceCroquis = await medirEtapaDrive(etiqueta + ': indexar Anexo II', () =>
+        listarArchivosDrive("'" + escaparConsultaDrive(carpetaCroquisId) + "' in parents and trashed = false",
+          'id,name,mimeType,appProperties'));
       if (registro.croquisFijadoDataUrl && String(registro.croquisFijadoDataUrl).startsWith('data:image/')) {
         const blobCroquis = await medirEtapaDrive(etiqueta + ': preparar imagen del croquis', async () => {
           const respuestaCroquis = await fetch(registro.croquisFijadoDataUrl);
@@ -601,7 +616,7 @@
           guardarArchivoDrive(carpetaCroquisId, 'Croquis.png', blobCroquis, 'image/png', {
             idPericia: String(registro.id),
             componente: 'croquis'
-          }));
+          }, indiceCroquis));
       }
       const datosCroquis = {
         actualizadoEn: new Date().toISOString(),
@@ -616,7 +631,7 @@
       await medirEtapaDrive(etiqueta + ': guardar Elementos_Croquis.json', () =>
         guardarArchivoDrive(carpetaCroquisId, 'Elementos_Croquis.json',
           new Blob([JSON.stringify(datosCroquis, null, 2)], { type: 'application/json' }),
-          'application/json', { idPericia: String(registro.id), componente: 'elementos-croquis' }));
+          'application/json', { idPericia: String(registro.id), componente: 'elementos-croquis' }, indiceCroquis));
     }
   }
 
