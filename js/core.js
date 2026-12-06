@@ -50,11 +50,20 @@ function guardarPlantillasGenericas() {
 
 function actualizarBanners() {
   const tpls = getTemplates();
-  const htmlBanner = tpls.encabezado.split('\n').map((l, i, arr) =>
-    i === arr.length - 1 ? `<em>${l}</em>` : `<strong>${l}</strong>`
-  ).join('<br>');
-  document.getElementById('bannerPrimeraPagina').innerHTML = htmlBanner;
-  document.getElementById('bannerElevacion').innerHTML = htmlBanner;
+  const encabezado = String(tpls.encabezado || '');
+  ['bannerPrimeraPagina', 'bannerElevacion'].forEach(id => {
+    const banner = document.getElementById(id);
+    if (!banner) return;
+    const fragmento = document.createDocumentFragment();
+    const lineas = encabezado.split('\n');
+    lineas.forEach((linea, indice) => {
+      const elemento = document.createElement(indice === lineas.length - 1 ? 'em' : 'strong');
+      elemento.textContent = linea;
+      fragmento.appendChild(elemento);
+      if (indice < lineas.length - 1) fragmento.appendChild(document.createElement('br'));
+    });
+    banner.replaceChildren(fragmento);
+  });
 }
 
 function escapeAttr(str) {
