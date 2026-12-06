@@ -1105,7 +1105,9 @@
       mostrarEstado('Google Drive conectado. Se activará la sincronización automática con los dispositivos vinculados.');
       await listarRespaldos();
       iniciarSincronizacionAutomatica();
+      mostrarEstado('Google Drive vinculado. Sincronizando los dispositivos y preparando el respaldo integral de las pericias…');
       await sincronizarConDrive(true);
+      await subirRespaldo();
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo conectar Google Drive.', true);
     }
