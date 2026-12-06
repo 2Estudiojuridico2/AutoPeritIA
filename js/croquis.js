@@ -2155,6 +2155,17 @@ function localizarElementoEnPunto(pt) {
 // 15. EVENTOS DEL LIENZO — POINTER EVENTS
 // ------------------------------------------------------------
 
+let dibujoCroquisPendiente = false;
+
+function programarDibujoCroquis() {
+  if (dibujoCroquisPendiente) return;
+  dibujoCroquisPendiente = true;
+  requestAnimationFrame(() => {
+    dibujoCroquisPendiente = false;
+    dibujarCroquis();
+  });
+}
+
 function inicializarEventosCanvas() {
   const canvas = obtenerElemento('canvasCroquis');
   if (!canvas || canvas.dataset.eventosInicializados) return;
@@ -2668,7 +2679,7 @@ function inicializarEventosCanvas() {
         el[dimension === 'largo' ? 'largoVisual' : 'anchoVisual'] =
           limitarDimensionDirectaCroquis(valor);
       }
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
 
@@ -2686,7 +2697,7 @@ function inicializarEventosCanvas() {
       if (control && elementoSeleccionadoIdx === rotandoElementoIdx) {
         control.value = String(Math.round(el.rotacion * 10) / 10);
       }
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
 
@@ -2696,7 +2707,7 @@ function inicializarEventosCanvas() {
       const nuevoHoverIdx = hover ? localizarElementoEnPunto(hover) : -1;
       if (nuevoHoverIdx !== elementoHoverIdx) {
         elementoHoverIdx = nuevoHoverIdx;
-        dibujarCroquis();
+        programarDibujoCroquis();
       }
       canvas.style.cursor = nuevoHoverIdx >= 0 ? 'grab' :
         (herramientaActual === 'mover' ? 'default' : 'crosshair');
@@ -2716,7 +2727,7 @@ function inicializarEventosCanvas() {
         x: dx * Math.cos(ang) - dy * Math.sin(ang),
         y: dx * Math.sin(ang) + dy * Math.cos(ang)
       };
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
     if (extremoCotaArrastrado) {
@@ -2731,7 +2742,7 @@ function inicializarEventosCanvas() {
       const ly = (dx * Math.sin(ang) + dy * Math.cos(ang)) / escala;
       el[extremoCotaArrastrado.extremo + 'x'] = lx;
       el[extremoCotaArrastrado.extremo + 'y'] = ly;
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
     if (extremoLineaArrastrado) {
@@ -2751,14 +2762,14 @@ function inicializarEventosCanvas() {
         const lx=dx*Math.cos(ang)-dy*Math.sin(ang),ly=dx*Math.sin(ang)+dy*Math.cos(ang);
         el.x2=el.x+lx/escala;el.y2=el.y+ly/escala;
       }
-      dibujarCroquis();return;
+      programarDibujoCroquis();return;
     }
     if (lineaEnCurso) {
       e.preventDefault();
       const p = getCanvasCoords(e);
       if (!p) return;
       lineaEnCurso.x2 = p.x; lineaEnCurso.y2 = p.y;
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
     if (arrastrandoGrupoCroquis && arrastrandoGrupoCroquis.length > 1) {
@@ -2776,7 +2787,7 @@ function inicializarEventosCanvas() {
         elGrupo.y = Number(elGrupo.y) + deltaY;
       });
       ultimoPuntoArrastreGrupo = { x: ptGrupo.x, y: ptGrupo.y };
-      dibujarCroquis();
+      programarDibujoCroquis();
       return;
     }
 
@@ -2796,7 +2807,7 @@ function inicializarEventosCanvas() {
       el.y2 = Number(el.y2) + deltaY;
     }
     el.x = nuevoX; el.y = nuevoY;
-    dibujarCroquis();
+    programarDibujoCroquis();
   }
 
   function onUp(e) {
@@ -2928,7 +2939,7 @@ function inicializarEventosCanvas() {
     }
 
     limitarDesplazamientoVistaCroquis();
-    if (cambioVista) dibujarCroquis();
+    if (cambioVista) programarDibujoCroquis();
 
     distanciaPinzaCroquisAnterior = distanciaActual;
     centroPinzaCroquisAnterior = centroActual;
