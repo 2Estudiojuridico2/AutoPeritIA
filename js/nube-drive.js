@@ -19,6 +19,102 @@
   const CLAVE_ELIMINACIONES = 'autoperitia_drive_eliminaciones';
   const CLAVE_DETECTAR_BORRADOS = 'autoperitia_drive_detectar_borrados';
 
+  const MAX_EVENTOS_DIAGNOSTICO = 120;
+  let diagnosticoActivo = false;
+  let eventosDiagnostico = [];
+
+  function renderizarDiagnosticoDrive() {
+    const salida = document.getElementById('informeDiagnosticoDrivePeritIA');
+    if (!salida) return;
+    if (!eventosDiagnostico.length) {
+      salida.textContent = 'Todavía no hay mediciones. El diagnóstico comienza al conectar Google Drive o crear un respaldo.';
+      return;
+    }
+    salida.textContent = eventosDiagnostico.map(evento => {
+      const hora = new Date(evento.inicio).toLocaleTimeString('es-AR');
+      const duracion = evento.duracion == null
+        ? Math.max(0, Math.round(performance.now() - evento.relojInicio)) + ' ms (en curso)'
+        : evento.duracion + ' ms';
+      return '[' + hora + '] ' + evento.estado + ' — ' + evento.etapa + ' — ' + duracion +
+        (evento.detalle ? '\\n  ' + evento.detalle : '');
+    }).join('\\n');
+  }
+
+  function iniciarDiagnosticoDrive() {
+    eventosDiagnostico = [];
+    diagnosticoActivo = true;
+    registrarEventoDiagnostico('Inicio del diagnóstico', 'INICIADO', 'Se medirán las etapas de conexión y respaldo.');
+  }
+
+  function finalizarDiagnosticoDrive() {
+    diagnosticoActivo = false;
+    renderizarDiagnosticoDrive();
+  }
+
+  function registrarEventoDiagnostico(etapa, estado, detalle) {
+    if (!diagnosticoActivo) return null;
+    const evento = {
+      inicio: Date.now(),
+      relojInicio: performance.now(),
+      etapa,
+      estado,
+      detalle: detalle || '',
+      duracion: null
+    };
+    eventosDiagnostico.push(evento);
+    if (eventosDiagnostico.length > MAX_EVENTOS_DIAGNOSTICO) eventosDiagnostico.shift();
+    renderizarDiagnosticoDrive();
+    return evento;
+  }
+
+  async function medirEtapaDrive(etapa, operacion) {
+    if (!diagnosticoActivo) return operacion();
+    const evento = registrarEventoDiagnostico(etapa, 'EN CURSO', '');
+    const vigilancia = setTimeout(() => {
+      if (evento && evento.duracion == null) {
+        evento.estado = 'DEMORADA';
+        evento.detalle = 'Sigue pendiente después de 8 segundos; todavía no se recibió respuesta.';
+        renderizarDiagnosticoDrive();
+      }
+    }, 8000);
+    try {
+      const resultado = await operacion();
+      if (evento) {
+        evento.estado = 'OK';
+        evento.duracion = Math.round(performance.now() - evento.relojInicio);
+        evento.detalle = '';
+      }
+      return resultado;
+    } catch (error) {
+      if (evento) {
+        evento.estado = 'ERROR';
+        evento.duracion = Math.round(performance.now() - evento.relojInicio);
+        evento.detalle = String(error?.message || error || 'Error desconocido').slice(0, 260);
+      }
+      throw error;
+    } finally {
+      clearTimeout(vigilancia);
+      renderizarDiagnosticoDrive();
+    }
+  }
+
+  async function copiarDiagnosticoDrive() {
+    renderizarDiagnosticoDrive();
+    const texto = eventosDiagnostico.map(evento => {
+      const hora = new Date(evento.inicio).toLocaleString('es-AR');
+      return hora + ' | ' + evento.estado + ' | ' + evento.etapa + ' | ' +
+        (evento.duracion == null ? 'pendiente' : evento.duracion + ' ms') +
+        (evento.detalle ? ' | ' + evento.detalle : '');
+    }).join('\\n');
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('El navegador no habilitó el portapapeles.');
+      await navigator.clipboard.writeText(texto || 'Sin mediciones.');
+      mostrarEstado('Diagnóstico copiado. Podés pegarlo en este chat.', false);
+    } catch (error) {
+      mostrarEstado('No se pudo copiar automáticamente. Seleccioná y copiá el informe del apartado Diagnóstico.', true);
+    }
+  }
+
   function mostrarEstado(texto, error) {
     const nodo = document.getElementById('estadoDrivePeritIA');
     if (!nodo) return;
@@ -76,24 +172,19 @@
   }
 
   async function driveFetch(url, opciones) {
-    const accessToken = await obtenerToken();
+    const accessToken = await medirEtapaDrive('Obtener token OAuth para Google Drive', obtenerToken);
     const metodo = String(opciones?.method || 'GET').toUpperCase();
-    const respuesta = await fetch(url, {
+    let operacion = '/solicitud';
+    try { operacion = new URL(url).pathname; } catch (_) {}
+    const respuesta = await medirEtapaDrive('Google Drive API: ' + metodo + ' ' + operacion, () => fetch(url, {
       ...(opciones || {}),
       headers: {
         Authorization: 'Bearer ' + accessToken,
         ...((opciones && opciones.headers) || {})
       }
-    });
+    }));
     if (!respuesta.ok) {
       const detalle = await respuesta.text().catch(() => '');
-      let operacion = url;
-      try {
-        const destino = new URL(url);
-        operacion = destino.pathname;
-        const consulta = destino.searchParams.get('q');
-        if (consulta) operacion += ' | consulta: ' + consulta.slice(0, 220);
-      } catch (_) {}
       throw new Error('Google Drive respondió ' + respuesta.status + ' en ' + metodo + ' ' +
         operacion + (detalle ? ': ' + detalle.slice(0, 350) : '.'));
     }
@@ -627,11 +718,13 @@
       mostrarEstado('Hay una sincronización en curso. Esperá a que termine antes de crear el respaldo.', true);
       return false;
     }
+    const diagnosticoPropio = !diagnosticoActivo;
+    if (diagnosticoPropio) iniciarDiagnosticoDrive();
     respaldoEnCurso = true;
     try {
-      mostrarEstado('Conectando con Google Drive…');
-      const carpetaId = await buscarOCrearCarpeta();
-      const registros = await obtenerRegistrosLocales();
+      mostrarEstado('Verificando acceso a Google Drive…');
+      const carpetaId = await medirEtapaDrive('Buscar o crear carpeta principal autoperitia', buscarOCrearCarpeta);
+      const registros = await medirEtapaDrive('Leer pericias de la base local', obtenerRegistrosLocales);
       if (!registros.length) throw new Error('La base local no contiene pericias para respaldar.');
       const registrosSellados = [];
       for (const registroOriginal of registros) {
@@ -670,26 +763,27 @@
         body: JSON.stringify({
           name: nombre,
           mimeType: 'application/json',
-          parents: [await buscarOCrearSubcarpeta(carpetaId, 'JSON')],
+          parents: [await medirEtapaDrive('Buscar o crear carpeta JSON', () => buscarOCrearSubcarpeta(carpetaId, 'JSON'))],
           appProperties: { aplicacion: 'AutoPeritIA', tipo: 'respaldo-integral' }
         })
       });
       const urlCarga = inicio.headers.get('Location');
       if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga reanudable.');
-      const carga = await fetch(urlCarga, {
+      const carga = await medirEtapaDrive('Subir archivo JSON integral a Google Drive', () => fetch(urlCarga, {
         method: 'PUT',
         headers: {
           Authorization: 'Bearer ' + token,
           'Content-Type': 'application/json'
         },
         body: new Blob([contenido], { type: 'application/json' })
-      });
+      }));
       if (!carga.ok) {
         const detalle = await carga.text().catch(() => '');
         throw new Error('No se pudo completar la carga en Drive (' + carga.status + '). ' + detalle.slice(0, 250));
       }
       try {
-        await archivarPericiasEnDrive(registros, carpetaId);
+        await medirEtapaDrive('Organizar carpetas y archivos individuales de las pericias', () =>
+          archivarPericiasEnDrive(registros, carpetaId));
       } catch (errorArchivo) {
         mostrarEstado('El respaldo integral JSON quedó guardado, pero la organización de carpetas por pericia quedó incompleta: ' +
           (errorArchivo?.message || 'error al guardar anexos.'), true);
@@ -697,13 +791,14 @@
       }
       mostrarEstado('Respaldo completo en Drive: ' + registros.length +
         ' pericias, datos individuales, fotografías y croquis. Se conservaron también los respaldos históricos.');
-      await listarRespaldos(carpetaId, { silencioso: true });
+      await medirEtapaDrive('Actualizar lista de respaldos', () => listarRespaldos(carpetaId, { silencioso: true }));
       return true;
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo respaldar en Google Drive.', true);
       return false;
     } finally {
       respaldoEnCurso = false;
+      if (diagnosticoPropio) finalizarDiagnosticoDrive();
     }
   }
 
@@ -1101,17 +1196,21 @@
   }
 
   async function conectarDrive() {
+    iniciarDiagnosticoDrive();
     try {
       mostrarEstado('Solicitando autorización de Google…');
-      await obtenerToken();
+      await medirEtapaDrive('Autorización OAuth de Google', obtenerToken);
       mostrarEstado('Google Drive conectado. Se activará la sincronización automática con los dispositivos vinculados.');
-      await listarRespaldos();
+      await medirEtapaDrive('Consultar respaldos existentes', () => listarRespaldos());
       iniciarSincronizacionAutomatica();
       mostrarEstado('Google Drive vinculado. Sincronizando los dispositivos y preparando el respaldo integral de las pericias…');
-      await sincronizarConDrive(true);
-      await subirRespaldo();
+      await medirEtapaDrive('Sincronizar dispositivos vinculados', () => sincronizarConDrive(true));
+      await medirEtapaDrive('Crear respaldo integral y organizar pericias', () => subirRespaldo());
     } catch (error) {
+      registrarEventoDiagnostico('Proceso de conexión', 'ERROR', error?.message || 'Error desconocido');
       mostrarEstado(error.message || 'No se pudo conectar Google Drive.', true);
+    } finally {
+      finalizarDiagnosticoDrive();
     }
   }
 
@@ -1163,11 +1262,18 @@
       </details>
 
       <p id="estadoDrivePeritIA" class="drive-status" role="status" aria-live="polite">Pendiente de configuración OAuth.</p>
+      <details id="diagnosticoDrivePanelPeritIA" style="margin-top:10px;">
+        <summary>Diagnóstico técnico: tiempos y pasos de Google Drive</summary>
+        <p style="font-size:.84rem;color:var(--muted);">Registra las etapas, su duración y los errores. Si una operación supera 8 segundos sin responder, aparecerá como demorada. El informe no incluye tokens de acceso.</p>
+        <pre id="informeDiagnosticoDrivePeritIA" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:.78rem;padding:8px;background:#0f172a;border-radius:6px;">Todavía no hay mediciones.</pre>
+        <button type="button" class="btn-voice" id="btnCopiarDiagnosticoDrivePeritIA">Copiar informe de diagnóstico</button>
+      </details>
       <small style="display:block;color:var(--muted);margin-top:8px;">La conexión requiere Google Drive API y un ID OAuth de tipo «Aplicación web». El ID de cliente no es una contraseña; el permiso se solicita mediante la ventana oficial de Google. La autorización se mantiene en memoria durante la sesión y debe renovarse cuando caduque.</small>
     `;
     panelAnterior.insertAdjacentElement('afterend', panel);
     document.getElementById('driveClientIdPeritIA').value = localStorage.getItem(CLAVE_CLIENTE) || '';
     document.getElementById('btnConectarDrivePeritIA').addEventListener('click', conectarDrive);
+    document.getElementById('btnCopiarDiagnosticoDrivePeritIA').addEventListener('click', copiarDiagnosticoDrive);
     document.getElementById('btnSubirDrivePeritIA').addEventListener('click', subirRespaldo);
     document.getElementById('btnSincronizarDrivePeritIA').addEventListener('click', sincronizarConDrive);
     document.getElementById('btnListarDrivePeritIA').addEventListener('click', () => listarRespaldos());
