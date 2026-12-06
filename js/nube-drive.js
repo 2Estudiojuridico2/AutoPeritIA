@@ -77,6 +77,7 @@
 
   async function driveFetch(url, opciones) {
     const accessToken = await obtenerToken();
+    const metodo = String(opciones?.method || 'GET').toUpperCase();
     const respuesta = await fetch(url, {
       ...(opciones || {}),
       headers: {
@@ -86,7 +87,15 @@
     });
     if (!respuesta.ok) {
       const detalle = await respuesta.text().catch(() => '');
-      throw new Error('Google Drive respondió ' + respuesta.status + (detalle ? ': ' + detalle.slice(0, 350) : '.'));
+      let operacion = url;
+      try {
+        const destino = new URL(url);
+        operacion = destino.pathname;
+        const consulta = destino.searchParams.get('q');
+        if (consulta) operacion += ' | consulta: ' + consulta.slice(0, 220);
+      } catch (_) {}
+      throw new Error('Google Drive respondió ' + respuesta.status + ' en ' + metodo + ' ' +
+        operacion + (detalle ? ': ' + detalle.slice(0, 350) : '.'));
     }
     return respuesta;
   }
