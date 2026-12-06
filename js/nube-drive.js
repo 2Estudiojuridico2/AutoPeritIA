@@ -9,6 +9,7 @@
   let clienteToken = null;
   let archivosRespaldo = [];
   let sincronizacionEnCurso = false;
+  let respaldoEnCurso = false;
   let sincronizacionPendiente = false;
   let proximaSyncSilenciosa = true;
   let temporizadorSync = null;
@@ -581,7 +582,7 @@
     if (!token || Date.now() >= tokenExpira - 60000) return;
     clearTimeout(temporizadorDebounce);
     temporizadorDebounce = setTimeout(() => {
-      sincronizarConDrive(true);
+      if (!respaldoEnCurso) sincronizarConDrive(true);
     }, 1200);
   }
 
@@ -600,13 +601,22 @@
   function iniciarSincronizacionAutomatica() {
     clearInterval(temporizadorSync);
     temporizadorSync = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !token) return;
+      if (document.visibilityState !== 'visible' || !token || respaldoEnCurso) return;
       if (Date.now() >= tokenExpira - 10 * 60 * 1000) solicitarRenovacionToken();
       if (Date.now() < tokenExpira - 60000) sincronizarConDrive(true);
     }, 15000);
   }
 
-  async function subirRespaldo() {
+  async function subirRespaldo(desdeSincronizacion = false) {
+    if (respaldoEnCurso) {
+      mostrarEstado('Ya hay un respaldo en curso. Esperá a que finalice antes de iniciar otro.', true);
+      return false;
+    }
+    if (sincronizacionEnCurso && !desdeSincronizacion) {
+      mostrarEstado('Hay una sincronización en curso. Esperá a que termine antes de crear el respaldo.', true);
+      return false;
+    }
+    respaldoEnCurso = true;
     try {
       mostrarEstado('Conectando con Google Drive…');
       const carpetaId = await buscarOCrearCarpeta();
@@ -681,6 +691,8 @@
     } catch (error) {
       mostrarEstado(error.message || 'No se pudo respaldar en Google Drive.', true);
       return false;
+    } finally {
+      respaldoEnCurso = false;
     }
   }
 
@@ -751,6 +763,7 @@
   }
 
   async function sincronizarConDrive(silencioso = false) {
+    if (respaldoEnCurso) return;
     if (sincronizacionEnCurso) {
       sincronizacionPendiente = true;
       if (!silencioso) proximaSyncSilenciosa = false;
@@ -1056,7 +1069,7 @@
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
           '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
           '. Los dispositivos vinculados recibirán esta base al sincronizar.');
-        await subirRespaldo();
+        await subirRespaldo(true);
       } else {
         mostrarEstado('Sincronización automática actualizada. Nuevas: ' + incorporados +
           '; actualizadas: ' + actualizados + '; conflictos: ' + conflictos + '.');
