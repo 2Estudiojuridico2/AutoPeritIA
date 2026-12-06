@@ -450,7 +450,17 @@
     if (typeof contenido === 'string') {
       bytes = new TextEncoder().encode(contenido);
     } else if (contenido instanceof Blob) {
-      bytes = await contenido.arrayBuffer();
+      if (typeof contenido.arrayBuffer === 'function') {
+        bytes = await contenido.arrayBuffer();
+      } else {
+        // Compatibilidad con implementaciones de Blob sin el método arrayBuffer().
+        bytes = await new Promise((resolve, reject) => {
+          const lector = new FileReader();
+          lector.onload = () => resolve(lector.result);
+          lector.onerror = () => reject(lector.error || new Error('No se pudo leer el archivo para calcular su huella.'));
+          lector.readAsArrayBuffer(contenido);
+        });
+      }
     } else if (contenido instanceof ArrayBuffer) {
       bytes = contenido;
     } else if (ArrayBuffer.isView(contenido)) {
