@@ -312,21 +312,23 @@
       carpeta = carpetasLegadas[0];
       const identidadExistente = carpeta.appProperties?.idPericia;
       if (identidadExistente && identidadExistente !== idSeguro) {
-        throw new Error('La carpeta histórica encontrada pertenece a otra pericia. No se modificó.');
+        // La carpeta histórica pertenece a otra pericia: conservarla intacta y crear un destino propio.
+        nombre = String(nombre).slice(0, 115) + '_' + limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
+      } else {
+        await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(carpeta.id) + '?fields=id,appProperties', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            appProperties: {
+              ...(carpeta.appProperties || {}),
+              aplicacion: 'AutoPeritIA',
+              tipo: 'carpeta-pericia',
+              idPericia: idSeguro
+            }
+          })
+        });
+        return carpeta.id;
       }
-      await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(carpeta.id) + '?fields=id,appProperties', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          appProperties: {
-            ...(carpeta.appProperties || {}),
-            aplicacion: 'AutoPeritIA',
-            tipo: 'carpeta-pericia',
-            idPericia: idSeguro
-          }
-        })
-      });
-      return carpeta.id;
     }
     if (carpetasLegadas.length > 1) {
       // No elegir arbitrariamente entre carpetas homónimas: crear un destino inequívoco.
