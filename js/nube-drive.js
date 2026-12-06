@@ -444,12 +444,37 @@
     return resultado.id;
   }
 
+  async function calcularHuellaSHA256(blob) {
+    if (!window.crypto?.subtle) return '';
+    const bytes = await blob.arrayBuffer();
+    const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function guardarHuellaArchivoDrive(archivo, huella) {
+    if (!huella || !archivo?.id) return;
+    const propiedadesActualizadas = {
+      ...(archivo.appProperties || {}),
+      sha256: huella
+    };
+    await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivo.id) +
+      '?fields=id,appProperties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appProperties: propiedadesActualizadas })
+      });
+    archivo.appProperties = propiedadesActualizadas;
+  }
+
   async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties, indiceCarpeta) {
     const propiedades = {
       aplicacion: 'AutoPeritIA',
       tipo: 'archivo-pericia',
       ...(appProperties || {})
     };
+    const tipoContenido = mimeType || blob.type || 'application/octet-stream';
+    // Las huellas se aplican a imágenes originales; los JSON conservan su actualización habitual.
+    const huella = tipoContenido.startsWith('image/') ? await calcularHuellaSHA256(blob) : '';
     const nombreSeguro = escaparConsultaDrive(nombre || 'archivo');
     const carpetaSegura = escaparConsultaDrive(carpetaId);
     const consulta = "'" + carpetaSegura + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
@@ -485,32 +510,41 @@
       throw new Error('Hay archivos homónimos con identidades distintas para "' + nombre + '". Se detuvo la actualización para preservar los respaldos.');
     }
     if (archivoExistente) {
-      return await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+      if (huella && archivoExistente.appProperties?.sha256 === huella) {
+        registrarEventoDiagnostico('Drive: ' + nombre + ' sin cambios', 'OMITIDO',
+          'La huella SHA-256 coincide; se conservó el original sin transferirlo.');
+        return null;
+      }
+      const actualizacion = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
         encodeURIComponent(archivoExistente.id) + '?uploadType=media', {
           method: 'PATCH',
-          headers: { 'Content-Type': mimeType || blob.type || 'application/octet-stream' },
+          headers: { 'Content-Type': tipoContenido },
           body: blob
         });
+      // La huella se registra solo después de confirmar la transferencia del contenido.
+      await guardarHuellaArchivoDrive(archivoExistente, huella);
+      return actualizacion;
     }
+    const propiedadesNuevas = huella ? { ...propiedades, sha256: huella } : propiedades;
     const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Type': mimeType || blob.type || 'application/octet-stream',
+        'X-Upload-Content-Type': tipoContenido,
         'X-Upload-Content-Length': String(blob.size)
       },
       body: JSON.stringify({
         name: nombre,
-        mimeType: mimeType || blob.type || 'application/octet-stream',
+        mimeType: tipoContenido,
         parents: [carpetaId],
-        appProperties: propiedades
+        appProperties: propiedadesNuevas
       })
     });
     const urlCarga = inicio.headers.get('Location');
     if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga para ' + nombre + '.');
     const carga = await fetch(urlCarga, {
       method: 'PUT',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': mimeType || blob.type || 'application/octet-stream' },
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': tipoContenido },
       body: blob
     });
     if (!carga.ok) {
