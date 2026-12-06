@@ -189,7 +189,7 @@
       if (!resultado.id) throw new Error('Google Drive no devolvió el identificador de la carpeta principal autoperitia.');
       carpetaId = resultado.id;
     }
-    await consolidarRaicesLegadas(carpetaId);
+    // La carpeta histórica se conserva intacta; los nuevos respaldos usan la raíz autoperitia.
     return carpetaId;
   }
 
