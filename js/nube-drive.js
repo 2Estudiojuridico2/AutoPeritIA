@@ -533,7 +533,9 @@
       const anio = fecha.match(/^\d{4}/)?.[0] ||
         String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || 'Sin-anio';
       const nombreCaso = [cop, sumario, anio].join('_').slice(0, 150);
-      const carpetaCasoId = await buscarOCrearCarpetaPericia(carpetaPericiasId, nombreCaso, registro.id);
+      const etiqueta = 'Pericia ' + nombreCaso + ' [ID ' + String(registro.id) + ']';
+      const carpetaCasoId = await medirEtapaDrive(etiqueta + ': localizar carpeta', () =>
+        buscarOCrearCarpetaPericia(carpetaPericiasId, nombreCaso, registro.id));
       const datosPericia = { ...registro };
       delete datosPericia._integridad;
       const contenidoDatos = new Blob([JSON.stringify({
@@ -543,27 +545,35 @@
         cantidad: 1,
         informes: [datosPericia]
       }, null, 2)], { type: 'application/json' });
-      await guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
-        idPericia: String(registro.id),
-        componente: 'datos'
-      });
+      await medirEtapaDrive(etiqueta + ': guardar Datos_Pericia.json', () =>
+        guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
+          idPericia: String(registro.id),
+          componente: 'datos'
+        }));
 
-      const carpetaFotosId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo I - Fotografias');
+      const carpetaFotosId = await medirEtapaDrive(etiqueta + ': localizar Anexo I - Fotografias', () =>
+        buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo I - Fotografias'));
       const manifiestoFotos = [];
-      for (let i = 0; i < (Array.isArray(registro.fotos) ? registro.fotos.length : 0); i++) {
-        const foto = registro.fotos[i];
+      const fotos = Array.isArray(registro.fotos) ? registro.fotos : [];
+      for (let i = 0; i < fotos.length; i++) {
+        const foto = fotos[i];
         const imagenOriginal = foto?.dataUrlOriginal || foto?.dataUrl;
         if (!imagenOriginal || !String(imagenOriginal).startsWith('data:image/')) continue;
-        const respuestaFoto = await fetch(imagenOriginal);
-        const blobFoto = await respuestaFoto.blob();
+        const etiquetaFoto = etiqueta + ': foto ' + (i + 1) + '/' + fotos.length;
+        const blobFoto = await medirEtapaDrive(etiquetaFoto + ' — preparar original', async () => {
+          const respuestaFoto = await fetch(imagenOriginal);
+          if (!respuestaFoto.ok) throw new Error('No se pudo leer la fotografía original (' + respuestaFoto.status + ').');
+          return respuestaFoto.blob();
+        });
         const extension = blobFoto.type.includes('png') ? 'png' :
           (blobFoto.type.includes('webp') ? 'webp' : 'jpg');
         const sector = limpiarNombreDrive(foto.sectorToma, 'General');
         const nombreFoto = 'Foto_' + String(i + 1).padStart(3, '0') + '_' + sector + '.' + extension;
-        await guardarArchivoDrive(carpetaFotosId, nombreFoto, blobFoto, blobFoto.type || 'image/jpeg', {
-          idPericia: String(registro.id),
-          componente: 'fotografia'
-        });
+        await medirEtapaDrive(etiquetaFoto + ' — guardar ' + nombreFoto, () =>
+          guardarArchivoDrive(carpetaFotosId, nombreFoto, blobFoto, blobFoto.type || 'image/jpeg', {
+            idPericia: String(registro.id),
+            componente: 'fotografia'
+          }));
         manifiestoFotos.push({
           archivo: nombreFoto,
           sectorToma: foto.sectorToma || '',
@@ -571,21 +581,27 @@
           epigrafe: foto.epigrafe || ''
         });
       }
-      await guardarArchivoDrive(carpetaFotosId, 'Manifiesto_Fotografico.json',
-        new Blob([JSON.stringify({ actualizadoEn: new Date().toISOString(), fotografias: manifiestoFotos }, null, 2)],
-          { type: 'application/json' }), 'application/json', {
-          idPericia: String(registro.id),
-          componente: 'manifiesto-fotografico'
-        });
+      await medirEtapaDrive(etiqueta + ': guardar Manifiesto_Fotografico.json', () =>
+        guardarArchivoDrive(carpetaFotosId, 'Manifiesto_Fotografico.json',
+          new Blob([JSON.stringify({ actualizadoEn: new Date().toISOString(), fotografias: manifiestoFotos }, null, 2)],
+            { type: 'application/json' }), 'application/json', {
+            idPericia: String(registro.id),
+            componente: 'manifiesto-fotografico'
+          }));
 
-      const carpetaCroquisId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo II - Croquis');
+      const carpetaCroquisId = await medirEtapaDrive(etiqueta + ': localizar Anexo II - Croquis', () =>
+        buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo II - Croquis'));
       if (registro.croquisFijadoDataUrl && String(registro.croquisFijadoDataUrl).startsWith('data:image/')) {
-        const respuestaCroquis = await fetch(registro.croquisFijadoDataUrl);
-        const blobCroquis = await respuestaCroquis.blob();
-        await guardarArchivoDrive(carpetaCroquisId, 'Croquis.png', blobCroquis, 'image/png', {
-          idPericia: String(registro.id),
-          componente: 'croquis'
+        const blobCroquis = await medirEtapaDrive(etiqueta + ': preparar imagen del croquis', async () => {
+          const respuestaCroquis = await fetch(registro.croquisFijadoDataUrl);
+          if (!respuestaCroquis.ok) throw new Error('No se pudo leer la imagen del croquis (' + respuestaCroquis.status + ').');
+          return respuestaCroquis.blob();
         });
+        await medirEtapaDrive(etiqueta + ': guardar Croquis.png', () =>
+          guardarArchivoDrive(carpetaCroquisId, 'Croquis.png', blobCroquis, 'image/png', {
+            idPericia: String(registro.id),
+            componente: 'croquis'
+          }));
       }
       const datosCroquis = {
         actualizadoEn: new Date().toISOString(),
@@ -597,9 +613,10 @@
         papel: registro.croquisPapel || 'A4',
         zoom: registro.croquisZoom || 1
       };
-      await guardarArchivoDrive(carpetaCroquisId, 'Elementos_Croquis.json',
-        new Blob([JSON.stringify(datosCroquis, null, 2)], { type: 'application/json' }),
-        'application/json', { idPericia: String(registro.id), componente: 'elementos-croquis' });
+      await medirEtapaDrive(etiqueta + ': guardar Elementos_Croquis.json', () =>
+        guardarArchivoDrive(carpetaCroquisId, 'Elementos_Croquis.json',
+          new Blob([JSON.stringify(datosCroquis, null, 2)], { type: 'application/json' }),
+          'application/json', { idPericia: String(registro.id), componente: 'elementos-croquis' }));
     }
   }
 
