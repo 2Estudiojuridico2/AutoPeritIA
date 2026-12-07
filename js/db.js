@@ -68,6 +68,7 @@ function obtenerIdentidadLegadaPericia(registro) {
 }
 
 function obtenerFirmaPericia(registro) {
+  if (typeof registro?._firmaPericiaCompleta === 'string') return registro._firmaPericiaCompleta;
   const campos = [
     'numInforme', 'sumario', 'comisaria', 'fiscalia', 'caratula', 'horaArribo',
     'fechaInformeInput', 'usarFechaSistema', 'consigna', 'lugarHecho',
