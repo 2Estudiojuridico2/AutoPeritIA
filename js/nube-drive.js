@@ -742,14 +742,17 @@
         const extra = { fotoId, indice: i };
         const vista = await guardarAdjunto(foto.dataUrl, 'foto-preview', base + '_' +
           String(i + 1).padStart(3, '0') + '_vista', carpetaFotosId, indiceFotos, extra);
-        const tieneOriginal = Object.prototype.hasOwnProperty.call(foto, 'dataUrlOriginal');
+        const tieneOriginal = typeof foto.dataUrlOriginal === 'string' &&
+          /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(foto.dataUrlOriginal);
+        if (foto.dataUrlOriginal && !tieneOriginal) {
+          throw new Error('La fotografía ' + (i + 1) + ' contiene una versión original con formato inválido.');
+        }
         const original = tieneOriginal
           ? await guardarAdjunto(foto.dataUrlOriginal, 'foto-original',
             base + '_original', carpetaFotosId, indiceFotos, { fotoId, indice: i })
           : null;
         if (!vista || (tieneOriginal && !original)) throw new Error('La fotografía ' + (i + 1) +
           ' de la pericia ' + registro.id + ' no contiene una versión de imagen válida.');
-        vista.tieneDataUrlOriginal = tieneOriginal;
         adjuntos.push(vista);
         if (original) adjuntos.push(original);
       }
@@ -785,13 +788,22 @@
       if (Array.isArray(datosPericia.fotos)) {
         datosPericia.fotos = datosPericia.fotos.map(foto => {
           const metadatos = { ...(foto || {}) };
-          if (Object.prototype.hasOwnProperty.call(metadatos, 'dataUrl')) metadatos.dataUrl = '';
-          if (Object.prototype.hasOwnProperty.call(metadatos, 'dataUrlOriginal')) metadatos.dataUrlOriginal = '';
+          if (typeof metadatos.dataUrl === 'string' &&
+              /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(metadatos.dataUrl)) metadatos.dataUrl = '';
+          if (typeof metadatos.dataUrlOriginal === 'string' &&
+              /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(metadatos.dataUrlOriginal)) metadatos.dataUrlOriginal = '';
           return metadatos;
         });
       }
-      if (Object.prototype.hasOwnProperty.call(datosPericia, 'croquisFijadoDataUrl')) datosPericia.croquisFijadoDataUrl = '';
-      if (Object.prototype.hasOwnProperty.call(datosPericia, 'fondoPlanoDataUrl')) datosPericia.fondoPlanoDataUrl = '';
+      for (const campoImagen of ['croquisFijadoDataUrl', 'fondoPlanoDataUrl']) {
+        const valor = datosPericia[campoImagen];
+        if (typeof valor === 'string' && valor && !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(valor)) {
+          throw new Error('El campo ' + campoImagen + ' de la pericia ' + registro.id + ' contiene una imagen con formato inválido.');
+        }
+        if (typeof valor === 'string' && /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(valor)) {
+          datosPericia[campoImagen] = '';
+        }
+      }
       datosPericia.referenciaAdjuntos = { version: 1, archivoManifiestoId: archivoManifiesto[0].id };
       const contenidoDatos = new Blob([JSON.stringify({
         aplicacion: 'AutoPeritIA', versionRespaldo: 2, huellaCompleta,
