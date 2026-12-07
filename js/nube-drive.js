@@ -391,7 +391,12 @@
         verificados.push(registro);
       }
     }
-    return { ...datos, informes: verificados, eliminadas: Array.isArray(datos.eliminadas) ? datos.eliminadas : [] };
+    // Los estados v2 siempre deben transportar el conjunto de eliminaciones.
+    // Solo los estados v1 históricos pueden carecer de ese campo.
+    const eliminadas = datos.eliminadas == null && Number(datos.version) === 1
+      ? []
+      : normalizarEliminaciones(datos.eliminadas);
+    return { ...datos, informes: verificados, eliminadas };
   }
 
   async function hidratarRegistroCompactoDrive(registroCompacto) {
@@ -1292,7 +1297,11 @@
       for (const archivoEstado of archivosEstado) {
         estados.push({ archivo: archivoEstado, datos: await descargarEstadoDispositivo(archivoEstado) });
       }
-      const estadoPropio = estados.find(item => item.datos.dispositivoId === dispositivoId);
+      const estadosPropios = estados.filter(item => item.datos.dispositivoId === dispositivoId);
+      if (estadosPropios.length > 1) {
+        throw new Error('Hay varios estados compartidos asociados a este dispositivo. Se detuvo la sincronización antes de modificar la base local para no perder marcas de eliminación.');
+      }
+      const estadoPropio = estadosPropios[0] || null;
 
       let remotos = [];
       let eliminaciones = leerEliminacionesLocales();
