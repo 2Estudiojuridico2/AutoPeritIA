@@ -104,6 +104,11 @@ function obtenerFirmaPericia(registro) {
 
 function mismaIdentidadPericia(a, b) {
   if (!a || !b) return false;
+  // Dos períodos explícitos distintos nunca representan la misma pericia,
+  // aunque coincidan el número, el sumario y el año.
+  const periodoA = String(a.periodoNumeracionCOP ?? '').trim();
+  const periodoB = String(b.periodoNumeracionCOP ?? '').trim();
+  if (periodoA && periodoB && periodoA !== periodoB) return false;
   const identidadA = String(a.identidadRegistro || '');
   const identidadB = String(b.identidadRegistro || '');
   const claveA = obtenerClaveNaturalPericia(a);
