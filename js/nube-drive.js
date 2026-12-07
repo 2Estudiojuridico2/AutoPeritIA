@@ -191,7 +191,7 @@
     return respuesta;
   }
 
-  async function listarArchivosDrive(consulta, campos) {
+  async function listarArchivosDrive(consulta, campos, opciones) {
     const archivos = [];
     let pageToken = '';
     do {
@@ -200,6 +200,7 @@
         pageSize: '100',
         fields: 'nextPageToken,files(' + (campos || 'id,name,mimeType,parents,appProperties') + ')'
       });
+      if (opciones?.orderBy) parametros.set('orderBy', opciones.orderBy);
       if (pageToken) parametros.set('pageToken', pageToken);
       const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files?' + parametros.toString());
       const datos = await respuesta.json();
@@ -321,11 +322,7 @@
   async function listarEstadosDispositivos(carpetaId) {
     const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
     const consulta = "'" + carpetaJSONId + "' in parents and appProperties has { key='tipo' and value='estado-dispositivo' } and trashed = false";
-    const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
-      '&pageSize=100&fields=files(id,name,appProperties,modifiedTime)';
-    const respuesta = await driveFetch(url);
-    const datos = await respuesta.json();
-    return datos.files || [];
+    return listarArchivosDrive(consulta, 'id,name,appProperties,modifiedTime,size');
   }
 
   async function descargarEstadoDispositivo(archivo) {
@@ -894,11 +891,10 @@
       const carpetaId = idCarpeta || await buscarOCrearCarpeta();
       const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
       const consulta = "( '" + carpetaJSONId + "' in parents or '" + carpetaId + "' in parents ) and name contains 'AutoPeritIA_Respaldo_' and trashed = false";
-      const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
-        '&pageSize=100&orderBy=createdTime%20desc&fields=files(id,name,createdTime,size,mimeType)';
-      const respuesta = await driveFetch(url);
-      const datos = await respuesta.json();
-      archivosRespaldo = (datos.files || []).slice().sort((a, b) =>
+      const archivos = await listarArchivosDrive(consulta, 'id,name,createdTime,size,mimeType', {
+        orderBy: 'createdTime desc'
+      });
+      archivosRespaldo = archivos.slice().sort((a, b) =>
         Date.parse(b.createdTime || 0) - Date.parse(a.createdTime || 0)
       );
       const selector = document.getElementById('selectorRespaldoDrivePeritIA');
