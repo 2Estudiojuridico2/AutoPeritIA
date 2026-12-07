@@ -1366,10 +1366,10 @@
         item.identidadRegistro && item.identidadRegistro ===
           (registro.identidadRegistro || obtenerIdentidadLegadaPericia(registro))
       );
-      const estaEliminado = registro => {
-        const marca = identidadEliminada(registro);
-        return Boolean(marca && Number(marca.eliminadoEn) >= Number(registro.actualizadoEn || 0));
-      };
+      // Una marca de eliminación prevalece sobre cualquier versión de la misma identidad.
+      // No comparar relojes locales: un dispositivo desfasado podría resucitar una copia antigua.
+      // Una pericia nueva debe recibir una identidad nueva.
+      const estaEliminado = registro => Boolean(identidadEliminada(registro));
       const localesActivos = registrosLocales.filter(registro => !estaEliminado(registro));
       remotos = remotos.filter(registro => !estaEliminado(registro));
 
@@ -1551,12 +1551,10 @@
       }
 
       const fusionadosActivos = fusionados.filter(registro => !estaEliminado(registro));
-      const eliminacionesActivas = eliminaciones.filter(marca => {
-        const registroVigente = fusionadosActivos.find(item =>
-          (item.identidadRegistro || obtenerIdentidadLegadaPericia(item)) === marca.identidadRegistro
-        );
-        return !registroVigente || Number(marca.eliminadoEn) >= Number(registroVigente.actualizadoEn || 0);
-      });
+      // Las marcas se conservan aunque no haya una copia local vigente.
+      // Sin confirmación de todos los dispositivos, purgarlas permitiría que uno desconectado
+      // publicara más tarde una versión antigua y la incorporara nuevamente.
+      const eliminacionesActivas = eliminaciones;
       guardarEliminacionesLocales(eliminacionesActivas);
       const localesNoPublicados = registrosLocalesBase.filter(local =>
         !remotos.some(remoto => String(remoto.id) === String(local.id) ||
