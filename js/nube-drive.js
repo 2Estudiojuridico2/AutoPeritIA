@@ -1146,7 +1146,11 @@
       if (typeof validarEstructuraRegistroPericia !== 'function') {
         throw new Error('No está disponible el validador de respaldos. Actualizá AutoPeritIA y volvé a intentar.');
       }
-      const indiceInvalido = remotos.findIndex(registro => !validarEstructuraRegistroPericia(registro));
+      const indiceInvalido = remotos.findIndex(registro =>
+        registro?.referenciaDocumental
+          ? !esRegistroCompactoValido(registro)
+          : !validarEstructuraRegistroPericia(registro)
+      );
       if (indiceInvalido !== -1) {
         throw new Error('Un estado compartido contiene una pericia con estructura inválida (registro ' +
           (indiceInvalido + 1) + '). No se modificó la base local.');
@@ -1189,6 +1193,11 @@
           const verificacion = await verificarSelloIntegridadPericia(remotoOriginal);
           remoto = verificacion.registro;
         }
+        const hidratar = async () => {
+          if (remoto?.referenciaDocumental) {
+            remoto = await hidratarRegistroCompactoDrive(remoto);
+          }
+        };
         const clave = String(remoto.id);
         const copiaYaPreservada = Array.from(mapa.values()).find(item =>
           String(item.idConflictoOrigen == null ? '' : item.idConflictoOrigen) === clave &&
@@ -1204,6 +1213,7 @@
           const mismaIdentidad = Array.from(mapa.values()).find(item => mismaIdentidadPericia(item, remoto));
           if (mismaIdentidad) {
             if ((remoto.actualizadoEn || 0) > (mismaIdentidad.actualizadoEn || 0)) {
+              await hidratar();
               const editorActivo = typeof informeActualId !== 'undefined' &&
                 String(informeActualId) === String(mismaIdentidad.id);
               const editorConCambios = editorActivo &&
@@ -1229,6 +1239,7 @@
             }
             continue;
           }
+          await hidratar();
           remoto.identidadRegistro = remoto.identidadRegistro || obtenerIdentidadLegadaPericia(remoto) || undefined;
           mapa.set(clave, remoto);
           incorporados++;
@@ -1237,6 +1248,7 @@
 
         if (mismaIdentidadPericia(localMismoId, remoto)) {
           if ((remoto.actualizadoEn || 0) > (localMismoId.actualizadoEn || 0)) {
+            await hidratar();
             const editorActivo = typeof informeActualId !== 'undefined' &&
               String(informeActualId) === String(localMismoId.id);
             const editorConCambios = editorActivo &&
@@ -1263,6 +1275,7 @@
           continue;
         }
 
+        await hidratar();
         const copia = crearCopiaConflictoPericia(remoto, remoto.id);
         mapa.set(String(copia.id), copia);
         conflictos++;
