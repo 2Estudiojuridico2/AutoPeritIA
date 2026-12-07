@@ -26,22 +26,6 @@
     return JSON.parse(new TextDecoder().decode(bytes));
   }
 
-  function codificarBase64(texto) {
-    const bytes = new TextEncoder().encode(texto);
-    let salida = '';
-    const bloque = 0x8000;
-    for (let i = 0; i < bytes.length; i += bloque) {
-      salida += String.fromCharCode.apply(null, bytes.subarray(i, i + bloque));
-    }
-    return btoa(salida);
-  }
-
-  function decodificarBase64(texto) {
-    const binario = atob(texto);
-    const bytes = Uint8Array.from(binario, caracter => caracter.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  }
-
   function esperarRecoleccionICE(conexion) {
     if (conexion.iceGatheringState === 'complete') return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -168,9 +152,10 @@
         };
         registrosSellados.push(registro);
       }
-      const contenido = codificarBase64(JSON.stringify(registrosSellados));
+      // Enviar UTF-8 binario evita el incremento aproximado del 33 % que introduce Base64.
+      const contenido = new TextEncoder().encode(JSON.stringify(registrosSellados));
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      const tamano = 12000;
+      const tamano = 12 * 1024;
       const total = Math.ceil(contenido.length / tamano);
       conexion.send('BEGIN|' + id + '|' + total);
       for (let i = 0; i < total; i++) {
@@ -184,7 +169,11 @@
             conexion.bufferedAmountLowThreshold = 256 * 1024;
           });
         }
-        conexion.send('CHUNK|' + id + '|' + i + '|' + contenido.slice(i * tamano, (i + 1) * tamano));
+        const fragmento = contenido.subarray(i * tamano, Math.min((i + 1) * tamano, contenido.length));
+        const paquete = new Uint8Array(4 + fragmento.length);
+        new DataView(paquete.buffer).setUint32(0, i);
+        paquete.set(fragmento, 4);
+        conexion.send(paquete.buffer);
       }
       conexion.send('END|' + id);
       estado('Transferencia enviada: ' + registros.length + ' pericias. Esperando confirmación del otro dispositivo.');
@@ -194,6 +183,17 @@
   }
 
   function recibirMensaje(evento) {
+    if (evento.data instanceof ArrayBuffer) {
+      const transferencia = transferenciaEntrante;
+      if (!transferencia || evento.data.byteLength < 4) return;
+      const paquete = new Uint8Array(evento.data);
+      const indice = new DataView(evento.data).getUint32(0);
+      if (indice >= 0 && indice < transferencia.total && transferencia.bloques[indice] === undefined) {
+        transferencia.bloques[indice] = paquete.slice(4);
+        transferencia.recibidos++;
+      }
+      return;
+    }
     const mensaje = String(evento.data || '');
     const partes = mensaje.split('|');
     const tipo = partes[0];
@@ -204,17 +204,13 @@
         transferenciaEntrante = null;
         return;
       }
+      if (!partes[1]) {
+        estado('Se rechazó una transferencia sin identificador.', true);
+        transferenciaEntrante = null;
+        return;
+      }
       transferenciaEntrante = { id: partes[1], total: total, bloques: new Array(total), recibidos: 0 };
       estado('Recibiendo respaldo del otro dispositivo…');
-      return;
-    }
-    if (tipo === 'CHUNK' && transferenciaEntrante && partes[1] === transferenciaEntrante.id) {
-      const indice = Number(partes[2]);
-      if (Number.isSafeInteger(indice) && indice >= 0 && indice < transferenciaEntrante.total &&
-          transferenciaEntrante.bloques[indice] === undefined) {
-        transferenciaEntrante.bloques[indice] = partes.slice(3).join('|');
-        transferenciaEntrante.recibidos++;
-      }
       return;
     }
     if (tipo === 'END' && transferenciaEntrante && partes[1] === transferenciaEntrante.id) {
@@ -225,7 +221,14 @@
         return;
       }
       try {
-        const json = decodificarBase64(transferencia.bloques.join(''));
+        const longitud = transferencia.bloques.reduce((total, bloque) => total + bloque.byteLength, 0);
+        const bytes = new Uint8Array(longitud);
+        let desplazamiento = 0;
+        transferencia.bloques.forEach(bloque => {
+          bytes.set(bloque, desplazamiento);
+          desplazamiento += bloque.byteLength;
+        });
+        const json = new TextDecoder().decode(bytes);
         JSON.parse(json);
         const archivo = new File([json], 'Transferencia_AutoPeritIA.json', { type: 'application/json' });
         importarBackupJSON({ target: { files: [archivo], value: '' } });
