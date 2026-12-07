@@ -1245,8 +1245,26 @@ function importarBackupJSON(event) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     let datos;
+    let esTransferenciaDispositivos = false;
+    let eliminacionesTransferidas = [];
     try {
       datos = JSON.parse(e.target.result);
+      if (!Array.isArray(datos) && datos && typeof datos === 'object' &&
+          datos.aplicacion === 'AutoPeritIA' &&
+          datos.tipo === 'transferencia-dispositivos' &&
+          Number(datos.version) === 1 &&
+          Array.isArray(datos.informes) &&
+          Array.isArray(datos.eliminadas)) {
+        if (datos.cantidad != null && Number(datos.cantidad) !== datos.informes.length) {
+          throw new Error('La cantidad declarada no coincide con los registros transferidos.');
+        }
+        if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
+          throw new Error('No está disponible el validador de eliminaciones. Actualizá AutoPeritIA en ambos dispositivos.');
+        }
+        eliminacionesTransferidas = window.autoperitiaNormalizarEliminaciones(datos.eliminadas);
+        datos = datos.informes;
+        esTransferenciaDispositivos = true;
+      }
       const estructuraValida = Array.isArray(datos) &&
         datos.every(validarEstructuraRegistroPericia);
 
@@ -1256,7 +1274,7 @@ function importarBackupJSON(event) {
         return;
       }
     } catch (err) {
-      alert('Archivo de respaldo inválido. No se importó ningún informe.');
+      alert('Archivo de respaldo inválido. ' + (err?.message || 'No se importó ningún informe.'));
       event.target.value = '';
       return;
     }
@@ -1279,9 +1297,11 @@ function importarBackupJSON(event) {
         }
       }
       datos = registrosListos;
-      // Un respaldo histórico no debe resucitar silenciosamente una identidad eliminada.
-      // La decisión de recrearla se toma de forma explícita y con una identidad nueva.
-      if (typeof window.autoperitiaPrepararRegistrosRestauracion === 'function') {
+      // Un respaldo restaurado permite decidir expresamente si recrear una identidad eliminada.
+      // En una transferencia entre dispositivos, en cambio, el tombstone prevalece automáticamente:
+      // no debe resucitarse una pericia borrada en el equipo emisor.
+      if (!esTransferenciaDispositivos &&
+          typeof window.autoperitiaPrepararRegistrosRestauracion === 'function') {
         const preparacion = await window.autoperitiaPrepararRegistrosRestauracion(datos);
         if (!preparacion || !Array.isArray(preparacion.registros)) {
           throw new Error('No se pudo aplicar la protección de identidades eliminadas. No se importó el respaldo.');
@@ -1301,81 +1321,152 @@ function importarBackupJSON(event) {
     let importados = 0;
     let actualizados = 0;
     let conflictos = 0;
+    let eliminadosPorSincronizacion = 0;
+    let errorTransaccion = null;
     try {
-      const tx = db.transaction(["informes"], "readwrite");
+      const almacenes = esTransferenciaDispositivos
+        ? ["informes", "eliminaciones"]
+        : ["informes"];
+      const tx = db.transaction(almacenes, "readwrite");
       const store = tx.objectStore("informes");
       const reqExistentes = store.getAll();
+      let existentes = null;
+      let eliminacionesLocales = null;
+      let consultasCompletas = false;
+
+      const identidadDe = registro => String(
+        registro?.identidadRegistro ||
+        (typeof obtenerIdentidadLegadaPericia === 'function'
+          ? obtenerIdentidadLegadaPericia(registro)
+          : '') ||
+        registro?.id ||
+        ''
+      ).trim();
+
+      const aplicarImportacion = () => {
+        if (consultasCompletas || existentes === null ||
+            (esTransferenciaDispositivos && eliminacionesLocales === null)) return;
+        consultasCompletas = true;
+        try {
+          let datosAImportar = datos;
+          if (esTransferenciaDispositivos) {
+            if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
+              throw new Error('No está disponible el validador de eliminaciones. No se aplicaron cambios.');
+            }
+            const tombstones = window.autoperitiaNormalizarEliminaciones([
+              ...(eliminacionesLocales || []),
+              ...eliminacionesTransferidas
+            ]);
+            const identidadesEliminadas = new Set(tombstones.map(item => item.identidadRegistro));
+            const storeEliminaciones = tx.objectStore("eliminaciones");
+            tombstones.forEach(marca => storeEliminaciones.put(marca));
+
+            // El tombstone remoto prevalece también sobre una copia activa preexistente.
+            existentes = existentes.filter(registro => {
+              if (!identidadesEliminadas.has(identidadDe(registro))) return true;
+              store.delete(registro.id);
+              eliminadosPorSincronizacion++;
+              return false;
+            });
+
+            // Nunca reincorporar desde la transferencia una identidad ya eliminada.
+            datosAImportar = datos.filter(registro =>
+              !identidadesEliminadas.has(identidadDe(registro))
+            );
+            registrosOmitidosPorEliminacion += datos.length - datosAImportar.length;
+          }
+
+          datosAImportar.forEach(itemOriginal => {
+            const item = { ...itemOriginal };
+            const firma = obtenerFirmaPericia(item);
+
+            const copiaConflicto = existentes.find(registro =>
+              String(registro.idConflictoOrigen ?? '') === String(item.id) &&
+              registro.firmaConflictoOrigen === firma
+            );
+            if (copiaConflicto) return;
+
+            const mismoRegistro = existentes.find(registro => mismaIdentidadPericia(registro, item));
+            if (mismoRegistro) {
+              if ((item.actualizadoEn || 0) > (mismoRegistro.actualizadoEn || 0)) {
+                const identidad = mismoRegistro.identidadRegistro ||
+                  item.identidadRegistro || obtenerIdentidadLegadaPericia(mismoRegistro) ||
+                  obtenerIdentidadLegadaPericia(item);
+                store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
+                actualizados++;
+              }
+              return;
+            }
+
+            const mismoId = existentes.find(registro => String(registro.id) === String(item.id));
+            if (mismoId) {
+              const copia = crearCopiaConflictoPericia(item, item.id);
+              store.put(copia);
+              existentes.push(copia);
+              conflictos++;
+              return;
+            }
+
+            item.identidadRegistro = item.identidadRegistro || obtenerIdentidadLegadaPericia(item) || undefined;
+            store.put(item);
+            existentes.push(item);
+            importados++;
+          });
+        } catch (error) {
+          errorTransaccion = error;
+          try { tx.abort(); } catch (_) {}
+        }
+      };
 
       reqExistentes.onsuccess = () => {
-        const existentes = reqExistentes.result || [];
-        datos.forEach(itemOriginal => {
-          const item = { ...itemOriginal };
-          const firma = obtenerFirmaPericia(item);
-
-          const copiaConflicto = existentes.find(registro =>
-            String(registro.idConflictoOrigen ?? '') === String(item.id) &&
-            registro.firmaConflictoOrigen === firma
-          );
-          if (copiaConflicto) return;
-
-          const mismoRegistro = existentes.find(registro => mismaIdentidadPericia(registro, item));
-          if (mismoRegistro) {
-            if ((item.actualizadoEn || 0) > (mismoRegistro.actualizadoEn || 0)) {
-              const identidad = mismoRegistro.identidadRegistro ||
-                item.identidadRegistro || obtenerIdentidadLegadaPericia(mismoRegistro) ||
-                obtenerIdentidadLegadaPericia(item);
-              store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
-              actualizados++;
-            }
-            return;
-          }
-
-          const mismoId = existentes.find(registro => String(registro.id) === String(item.id));
-          if (mismoId) {
-            const copia = crearCopiaConflictoPericia(item, item.id);
-            store.put(copia);
-            existentes.push(copia);
-            conflictos++;
-            return;
-          }
-
-          item.identidadRegistro = item.identidadRegistro || obtenerIdentidadLegadaPericia(item) || undefined;
-          store.put(item);
-          existentes.push(item);
-          importados++;
-        });
+        existentes = reqExistentes.result || [];
+        aplicarImportacion();
       };
-
       reqExistentes.onerror = () => {
-        console.error('No se pudieron consultar los registros antes de importar:', reqExistentes.error);
+        errorTransaccion = reqExistentes.error || new Error('No se pudieron consultar los registros antes de importar.');
+        console.error(errorTransaccion);
         try { tx.abort(); } catch (err) {}
       };
+
+      if (esTransferenciaDispositivos) {
+        const reqEliminaciones = tx.objectStore("eliminaciones").getAll();
+        reqEliminaciones.onsuccess = () => {
+          eliminacionesLocales = reqEliminaciones.result || [];
+          aplicarImportacion();
+        };
+        reqEliminaciones.onerror = () => {
+          errorTransaccion = reqEliminaciones.error || new Error('No se pudieron consultar las eliminaciones locales.');
+          console.error(errorTransaccion);
+          try { tx.abort(); } catch (err) {}
+        };
+      }
+
       tx.oncomplete = () => {
         actualizarContadorBD();
         renderizarBD();
         notificarCambioBaseLocal('importacion');
-        alert('Respaldo procesado: ' + importados + ' nuevos, ' + actualizados +
-          ' actualizados y ' + conflictos +
+        alert((esTransferenciaDispositivos ? 'Transferencia procesada: ' : 'Respaldo procesado: ') +
+          importados + ' nuevos, ' + actualizados + ' actualizados y ' + conflictos +
           ' conflictos conservados como copias separadas. Integridad verificada: ' +
           registrosVerificados + '. Respaldos heredados sin sello: ' + registrosHeredados +
-          '. Omitidos por eliminación previa: ' + registrosOmitidosPorEliminacion +
+          '. Omitidos por eliminación: ' + registrosOmitidosPorEliminacion +
+          '. Eliminados por sincronización: ' + eliminadosPorSincronizacion +
           '. Recreados con identidad nueva: ' + registrosRecreadosPorEliminacion +
           '. No se sobrescribieron expedientes de identidad distinta.');
         event.target.value = '';
       };
       tx.onerror = () => {
-        console.error('Error al importar el respaldo:', tx.error);
-        alert('No se pudo completar la importación. La base local no confirmó todos los cambios.');
-        event.target.value = '';
+        console.error('Error al importar el respaldo:', errorTransaccion || tx.error);
       };
       tx.onabort = () => {
-        console.error('Importación cancelada:', tx.error);
-        alert('La importación fue cancelada. No se confirmó ningún cambio.');
+        console.error('Importación cancelada:', errorTransaccion || tx.error);
+        alert('No se confirmó la importación. ' +
+          (errorTransaccion?.message || 'La base local revirtió la transacción completa.'));
         event.target.value = '';
       };
     } catch (err) {
       console.error('No se pudo iniciar la importación:', err);
-      alert('No se pudo iniciar la importación del respaldo.');
+      alert('No se pudo iniciar la importación del respaldo. ' + (err?.message || ''));
       event.target.value = '';
     }
   };
