@@ -388,12 +388,18 @@
     }
     if (registro.referenciaAdjuntos) {
       const refAdjuntos = registro.referenciaAdjuntos;
-      if (refAdjuntos.version !== 1 || typeof refAdjuntos.archivoManifiestoId !== 'string') {
+      if (refAdjuntos.version !== 1 || typeof refAdjuntos.archivoManifiestoId !== 'string' ||
+          !/^[a-f0-9]{64}$/i.test(String(refAdjuntos.huellaManifiesto || ''))) {
         throw new Error('La referencia al manifiesto de anexos de la pericia ' + registro.id + ' es inválida.');
       }
       const rManifiesto = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
         encodeURIComponent(refAdjuntos.archivoManifiestoId) + '?alt=media');
-      const manifiesto = JSON.parse(await rManifiesto.text());
+      const textoManifiesto = await rManifiesto.text();
+      const huellaManifiesto = await calcularHuellaSHA256(textoManifiesto);
+      if (!huellaManifiesto || huellaManifiesto.toLowerCase() !== refAdjuntos.huellaManifiesto.toLowerCase()) {
+        throw new Error('Falló la verificación SHA-256 del manifiesto de anexos de la pericia ' + registro.id + '.');
+      }
+      const manifiesto = JSON.parse(textoManifiesto);
       if (!manifiesto || manifiesto.aplicacion !== 'AutoPeritIA' ||
           manifiesto.tipo !== 'manifiesto-adjuntos' || Number(manifiesto.version) !== 1 ||
           String(manifiesto.idPericia) !== String(registro.id) || !Array.isArray(manifiesto.adjuntos)) {
@@ -804,7 +810,7 @@
           datosPericia[campoImagen] = '';
         }
       }
-      datosPericia.referenciaAdjuntos = { version: 1, archivoManifiestoId: archivoManifiesto[0].id };
+      datosPericia.referenciaAdjuntos = { version: 1, archivoManifiestoId: archivoManifiesto[0].id, huellaManifiesto };
       const contenidoDatos = new Blob([JSON.stringify({
         aplicacion: 'AutoPeritIA', versionRespaldo: 2, huellaCompleta,
         creadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''),
