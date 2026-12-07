@@ -369,7 +369,7 @@
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
-    if (!datos || datos.aplicacion !== 'AutoPeritIA' || Number(datos.versionRespaldo) !== 1) {
+    if (!datos || datos.aplicacion !== 'AutoPeritIA' || ![1, 2].includes(Number(datos.versionRespaldo))) {
       throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no pertenece a un respaldo documental AutoPeritIA válido.');
     }
     const informes = datos.informes;
@@ -429,9 +429,6 @@
           if (adjunto.epigrafe != null) foto.epigrafe = adjunto.epigrafe;
         } else if (adjunto.rol === 'croquis-fijado') registro.croquisFijadoDataUrl = dataUrl;
         else if (adjunto.rol === 'fondo-plano') registro.fondoPlanoDataUrl = dataUrl;
-      }
-      for (const foto of (registro.fotos || [])) {
-        if (foto && !foto.dataUrlOriginal && foto.dataUrl) foto.dataUrlOriginal = foto.dataUrl;
       }
       delete registro.referenciaAdjuntos;
     }
@@ -737,11 +734,16 @@
         const extra = { fotoId, indice: i, sectorToma: foto.sectorToma || '',
           vehiculoId: foto.vehiculoId ?? null, epigrafe: foto.epigrafe || '' };
         const vista = await guardarAdjunto(foto.dataUrl, 'foto-preview', base + '_vista', carpetaFotosId, indiceFotos, extra);
-        const original = await guardarAdjunto(foto.dataUrlOriginal || foto.dataUrl, 'foto-original',
-          base + '_original', carpetaFotosId, indiceFotos, { fotoId, indice: i });
-        if (!vista || !original) throw new Error('La fotografía ' + (i + 1) +
-          ' de la pericia ' + registro.id + ' no contiene las dos versiones de imagen válidas.');
-        adjuntos.push(vista, original);
+        const tieneOriginal = Object.prototype.hasOwnProperty.call(foto, 'dataUrlOriginal');
+        const original = tieneOriginal
+          ? await guardarAdjunto(foto.dataUrlOriginal, 'foto-original',
+            base + '_original', carpetaFotosId, indiceFotos, { fotoId, indice: i })
+          : null;
+        if (!vista || (tieneOriginal && !original)) throw new Error('La fotografía ' + (i + 1) +
+          ' de la pericia ' + registro.id + ' no contiene una versión de imagen válida.');
+        vista.tieneDataUrlOriginal = tieneOriginal;
+        adjuntos.push(vista);
+        if (original) adjuntos.push(original);
       }
       const croquis = await guardarAdjunto(registro.croquisFijadoDataUrl, 'croquis-fijado',
         'Croquis_Fijado', carpetaCroquisId, indiceCroquis);
