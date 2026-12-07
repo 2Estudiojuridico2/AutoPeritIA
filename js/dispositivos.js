@@ -124,12 +124,31 @@
     try {
       const conexion = esperarCanalDisponible();
       if (!db) throw new Error('La base local todavía se está inicializando.');
-      const tx = db.transaction(['informes'], 'readonly');
-      const registros = await new Promise((resolve, reject) => {
-        const req = tx.objectStore('informes').getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error || new Error('No se pudieron leer las pericias locales.'));
+      const tx = db.transaction(['informes', 'eliminaciones'], 'readonly');
+      const datosLocales = await new Promise((resolve, reject) => {
+        let registros = [];
+        let eliminaciones = [];
+        const reqInformes = tx.objectStore('informes').getAll();
+        const reqEliminaciones = tx.objectStore('eliminaciones').getAll();
+        reqInformes.onsuccess = () => { registros = reqInformes.result || []; };
+        reqEliminaciones.onsuccess = () => { eliminaciones = reqEliminaciones.result || []; };
+        reqInformes.onerror = () => {
+          try { tx.abort(); } catch (_) {}
+          reject(reqInformes.error || new Error('No se pudieron leer las pericias locales.'));
+        };
+        reqEliminaciones.onerror = () => {
+          try { tx.abort(); } catch (_) {}
+          reject(reqEliminaciones.error || new Error('No se pudieron leer las eliminaciones locales.'));
+        };
+        tx.oncomplete = () => resolve({ registros, eliminaciones });
+        tx.onerror = () => reject(tx.error || new Error('No se pudo leer la base local para transferirla.'));
+        tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la base local.'));
       });
+      const registros = datosLocales.registros;
+      if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
+        throw new Error('No está disponible la validación de eliminaciones. Actualizá AutoPeritIA en ambos dispositivos y volvé a intentar.');
+      }
+      const eliminadas = window.autoperitiaNormalizarEliminaciones(datosLocales.eliminaciones);
       // Sellar copias de los registros antes de transferirlos. La base local no se modifica.
       const registrosSellados = [];
       for (const registroOriginal of registros) {
@@ -152,8 +171,18 @@
         };
         registrosSellados.push(registro);
       }
+      // El sobre transporta registros y tombstones. El receptor aplica ambos en una
+      // única transacción para que un borrado remoto no pueda resucitarse.
+      const sobreTransferencia = {
+        aplicacion: 'AutoPeritIA',
+        tipo: 'transferencia-dispositivos',
+        version: 1,
+        cantidad: registrosSellados.length,
+        informes: registrosSellados,
+        eliminadas
+      };
       // Enviar UTF-8 binario evita el incremento aproximado del 33 % que introduce Base64.
-      const contenido = new TextEncoder().encode(JSON.stringify(registrosSellados));
+      const contenido = new TextEncoder().encode(JSON.stringify(sobreTransferencia));
       const id = String(window.crypto?.getRandomValues
         ? window.crypto.getRandomValues(new Uint32Array(1))[0]
         : Math.floor(Math.random() * 0x100000000));
@@ -304,9 +333,9 @@
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>2. Transferir las pericias entre dispositivos</summary>
         <div class="sync-accordion-content">
-          <p style="font-size:.86rem;color:var(--muted);">Esta operación envía todas las pericias de la base local de este dispositivo al otro. No elimina ni modifica los registros del dispositivo emisor.</p>
-          <button type="button" class="btn-success" id="btnEnviarPericiasPeritIA">Enviar todas mis pericias</button>
-          <small style="display:block;color:var(--muted);margin-top:8px;">La recepción utiliza el importador habitual: verifica los sellos SHA-256 disponibles, actualiza la misma pericia cuando corresponde y conserva como copias los conflictos de identidad.</small>
+          <p style="font-size:.86rem;color:var(--muted);">Esta operación envía las pericias y las marcas de eliminación de este dispositivo al otro. No modifica la base local del emisor. Para sincronizar eliminaciones y evitar que reaparezcan registros borrados, ambos dispositivos deben tener la versión actualizada de AutoPeritIA.</p>
+          <button type="button" class="btn-success" id="btnEnviarPericiasPeritIA">Enviar pericias y eliminaciones</button>
+          <small style="display:block;color:var(--muted);margin-top:8px;">La recepción utiliza el importador habitual: verifica los sellos SHA-256, combina los tombstones en una transacción atómica, actualiza la misma pericia cuando corresponde y conserva como copias los conflictos de identidad.</small>
         </div>
       </details>
 
