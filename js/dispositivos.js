@@ -154,7 +154,9 @@
       }
       // Enviar UTF-8 binario evita el incremento aproximado del 33 % que introduce Base64.
       const contenido = new TextEncoder().encode(JSON.stringify(registrosSellados));
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const id = String(window.crypto?.getRandomValues
+        ? window.crypto.getRandomValues(new Uint32Array(1))[0]
+        : Math.floor(Math.random() * 0x100000000));
       const tamano = 12 * 1024;
       const total = Math.ceil(contenido.length / tamano);
       conexion.send('BEGIN|' + id + '|' + total);
@@ -170,9 +172,11 @@
           });
         }
         const fragmento = contenido.subarray(i * tamano, Math.min((i + 1) * tamano, contenido.length));
-        const paquete = new Uint8Array(4 + fragmento.length);
-        new DataView(paquete.buffer).setUint32(0, i);
-        paquete.set(fragmento, 4);
+        const paquete = new Uint8Array(8 + fragmento.length);
+        const vistaPaquete = new DataView(paquete.buffer);
+        vistaPaquete.setUint32(0, Number(id));
+        vistaPaquete.setUint32(4, i);
+        paquete.set(fragmento, 8);
         conexion.send(paquete.buffer);
       }
       conexion.send('END|' + id);
@@ -185,11 +189,14 @@
   function recibirMensaje(evento) {
     if (evento.data instanceof ArrayBuffer) {
       const transferencia = transferenciaEntrante;
-      if (!transferencia || evento.data.byteLength < 4) return;
+      if (!transferencia || evento.data.byteLength < 8) return;
       const paquete = new Uint8Array(evento.data);
-      const indice = new DataView(evento.data).getUint32(0);
-      if (indice >= 0 && indice < transferencia.total && transferencia.bloques[indice] === undefined) {
-        transferencia.bloques[indice] = paquete.slice(4);
+      const vistaPaquete = new DataView(evento.data);
+      const id = vistaPaquete.getUint32(0);
+      const indice = vistaPaquete.getUint32(4);
+      if (id === Number(transferencia.id) && indice < transferencia.total &&
+          transferencia.bloques[indice] === undefined) {
+        transferencia.bloques[indice] = paquete.slice(8);
         transferencia.recibidos++;
       }
       return;
