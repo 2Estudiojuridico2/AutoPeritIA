@@ -415,13 +415,21 @@
 
   function esRegistroCompactoValido(registro) {
     const referencia = registro?.referenciaDocumental;
+    // verificarSelloIntegridadPericia devuelve una copia sin _integridad.
+    // Esa copia solo puede aceptarse cuando fue verificada y registrada previamente
+    // en el WeakSet de esta sesión; los estados recién descargados deben traer sello.
+    const integridadValida = registrosDriveVerificados.has(registro) || Boolean(
+      registro?._integridad &&
+      typeof registro._integridad.huella === 'string' &&
+      /^[a-f0-9]{64}$/i.test(registro._integridad.huella)
+    );
     return Boolean(
       registro && typeof registro === 'object' && !Array.isArray(registro) &&
       registro.id != null && String(registro.id).trim() &&
       referencia && referencia.version === 1 &&
       typeof referencia.archivoDatosId === 'string' && referencia.archivoDatosId &&
       typeof referencia.huellaCompleta === 'string' && /^[a-f0-9]{64}$/i.test(referencia.huellaCompleta) &&
-      registro._integridad && typeof registro._integridad.huella === 'string'
+      integridadValida
     );
   }
 
