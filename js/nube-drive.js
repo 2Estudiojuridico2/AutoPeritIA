@@ -599,7 +599,7 @@
       const contenidoDatos = new Blob([JSON.stringify({
         aplicacion: 'AutoPeritIA',
         versionRespaldo: 1,
-        creadoEn: new Date().toISOString(),
+        creadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''),
         cantidad: 1,
         informes: [datosPericia]
       }, null, 2)], { type: 'application/json' });
@@ -647,7 +647,7 @@
       }
       await medirEtapaDrive(etiqueta + ': guardar Manifiesto_Fotografico.json', () =>
         guardarArchivoDrive(carpetaFotosId, 'Manifiesto_Fotografico.json',
-          new Blob([JSON.stringify({ actualizadoEn: new Date().toISOString(), fotografias: manifiestoFotos }, null, 2)],
+          new Blob([JSON.stringify({ actualizadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''), fotografias: manifiestoFotos }, null, 2)],
             { type: 'application/json' }), 'application/json', {
             idPericia: String(registro.id),
             componente: 'manifiesto-fotografico'
@@ -671,7 +671,7 @@
           }, indiceCroquis));
       }
       const datosCroquis = {
-        actualizadoEn: new Date().toISOString(),
+        actualizadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''),
         elementos: Array.isArray(registro.croquisElementos) ? registro.croquisElementos : [],
         condicion: registro.croquisCondicion || '',
         cooperacion: registro.croquisCooperacion || '',
