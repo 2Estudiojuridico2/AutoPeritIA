@@ -333,21 +333,73 @@
     return Array.from(porIdentidad.values());
   }
 
-  function leerEliminacionesLocales() {
-    const texto = localStorage.getItem(CLAVE_ELIMINACIONES);
-    if (!texto) return [];
+  function obtenerEliminacionesPersistidas() {
+    if (!db) return Promise.reject(new Error('La base local todavía no está disponible para consultar las eliminaciones.'));
+    return new Promise((resolve, reject) => {
+      let resultado = [];
+      let tx;
+      try {
+        tx = db.transaction(['eliminaciones'], 'readonly');
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      const solicitud = tx.objectStore('eliminaciones').getAll();
+      solicitud.onsuccess = () => { resultado = solicitud.result || []; };
+      solicitud.onerror = () => reject(solicitud.error || new Error('No se pudieron leer las marcas de eliminación.'));
+      tx.oncomplete = () => resolve(resultado);
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura de las marcas de eliminación.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de las marcas de eliminación.'));
+    });
+  }
+
+  async function leerEliminacionesLocales() {
+    const persistidas = await obtenerEliminacionesPersistidas();
+    let texto = null;
+    try {
+      texto = localStorage.getItem(CLAVE_ELIMINACIONES);
+    } catch (error) {
+      throw new Error('No se pudo consultar el registro histórico de eliminaciones del navegador. Se detuvo la sincronización para evitar resucitar pericias.');
+    }
+    if (!texto) return normalizarEliminaciones(persistidas);
     let datos;
     try {
       datos = JSON.parse(texto);
     } catch (_) {
-      throw new Error('El registro local de eliminaciones está dañado. No se descartó su contenido ni se inició la sincronización.');
+      throw new Error('El registro local histórico de eliminaciones está dañado. No se descartó su contenido ni se inició la sincronización.');
     }
-    return normalizarEliminaciones(datos);
+    const legadas = normalizarEliminaciones(datos);
+    const normalizadas = normalizarEliminaciones([...persistidas, ...legadas]);
+    if (legadas.length) await guardarEliminacionesLocales(normalizadas);
+    return normalizadas;
   }
 
   function guardarEliminacionesLocales(eliminaciones) {
     const normalizadas = normalizarEliminaciones(eliminaciones);
-    localStorage.setItem(CLAVE_ELIMINACIONES, JSON.stringify(normalizadas));
+    if (!db) return Promise.reject(new Error('La base local todavía no está disponible para guardar las eliminaciones.'));
+    return new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(['eliminaciones'], 'readwrite');
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      const store = tx.objectStore('eliminaciones');
+      normalizadas.forEach(marca => store.put(marca));
+      tx.oncomplete = () => resolve(normalizadas);
+      tx.onerror = () => reject(tx.error || new Error('No se pudieron guardar las marcas de eliminación.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado de las marcas de eliminación.'));
+    });
+  }
+
+  function hayBorradosLegadosPendientes() {
+    try { return localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1'; }
+    catch (_) { return false; }
+  }
+
+  function limpiarIndicadorBorradosLegados() {
+    try { localStorage.removeItem(CLAVE_DETECTAR_BORRADOS); } catch (_) {}
   }
 
   async function listarEstadosDispositivos(carpetaId) {
@@ -988,7 +1040,7 @@
 
   async function publicarEstadoDispositivo(registros, carpetaId, eliminaciones) {
     const dispositivoId = obtenerIdDispositivo();
-    const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : leerEliminacionesLocales();
+    const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : await leerEliminacionesLocales();
     const registrosSellados = await crearRegistrosCompactosDrive(registros, carpetaId);
     const contenidoBase = {
       aplicacion: 'AutoPeritIA',
@@ -1304,8 +1356,8 @@
       const estadoPropio = estadosPropios[0] || null;
 
       let remotos = [];
-      let eliminaciones = leerEliminacionesLocales();
-      if (localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1') {
+      let eliminaciones = await leerEliminacionesLocales();
+      if (hayBorradosLegadosPendientes()) {
         if (estadoPropio) {
           const actuales = registrosLocales;
           estadoPropio.datos.informes.forEach(registroAnterior => {
@@ -1564,7 +1616,7 @@
       // Sin confirmación de todos los dispositivos, purgarlas permitiría que uno desconectado
       // publicara más tarde una versión antigua y la incorporara nuevamente.
       const eliminacionesActivas = eliminaciones;
-      guardarEliminacionesLocales(eliminacionesActivas);
+      await guardarEliminacionesLocales(eliminacionesActivas);
       const localesNoPublicados = registrosLocalesBase.filter(local =>
         !remotos.some(remoto => String(remoto.id) === String(local.id) ||
           mismaIdentidadPericia(remoto, local))
@@ -1577,7 +1629,7 @@
       );
       const necesitaPublicar = !estadoPropio || incorporados > 0 || actualizados > 0 ||
         conflictos > 0 || localesMasRecientes > 0 || localesNoPublicados > 0 ||
-        nuevasEliminaciones || localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1';
+        nuevasEliminaciones || hayBorradosLegadosPendientes();
       if (necesitaPublicar) {
         mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
           ' actualizadas, ' + conflictos + ' conflictos preservados. Preparando los documentos de las pericias…');
@@ -1594,7 +1646,7 @@
         }
         mostrarEstado('Documentos preparados. Publicando el estado compartido de este dispositivo…');
         await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
-        localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+        limpiarIndicadorBorradosLegados();
       }
       if (!silencioso) {
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
@@ -1703,24 +1755,69 @@
     document.getElementById('btnRestaurarDrivePeritIA').addEventListener('click', restaurarRespaldo);
   }
 
+  window.autoperitiaPrepararRegistrosRestauracion = async function(registros) {
+    if (!Array.isArray(registros)) {
+      throw new Error('La restauración no contiene una lista válida de pericias.');
+    }
+    const eliminaciones = await leerEliminacionesLocales();
+    const identidadesEliminadas = new Set(eliminaciones.map(item => item.identidadRegistro));
+    const identidadDe = registro => String(
+      registro?.identidadRegistro ||
+      (typeof obtenerIdentidadLegadaPericia === 'function'
+        ? obtenerIdentidadLegadaPericia(registro)
+        : '') ||
+      registro?.id ||
+      ''
+    );
+    const afectadas = registros.filter(registro => identidadesEliminadas.has(identidadDe(registro)));
+    if (!afectadas.length) {
+      return { registros, omitidos: 0, recreados: 0 };
+    }
+
+    const recrear = confirm(
+      'El respaldo contiene ' + afectadas.length + ' pericia(s) cuya identidad fue eliminada anteriormente.\n\n' +
+      'Aceptar: recrearlas como pericias NUEVAS, con identificadores e identidades nuevos.\n' +
+      'Cancelar: omitir esas pericias y conservar la eliminación.'
+    );
+    if (!recrear) {
+      return {
+        registros: registros.filter(registro => !identidadesEliminadas.has(identidadDe(registro))),
+        omitidos: afectadas.length,
+        recreados: 0
+      };
+    }
+
+    if (typeof generarIdentificadorPericia !== 'function') {
+      throw new Error('No está disponible el generador de identidades nuevas. No se recrearon pericias eliminadas.');
+    }
+    let recreados = 0;
+    const preparados = registros.map(registro => {
+      if (!identidadesEliminadas.has(identidadDe(registro))) return registro;
+      const nuevoId = generarIdentificadorPericia();
+      const copia = {
+        ...registro,
+        id: nuevoId,
+        identidadRegistro: nuevoId,
+        actualizadoEn: Date.now(),
+        estadoSync: 'Restaurada deliberadamente como pericia nueva'
+      };
+      delete copia._integridad;
+      delete copia._firmaPericiaCompleta;
+      delete copia.idConflictoOrigen;
+      delete copia.firmaConflictoOrigen;
+      recreados++;
+      return copia;
+    });
+    return { registros: preparados, omitidos: 0, recreados };
+  };
+
   window.addEventListener('autoperitia:base-local-modificada', evento => {
     if (evento.detail?.origen === 'eliminacion') {
-      localStorage.setItem(CLAVE_DETECTAR_BORRADOS, '1');
-      const eliminada = evento.detail?.registroEliminado;
-      if (eliminada && String(eliminada.id || '').trim() &&
-          String(eliminada.identidadRegistro || '').trim()) {
-        try {
-          const eliminaciones = leerEliminacionesLocales();
-          eliminaciones.push({
-            id: String(eliminada.id),
-            identidadRegistro: String(eliminada.identidadRegistro),
-            eliminadoEn: Date.now()
-          });
-          guardarEliminacionesLocales(eliminaciones);
-        } catch (error) {
-          mostrarEstado('La pericia se eliminó localmente, pero no se pudo registrar su marca de eliminación para sincronizar: ' +
-            (error?.message || 'error de almacenamiento.'), true);
-        }
+      // El tombstone ya quedó confirmado en la misma transacción IndexedDB que el borrado.
+      // Este indicador solo conserva compatibilidad con eliminaciones históricas.
+      try { localStorage.setItem(CLAVE_DETECTAR_BORRADOS, '1'); }
+      catch (_) {
+        mostrarEstado('La eliminación quedó protegida en la base local, pero no se pudo guardar el indicador histórico de sincronización.', true);
       }
     }
     programarSincronizacionAutomatica();
