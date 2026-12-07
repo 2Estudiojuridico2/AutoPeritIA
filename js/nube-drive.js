@@ -1871,8 +1871,16 @@
     document.getElementById('btnRestaurarDrivePeritIA').addEventListener('click', restaurarRespaldo);
   }
 
-  // Comparte el mismo validador de tombstones con el importador y la transferencia directa.
+  // Comparte el mismo validador y persistencia de tombstones con el importador
+  // habitual y con la transferencia directa entre dispositivos.
   window.autoperitiaNormalizarEliminaciones = normalizarEliminaciones;
+  window.autoperitiaIncorporarEliminacionesRemotas = async function(eliminacionesRemotas) {
+    const remotas = normalizarEliminaciones(eliminacionesRemotas);
+    const locales = await leerEliminacionesLocales();
+    const fusionadas = normalizarEliminaciones([...locales, ...remotas]);
+    await guardarEliminacionesLocales(fusionadas);
+    return fusionadas;
+  };
 
   window.autoperitiaPrepararRegistrosRestauracion = async function(registros) {
     if (!Array.isArray(registros)) {
