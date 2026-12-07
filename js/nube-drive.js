@@ -690,7 +690,7 @@
       }
       await medirEtapaDrive(etiqueta + ': guardar Manifiesto_Fotografico.json', () =>
         guardarArchivoDrive(carpetaFotosId, 'Manifiesto_Fotografico.json',
-          new Blob([JSON.stringify({ actualizadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''), fotografias: manifiestoFotos }, null, 2)],
+          new Blob([JSON.stringify({ fotografias: manifiestoFotos }, null, 2)],
             { type: 'application/json' }), 'application/json', {
             idPericia: String(registro.id),
             componente: 'manifiesto-fotografico'
@@ -714,7 +714,6 @@
           }, indiceCroquis));
       }
       const datosCroquis = {
-        actualizadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''),
         elementos: Array.isArray(registro.croquisElementos) ? registro.croquisElementos : [],
         condicion: registro.croquisCondicion || '',
         cooperacion: registro.croquisCooperacion || '',
