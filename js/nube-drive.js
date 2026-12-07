@@ -790,7 +790,7 @@
       if (document.visibilityState !== 'visible' || !token || respaldoEnCurso) return;
       if (Date.now() >= tokenExpira - 10 * 60 * 1000) solicitarRenovacionToken();
       if (Date.now() < tokenExpira - 60000) sincronizarConDrive(true);
-    }, 15000);
+    }, 60000);
   }
 
   async function subirRespaldo(desdeSincronizacion = false) {
