@@ -369,7 +369,10 @@
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
-    const informes = Array.isArray(datos) ? datos : datos?.informes;
+    if (!datos || datos.aplicacion !== 'AutoPeritIA' || Number(datos.versionRespaldo) !== 1) {
+      throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no pertenece a un respaldo documental AutoPeritIA válido.');
+    }
+    const informes = datos.informes;
     if (!Array.isArray(informes) || informes.length !== 1) {
       throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no contiene un registro único.');
     }
