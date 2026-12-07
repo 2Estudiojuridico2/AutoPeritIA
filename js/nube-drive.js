@@ -1871,6 +1871,9 @@
     document.getElementById('btnRestaurarDrivePeritIA').addEventListener('click', restaurarRespaldo);
   }
 
+  // Comparte el mismo validador de tombstones con el importador y la transferencia directa.
+  window.autoperitiaNormalizarEliminaciones = normalizarEliminaciones;
+
   window.autoperitiaPrepararRegistrosRestauracion = async function(registros) {
     if (!Array.isArray(registros)) {
       throw new Error('La restauración no contiene una lista válida de pericias.');
