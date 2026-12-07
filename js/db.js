@@ -260,11 +260,14 @@ function aplicarPreferenciasCaso(preferencias) {
   return true;
 }
 
-const requestDB = indexedDB.open("PericiasVialesCABA_DB", 1);
+const requestDB = indexedDB.open("PericiasVialesCABA_DB", 2);
 requestDB.onupgradeneeded = (e) => {
   db = e.target.result;
   if (!db.objectStoreNames.contains("informes")) {
     db.createObjectStore("informes", { keyPath: "id" });
+  }
+  if (!db.objectStoreNames.contains("eliminaciones")) {
+    db.createObjectStore("eliminaciones", { keyPath: "identidadRegistro" });
   }
 };
 requestDB.onsuccess = (e) => {
@@ -762,18 +765,49 @@ function eliminarDeBD(id) {
   }
 
   if (!confirm('¿Eliminar este informe?')) return;
-  const tx = db.transaction(["informes"], "readwrite");
+  const tx = db.transaction(["informes", "eliminaciones"], "readwrite");
   const store = tx.objectStore("informes");
+  const storeEliminaciones = tx.objectStore("eliminaciones");
   let registroEliminado = null;
+  let errorEliminacion = null;
   const consulta = store.get(id);
   consulta.onsuccess = () => {
     registroEliminado = consulta.result || null;
+    if (!registroEliminado) return;
+    const identidad = String(
+      registroEliminado.identidadRegistro ||
+      obtenerIdentidadLegadaPericia(registroEliminado) ||
+      registroEliminado.id
+    ).trim();
+    if (!identidad) {
+      errorEliminacion = new Error('No se pudo determinar la identidad de la pericia. No se eliminó el registro.');
+      try { tx.abort(); } catch (_) {}
+      return;
+    }
+    // La marca y el borrado se confirman en una única transacción IndexedDB.
+    // Si cualquiera de las dos operaciones falla, ambas se revierten.
+    storeEliminaciones.put({
+      id: String(registroEliminado.id),
+      identidadRegistro: identidad,
+      eliminadoEn: Date.now()
+    });
     store.delete(id);
+  };
+  consulta.onerror = () => {
+    errorEliminacion = consulta.error || new Error('No se pudo leer la pericia antes de eliminarla.');
+    try { tx.abort(); } catch (_) {}
   };
   tx.oncomplete = () => {
     renderizarBD();
     actualizarContadorBD();
     if (registroEliminado) notificarCambioBaseLocal('eliminacion', registroEliminado);
+  };
+  tx.onabort = () => {
+    alert(errorEliminacion?.message ||
+      'No se pudo confirmar la eliminación y su marca de protección. La pericia permanece en la base local.');
+  };
+  tx.onerror = () => {
+    errorEliminacion = tx.error || errorEliminacion;
   };
 }
 
@@ -1205,6 +1239,8 @@ function importarBackupJSON(event) {
 
     let registrosVerificados = 0;
     let registrosHeredados = 0;
+    let registrosOmitidosPorEliminacion = 0;
+    let registrosRecreadosPorEliminacion = 0;
     try {
       const registrosListos = [];
       for (const registroOriginal of datos) {
@@ -1219,6 +1255,17 @@ function importarBackupJSON(event) {
         }
       }
       datos = registrosListos;
+      // Un respaldo histórico no debe resucitar silenciosamente una identidad eliminada.
+      // La decisión de recrearla se toma de forma explícita y con una identidad nueva.
+      if (typeof window.autoperitiaPrepararRegistrosRestauracion === 'function') {
+        const preparacion = await window.autoperitiaPrepararRegistrosRestauracion(datos);
+        if (!preparacion || !Array.isArray(preparacion.registros)) {
+          throw new Error('No se pudo aplicar la protección de identidades eliminadas. No se importó el respaldo.');
+        }
+        datos = preparacion.registros;
+        registrosOmitidosPorEliminacion = Number(preparacion.omitidos) || 0;
+        registrosRecreadosPorEliminacion = Number(preparacion.recreados) || 0;
+      }
     } catch (errorIntegridad) {
       console.error('Falló la verificación de integridad del respaldo:', errorIntegridad);
       alert('No se importó ningún registro. Falló la verificación de integridad: ' +
@@ -1287,6 +1334,8 @@ function importarBackupJSON(event) {
           ' actualizados y ' + conflictos +
           ' conflictos conservados como copias separadas. Integridad verificada: ' +
           registrosVerificados + '. Respaldos heredados sin sello: ' + registrosHeredados +
+          '. Omitidos por eliminación previa: ' + registrosOmitidosPorEliminacion +
+          '. Recreados con identidad nueva: ' + registrosRecreadosPorEliminacion +
           '. No se sobrescribieron expedientes de identidad distinta.');
         event.target.value = '';
       };
