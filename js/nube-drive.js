@@ -1706,6 +1706,22 @@
   window.addEventListener('autoperitia:base-local-modificada', evento => {
     if (evento.detail?.origen === 'eliminacion') {
       localStorage.setItem(CLAVE_DETECTAR_BORRADOS, '1');
+      const eliminada = evento.detail?.registroEliminado;
+      if (eliminada && String(eliminada.id || '').trim() &&
+          String(eliminada.identidadRegistro || '').trim()) {
+        try {
+          const eliminaciones = leerEliminacionesLocales();
+          eliminaciones.push({
+            id: String(eliminada.id),
+            identidadRegistro: String(eliminada.identidadRegistro),
+            eliminadoEn: Date.now()
+          });
+          guardarEliminacionesLocales(eliminaciones);
+        } catch (error) {
+          mostrarEstado('La pericia se eliminó localmente, pero no se pudo registrar su marca de eliminación para sincronizar: ' +
+            (error?.message || 'error de almacenamiento.'), true);
+        }
+      }
     }
     programarSincronizacionAutomatica();
   });
