@@ -424,9 +424,6 @@
           if (!foto) throw new Error('No se pudo asociar una fotografía recuperada con su registro.');
           if (adjunto.rol === 'foto-preview') foto.dataUrl = dataUrl;
           else foto.dataUrlOriginal = dataUrl;
-          if (adjunto.sectorToma != null) foto.sectorToma = adjunto.sectorToma;
-          if (adjunto.vehiculoId !== undefined) foto.vehiculoId = adjunto.vehiculoId;
-          if (adjunto.epigrafe != null) foto.epigrafe = adjunto.epigrafe;
         } else if (adjunto.rol === 'croquis-fijado') registro.croquisFijadoDataUrl = dataUrl;
         else if (adjunto.rol === 'fondo-plano') registro.fondoPlanoDataUrl = dataUrl;
       }
@@ -731,9 +728,9 @@
         const fotoId = String(foto.id ?? ('indice-' + i));
         const base = 'Foto_' + limpiarNombreDrive(fotoId, String(i + 1)) + '_' +
           limpiarNombreDrive(foto.sectorToma, 'General');
-        const extra = { fotoId, indice: i, sectorToma: foto.sectorToma || '',
-          vehiculoId: foto.vehiculoId ?? null, epigrafe: foto.epigrafe || '' };
-        const vista = await guardarAdjunto(foto.dataUrl, 'foto-preview', base + '_vista', carpetaFotosId, indiceFotos, extra);
+        const extra = { fotoId, indice: i };
+        const vista = await guardarAdjunto(foto.dataUrl, 'foto-preview', base + '_' +
+          String(i + 1).padStart(3, '0') + '_vista', carpetaFotosId, indiceFotos, extra);
         const tieneOriginal = Object.prototype.hasOwnProperty.call(foto, 'dataUrlOriginal');
         const original = tieneOriginal
           ? await guardarAdjunto(foto.dataUrlOriginal, 'foto-original',
