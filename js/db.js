@@ -1358,6 +1358,17 @@ function importarBackupJSON(event) {
               ...eliminacionesTransferidas
             ]);
             const identidadesEliminadas = new Set(tombstones.map(item => item.identidadRegistro));
+            const identidadAbierta = String(identidadPericiaActual || '').trim();
+            const idAbierto = informeActualId == null ? '' : String(informeActualId);
+            const abiertaFueEliminada = (identidadAbierta && identidadesEliminadas.has(identidadAbierta)) ||
+              existentes.some(registro =>
+                idAbierto && String(registro.id) === idAbierto &&
+                identidadesEliminadas.has(identidadDe(registro))
+              );
+            if (abiertaFueEliminada) {
+              throw new Error('La transferencia contiene la eliminación de la pericia que está abierta en este dispositivo. Abrí otra pericia o iniciá una nueva antes de sincronizar; no se borró ningún dato.');
+            }
+
             const storeEliminaciones = tx.objectStore("eliminaciones");
             tombstones.forEach(marca => storeEliminaciones.put(marca));
 
@@ -1392,8 +1403,22 @@ function importarBackupJSON(event) {
                 const identidad = mismoRegistro.identidadRegistro ||
                   item.identidadRegistro || obtenerIdentidadLegadaPericia(mismoRegistro) ||
                   obtenerIdentidadLegadaPericia(item);
-                store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
-                actualizados++;
+                const identidadAbierta = String(identidadPericiaActual || '').trim();
+                const editorAbierto = esTransferenciaDispositivos && (
+                  (informeActualId != null && String(informeActualId) === String(mismoRegistro.id)) ||
+                  (identidadAbierta && identidadAbierta === String(identidad || ''))
+                );
+                if (editorAbierto) {
+                  // No reemplazar el contenido que permanece visible en el editor:
+                  // la versión recibida queda preservada como conflicto separado.
+                  const copia = crearCopiaConflictoPericia(item, item.id);
+                  store.put(copia);
+                  existentes.push(copia);
+                  conflictos++;
+                } else {
+                  store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
+                  actualizados++;
+                }
               }
               return;
             }
