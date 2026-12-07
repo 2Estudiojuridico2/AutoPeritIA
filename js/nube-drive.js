@@ -306,17 +306,48 @@
     return id;
   }
 
-  function leerEliminacionesLocales() {
-    try {
-      const datos = JSON.parse(localStorage.getItem(CLAVE_ELIMINACIONES) || '[]');
-      return Array.isArray(datos) ? datos : [];
-    } catch (error) {
-      return [];
+  function normalizarEliminaciones(eliminaciones) {
+    if (!Array.isArray(eliminaciones)) {
+      throw new Error('El registro local de eliminaciones tiene un formato inválido. Se detuvo la sincronización para evitar recuperar pericias eliminadas.');
     }
+    const porIdentidad = new Map();
+    for (const item of eliminaciones) {
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          typeof item.identidadRegistro !== 'string' || !item.identidadRegistro.trim() ||
+          !Number.isFinite(Number(item.eliminadoEn)) || Number(item.eliminadoEn) <= 0 ||
+          (typeof item.id !== 'string' && typeof item.id !== 'number') ||
+          !String(item.id).trim()) {
+        throw new Error('Se encontró una marca de eliminación incompleta o inválida. No se modificó la base local ni se publicó el estado compartido.');
+      }
+      const identidad = item.identidadRegistro.trim();
+      const marca = {
+        id: String(item.id),
+        identidadRegistro: identidad,
+        eliminadoEn: Number(item.eliminadoEn)
+      };
+      const anterior = porIdentidad.get(identidad);
+      if (!anterior || marca.eliminadoEn > anterior.eliminadoEn) {
+        porIdentidad.set(identidad, marca);
+      }
+    }
+    return Array.from(porIdentidad.values());
+  }
+
+  function leerEliminacionesLocales() {
+    const texto = localStorage.getItem(CLAVE_ELIMINACIONES);
+    if (!texto) return [];
+    let datos;
+    try {
+      datos = JSON.parse(texto);
+    } catch (_) {
+      throw new Error('El registro local de eliminaciones está dañado. No se descartó su contenido ni se inició la sincronización.');
+    }
+    return normalizarEliminaciones(datos);
   }
 
   function guardarEliminacionesLocales(eliminaciones) {
-    localStorage.setItem(CLAVE_ELIMINACIONES, JSON.stringify(eliminaciones));
+    const normalizadas = normalizarEliminaciones(eliminaciones);
+    localStorage.setItem(CLAVE_ELIMINACIONES, JSON.stringify(normalizadas));
   }
 
   async function listarEstadosDispositivos(carpetaId) {
@@ -1295,6 +1326,7 @@
                 actual.eliminadoEn >= item.eliminadoEn)) eliminaciones.push(item);
         });
       });
+      eliminaciones = normalizarEliminaciones(eliminaciones);
 
       if (!estados.length) {
         const archivos = await listarRespaldos(carpetaId, { silencioso: true });
