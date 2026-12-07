@@ -11,6 +11,8 @@
   // Caché de estados ya descargados y validados durante esta sesión.
   // Drive sigue consultándose por metadatos, pero el JSON solo se vuelve a bajar si cambió.
   const cacheEstadosDrive = new Map();
+  // Evita volver a calcular SHA-256 sobre el mismo objeto ya validado en esta sesión.
+  const registrosDriveVerificados = new WeakSet();
   let sincronizacionEnCurso = false;
   let respaldoEnCurso = false;
   let sincronizacionPendiente = false;
@@ -441,6 +443,7 @@
     for (const registro of datos.informes) {
       if (registro?._integridad) {
         const resultado = await verificarSelloIntegridadPericia(registro);
+        registrosDriveVerificados.add(resultado.registro);
         verificados.push(resultado.registro);
       } else {
         verificados.push(registro);
@@ -721,7 +724,7 @@
     archivo.appProperties = propiedadesActualizadas;
   }
 
-  async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties, indiceCarpeta) {
+  async function guardarArchivoDrive(carpetaId, nombre, blob, mimeType, appProperties, indiceCarpeta, huellaPrecalculada) {
     const propiedades = {
       aplicacion: 'AutoPeritIA',
       tipo: 'archivo-pericia',
@@ -729,7 +732,9 @@
     };
     const tipoContenido = mimeType || blob.type || 'application/octet-stream';
     // La huella de todos los archivos permite omitir cargas idénticas, también para los JSON de cada pericia.
-    const huella = await calcularHuellaSHA256(blob);
+    const huella = /^[a-f0-9]{64}$/i.test(String(huellaPrecalculada || ''))
+      ? String(huellaPrecalculada).toLowerCase()
+      : await calcularHuellaSHA256(blob);
     const nombreSeguro = escaparConsultaDrive(nombre || 'archivo');
     const carpetaSegura = escaparConsultaDrive(carpetaId);
     const consulta = "'" + carpetaSegura + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
@@ -821,13 +826,18 @@
       .slice(0, 55) || String(alternativa || 'Sin-dato');
   }
 
-  async function archivarPericiasEnDrive(registros, carpetaRaizId) {
+  async function archivarPericiasEnDrive(registros, carpetaRaizId, huellasPrecalculadas) {
     for (const registroOriginal of registros) {
       const registro = { ...registroOriginal };
       delete registro._integridad;
       registro.identidadRegistro = registro.identidadRegistro ||
         (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
-      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
+      const huellaPrecalculada = huellasPrecalculadas instanceof Map
+        ? huellasPrecalculadas.get(String(registro.id))
+        : '';
+      const huellaCompleta = /^[a-f0-9]{64}$/i.test(String(huellaPrecalculada || ''))
+        ? String(huellaPrecalculada).toLowerCase()
+        : await calcularHuellaSHA256(JSON.stringify(registro));
       if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
@@ -860,7 +870,7 @@
         await medirEtapaDrive(etiqueta + ': guardar anexo ' + nombreVersionado, () =>
           guardarArchivoDrive(carpetaId, nombreVersionado, blob, blob.type || 'image/jpeg', {
             idPericia: String(registro.id), componente: 'adjunto', idAdjunto, rol
-          }, indice));
+          }, indice, sha256));
         let archivo = indice.find(item => item.appProperties?.idAdjunto === idAdjunto);
         if (!archivo) {
           const consulta = "'" + escaparConsultaDrive(carpetaId) + "' in parents and appProperties has { key='idAdjunto' and value='" +
@@ -914,7 +924,7 @@
       await guardarArchivoDrive(carpetaCasoId, 'Manifiesto_Adjuntos_' + huellaManifiesto + '.json',
         manifiestoBlob, 'application/json', {
           idPericia: String(registro.id), componente: 'manifiesto-adjuntos', huellaManifiesto
-        }, indiceCaso);
+        }, indiceCaso, huellaManifiesto);
       const manifiestos = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) +
         "' in parents and appProperties has { key='idPericia' and value='" +
         escaparConsultaDrive(String(registro.id)) + "' } and appProperties has { key='huellaManifiesto' and value='" +
@@ -977,6 +987,7 @@
     let indice = agruparPorPericia(archivosDatos);
     const preparados = [];
     const faltantes = [];
+    const huellasFaltantes = new Map();
     for (const registroOriginal of registros) {
       const registro = { ...registroOriginal };
       delete registro._integridad;
@@ -992,10 +1003,13 @@
           '. Se detuvo la publicación para evitar una referencia ambigua.');
       }
       preparados.push({ registro, huellaCompleta, archivo: coincidencias[0] || null });
-      if (!coincidencias.length) faltantes.push(registro);
+      if (!coincidencias.length) {
+        faltantes.push(registro);
+        huellasFaltantes.set(String(registro.id), huellaCompleta);
+      }
     }
     if (faltantes.length) {
-      await archivarPericiasEnDrive(faltantes, carpetaId);
+      await archivarPericiasEnDrive(faltantes, carpetaId, huellasFaltantes);
       archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
       indice = agruparPorPericia(archivosDatos);
     }
@@ -1451,8 +1465,9 @@
       }
       const remotosVerificados = [];
       for (const registroRemoto of remotos) {
-        if (registroRemoto?._integridad) {
+        if (registroRemoto?._integridad && !registrosDriveVerificados.has(registroRemoto)) {
           const verificacion = await verificarSelloIntegridadPericia(registroRemoto);
+          registrosDriveVerificados.add(verificacion.registro);
           remotosVerificados.push(verificacion.registro);
         } else {
           remotosVerificados.push(registroRemoto);
@@ -1483,8 +1498,9 @@
       for (const remotoOriginal of remotos) {
         if (!remotoOriginal || remotoOriginal.id == null) throw new Error('El respaldo remoto contiene un registro sin identificador.');
         let remoto = remotoOriginal;
-        if (remotoOriginal._integridad) {
+        if (remotoOriginal._integridad && !registrosDriveVerificados.has(remotoOriginal)) {
           const verificacion = await verificarSelloIntegridadPericia(remotoOriginal);
+          registrosDriveVerificados.add(verificacion.registro);
           remoto = verificacion.registro;
         }
         const hidratar = async () => {
