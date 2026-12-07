@@ -8,6 +8,9 @@
   let tokenExpira = 0;
   let clienteToken = null;
   let archivosRespaldo = [];
+  // Caché de estados ya descargados y validados durante esta sesión.
+  // Drive sigue consultándose por metadatos, pero el JSON solo se vuelve a bajar si cambió.
+  const cacheEstadosDrive = new Map();
   let sincronizacionEnCurso = false;
   let respaldoEnCurso = false;
   let sincronizacionPendiente = false;
@@ -1360,8 +1363,28 @@
       const dispositivoId = obtenerIdDispositivo();
       const archivosEstado = await listarEstadosDispositivos(carpetaId);
       const estados = [];
+      const idsEstadoActuales = new Set(archivosEstado.map(archivo => String(archivo.id)));
+      for (const idCache of cacheEstadosDrive.keys()) {
+        if (!idsEstadoActuales.has(idCache)) cacheEstadosDrive.delete(idCache);
+      }
       for (const archivoEstado of archivosEstado) {
-        estados.push({ archivo: archivoEstado, datos: await descargarEstadoDispositivo(archivoEstado) });
+        const id = String(archivoEstado.id);
+        const versionRemota = String(archivoEstado.modifiedTime || '') + '|' + String(archivoEstado.size || '');
+        const cache = cacheEstadosDrive.get(id);
+        let datos;
+        if (cache && cache.versionRemota === versionRemota && archivoEstado.modifiedTime) {
+          datos = cache.datos;
+          registrarEventoDiagnostico('Estado de dispositivo sin cambios', 'OMITIDO',
+            'Se reutilizó el estado previamente descargado y validado; no se transfirió nuevamente su JSON.');
+        } else {
+          datos = await descargarEstadoDispositivo(archivoEstado);
+          if (archivoEstado.modifiedTime) {
+            cacheEstadosDrive.set(id, { versionRemota, datos });
+          } else {
+            cacheEstadosDrive.delete(id);
+          }
+        }
+        estados.push({ archivo: archivoEstado, datos });
       }
       const estadosPropios = estados.filter(item => item.datos.dispositivoId === dispositivoId);
       if (estadosPropios.length > 1) {
