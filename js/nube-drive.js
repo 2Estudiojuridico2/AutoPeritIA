@@ -1282,8 +1282,7 @@
       if (!silencioso) {
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
           '; actualizadas: ' + actualizados + '; conflictos preservados: ' + conflictos +
-          '. Los dispositivos vinculados recibirán esta base al sincronizar.');
-        await subirRespaldo(true);
+          '. Los dispositivos vinculados recibirán esta base al sincronizar. El respaldo integral se crea por separado desde la opción 2.');
       } else {
         mostrarEstado('Sincronización automática actualizada. Nuevas: ' + incorporados +
           '; actualizadas: ' + actualizados + '; conflictos: ' + conflictos + '.');
