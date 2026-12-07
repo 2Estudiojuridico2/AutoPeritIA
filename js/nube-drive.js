@@ -428,9 +428,14 @@
         const dataUrl = await aDataUrl(blob);
         if (adjunto.rol === 'foto-preview' || adjunto.rol === 'foto-original') {
           if (!Array.isArray(registro.fotos)) registro.fotos = [];
-          const fotoId = String(adjunto.fotoId ?? '');
-          let foto = registro.fotos.find(item => String(item?.id ?? '') === fotoId);
-          if (!foto && Number.isInteger(Number(adjunto.indice))) foto = registro.fotos[Number(adjunto.indice)];
+          const indiceFoto = Number(adjunto.indice);
+          let foto = Number.isInteger(indiceFoto) && indiceFoto >= 0
+            ? registro.fotos[indiceFoto]
+            : null;
+          if (!foto) {
+            const fotoId = String(adjunto.fotoId ?? '');
+            foto = registro.fotos.find(item => String(item?.id ?? '') === fotoId);
+          }
           if (!foto) throw new Error('No se pudo asociar una fotografía recuperada con su registro.');
           if (adjunto.rol === 'foto-preview') foto.dataUrl = dataUrl;
           else foto.dataUrlOriginal = dataUrl;
