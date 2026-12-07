@@ -1212,11 +1212,29 @@
       if (!archivo) throw new Error('El respaldo seleccionado ya no está en la lista. Actualizá los respaldos.');
       if (!confirm('Se incorporarán las pericias del respaldo a la base local. Las pericias de identidad distinta no se sobrescriben: se conservan como copias separadas. ¿Continuar?')) return;
       mostrarEstado('Descargando respaldo de Google Drive…');
+      if (archivo.mimeType && archivo.mimeType !== 'application/json') {
+        throw new Error('El archivo seleccionado no es un documento JSON. No se inició la restauración.');
+      }
       const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media');
       const texto = await respuesta.text();
       const datos = JSON.parse(texto);
-      const registros = Array.isArray(datos) ? datos : datos.informes;
-      if (!Array.isArray(registros)) throw new Error('El archivo no contiene un respaldo AutoPeritIA válido.');
+      const esListaLegada = Array.isArray(datos);
+      const registros = esListaLegada ? datos : datos?.informes;
+      if (!Array.isArray(registros)) {
+        throw new Error('El archivo no contiene una lista válida de pericias AutoPeritIA.');
+      }
+      if (!esListaLegada) {
+        if (datos.aplicacion && datos.aplicacion !== 'AutoPeritIA') {
+          throw new Error('El archivo seleccionado pertenece a otra aplicación. No se importó ningún dato.');
+        }
+        if (datos.versionRespaldo != null &&
+            (datos.aplicacion !== 'AutoPeritIA' || Number(datos.versionRespaldo) !== 1)) {
+          throw new Error('La versión o identidad del respaldo no es compatible. No se importó ningún dato.');
+        }
+        if (datos.cantidad != null && Number(datos.cantidad) !== registros.length) {
+          throw new Error('La cantidad declarada en el respaldo no coincide con los registros contenidos. El archivo podría estar incompleto.');
+        }
+      }
       const archivoLocal = new File([JSON.stringify(registros)], archivo.name, { type: 'application/json' });
       importarBackupJSON({ target: { files: [archivoLocal], value: '' } });
       mostrarEstado('Respaldo descargado. Se inició la importación con las validaciones habituales de AutoPeritIA.');
