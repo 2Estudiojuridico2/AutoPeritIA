@@ -426,11 +426,20 @@ async function sincronizarAhora(silencioso = false) {
   }
 }
 
-function notificarCambioBaseLocal(origen) {
+function notificarCambioBaseLocal(origen, registroEliminado) {
   try {
-    window.dispatchEvent(new CustomEvent('autoperitia:base-local-modificada', {
-      detail: { origen: String(origen || 'local'), fecha: Date.now() }
-    }));
+    const detalle = { origen: String(origen || 'local'), fecha: Date.now() };
+    if (registroEliminado && typeof registroEliminado === 'object') {
+      detalle.registroEliminado = {
+        id: String(registroEliminado.id),
+        identidadRegistro: String(
+          registroEliminado.identidadRegistro ||
+          obtenerIdentidadLegadaPericia(registroEliminado) ||
+          registroEliminado.id
+        )
+      };
+    }
+    window.dispatchEvent(new CustomEvent('autoperitia:base-local-modificada', { detail: detalle }));
   } catch (error) {
     console.warn('No se pudo notificar el cambio de la base local:', error);
   }
@@ -754,11 +763,17 @@ function eliminarDeBD(id) {
 
   if (!confirm('¿Eliminar este informe?')) return;
   const tx = db.transaction(["informes"], "readwrite");
-  tx.objectStore("informes").delete(id);
+  const store = tx.objectStore("informes");
+  let registroEliminado = null;
+  const consulta = store.get(id);
+  consulta.onsuccess = () => {
+    registroEliminado = consulta.result || null;
+    store.delete(id);
+  };
   tx.oncomplete = () => {
     renderizarBD();
     actualizarContadorBD();
-    notificarCambioBaseLocal('eliminacion');
+    if (registroEliminado) notificarCambioBaseLocal('eliminacion', registroEliminado);
   };
 }
 
