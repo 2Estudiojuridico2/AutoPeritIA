@@ -463,10 +463,12 @@
     const nombreSeguro = escaparConsultaDrive(nombre || 'Sin identificar');
     const consulta = "'" + escaparConsultaDrive(carpetaPadreId) + "' in parents and name = '" + nombreSeguro +
       "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-    const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
-      encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name)');
-    const datos = await respuesta.json();
-    if (datos.files?.length) return datos.files[0].id;
+    const existentes = await listarArchivosDrive(consulta, 'id,name,mimeType,parents,appProperties');
+    if (existentes.length > 1) {
+      throw new Error('Hay varias subcarpetas llamadas "' + nombre +
+        '" en el mismo destino de Google Drive. Se detuvo la operación para no elegir una carpeta arbitrariamente.');
+    }
+    if (existentes.length === 1) return existentes[0].id;
     const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -486,30 +488,37 @@
     if (!idSeguro) throw new Error('No se puede archivar una pericia sin identificador interno.');
     const idConsulta = escaparConsultaDrive(idSeguro);
     const consultaIdentidad = "'" + escaparConsultaDrive(carpetaPadreId) +
-      "' in parents and appProperties has { key='idPericia' and value='" + idConsulta +
-      "' } and trashed = false";
-    const urlBase = 'https://www.googleapis.com/drive/v3/files?q=';
-    const campos = '&pageSize=10&fields=files(id,name,appProperties)';
-    const respuestaIdentidad = await driveFetch(urlBase + encodeURIComponent(consultaIdentidad) + campos);
-    const carpetasIdentidad = (await respuestaIdentidad.json()).files || [];
+      "' in parents and mimeType = 'application/vnd.google-apps.folder' and " +
+      "appProperties has { key='idPericia' and value='" + idConsulta + "' } and trashed = false";
+    const carpetasIdentidad = await listarArchivosDrive(consultaIdentidad,
+      'id,name,mimeType,parents,appProperties');
     if (carpetasIdentidad.length > 1) {
       throw new Error('Hay más de una carpeta de Drive asociada al mismo identificador de pericia. Se detuvo el archivo para evitar mezclar datos.');
     }
-    if (carpetasIdentidad.length === 1) return carpetasIdentidad[0].id;
+    if (carpetasIdentidad.length === 1) {
+      const propiedades = carpetasIdentidad[0].appProperties || {};
+      if ((propiedades.aplicacion && propiedades.aplicacion !== 'AutoPeritIA') ||
+          (propiedades.tipo && propiedades.tipo !== 'carpeta-pericia')) {
+        throw new Error('La carpeta identificada para la pericia ' + idSeguro +
+          ' contiene metadatos incompatibles. No se modificó ni se utilizó.');
+      }
+      return carpetasIdentidad[0].id;
+    }
 
     // Adopta una carpeta histórica solo cuando el nombre identifica un único destino.
     const nombreSeguro = escaparConsultaDrive(nombre);
     const consultaLegada = "'" + escaparConsultaDrive(carpetaPadreId) + "' in parents and name = '" +
       nombreSeguro + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-    const respuestaLegada = await driveFetch(urlBase + encodeURIComponent(consultaLegada) + campos);
-    const carpetasLegadas = (await respuestaLegada.json()).files || [];
-    let carpeta;
+    const carpetasLegadas = await listarArchivosDrive(consultaLegada,
+      'id,name,mimeType,parents,appProperties');
+    let nombreDestino = nombre;
     if (carpetasLegadas.length === 1) {
-      carpeta = carpetasLegadas[0];
+      const carpeta = carpetasLegadas[0];
       const identidadExistente = carpeta.appProperties?.idPericia;
       if (identidadExistente && identidadExistente !== idSeguro) {
-        // La carpeta histórica pertenece a otra pericia: conservarla intacta y crear un destino propio.
-        nombre = String(nombre).slice(0, 115) + '_' + limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
+        // La carpeta histórica pertenece a otra pericia: se conserva intacta.
+        nombreDestino = String(nombre).slice(0, 115) + '_' +
+          limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
       } else {
         await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(carpeta.id) + '?fields=id,appProperties', {
           method: 'PATCH',
@@ -525,16 +534,45 @@
         });
         return carpeta.id;
       }
-    }
-    if (carpetasLegadas.length > 1) {
+    } else if (carpetasLegadas.length > 1) {
       // No elegir arbitrariamente entre carpetas homónimas: crear un destino inequívoco.
-      nombre = String(nombre).slice(0, 115) + '_' + limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
+      nombreDestino = String(nombre).slice(0, 115) + '_' +
+        limpiarNombreDrive(idSeguro, 'Pericia').slice(0, 28);
     }
+
+    const consultaDestino = "'" + escaparConsultaDrive(carpetaPadreId) + "' in parents and name = '" +
+      escaparConsultaDrive(nombreDestino) + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    const destinos = await listarArchivosDrive(consultaDestino, 'id,name,mimeType,parents,appProperties');
+    if (destinos.length > 1) {
+      throw new Error('Hay varias carpetas con el nombre de destino de la pericia ' + idSeguro +
+        '. No se eligió ninguna para evitar mezclar información.');
+    }
+    if (destinos.length === 1) {
+      const destino = destinos[0];
+      const identidadDestino = destino.appProperties?.idPericia;
+      if (identidadDestino && identidadDestino !== idSeguro) {
+        throw new Error('La carpeta de destino ya pertenece a otra pericia. Se conservó intacta y no se modificó.');
+      }
+      await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(destino.id) + '?fields=id,appProperties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appProperties: {
+            ...(destino.appProperties || {}),
+            aplicacion: 'AutoPeritIA',
+            tipo: 'carpeta-pericia',
+            idPericia: idSeguro
+          }
+        })
+      });
+      return destino.id;
+    }
+
     const creada = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name,appProperties', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: nombre,
+        name: nombreDestino,
         mimeType: 'application/vnd.google-apps.folder',
         parents: [carpetaPadreId],
         appProperties: {
