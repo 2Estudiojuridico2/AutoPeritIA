@@ -712,10 +712,11 @@
         const blob = await respuesta.blob();
         const sha256 = await calcularHuellaSHA256(blob);
         const idAdjunto = await calcularHuellaSHA256(String(registro.id) + '|' + rol + '|' +
-          String(extra?.fotoId ?? '') + '|' + String(extra?.indice ?? ''));
+          String(extra?.fotoId ?? '') + '|' + String(extra?.indice ?? '') + '|' + sha256);
         if (!sha256 || !idAdjunto) throw new Error('No se pudo calcular la identidad del anexo ' + nombre + '.');
-        await medirEtapaDrive(etiqueta + ': guardar anexo ' + nombre, () =>
-          guardarArchivoDrive(carpetaId, nombre, blob, blob.type || 'image/jpeg', {
+        const nombreVersionado = nombre + '_' + sha256.slice(0, 16);
+        await medirEtapaDrive(etiqueta + ': guardar anexo ' + nombreVersionado, () =>
+          guardarArchivoDrive(carpetaId, nombreVersionado, blob, blob.type || 'image/jpeg', {
             idPericia: String(registro.id), componente: 'adjunto', idAdjunto, rol
           }, indice));
         let archivo = indice.find(item => item.appProperties?.idAdjunto === idAdjunto);
@@ -729,7 +730,7 @@
           archivo = encontrados[0];
           indice.push(archivo);
         }
-        return { archivoId: archivo.id, nombre: archivo.name || nombre, rol,
+        return { archivoId: archivo.id, nombre: archivo.name || nombreVersionado, rol,
           mimeType: blob.type || 'image/jpeg', tamano: blob.size, sha256, ...(extra || {}) };
       };
       const fotos = Array.isArray(registro.fotos) ? registro.fotos : [];
