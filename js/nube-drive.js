@@ -491,8 +491,8 @@
       ...(appProperties || {})
     };
     const tipoContenido = mimeType || blob.type || 'application/octet-stream';
-    // Las huellas se aplican a imágenes originales; los JSON conservan su actualización habitual.
-    const huella = tipoContenido.startsWith('image/') ? await calcularHuellaSHA256(blob) : '';
+    // La huella de todos los archivos permite omitir cargas idénticas, también para los JSON de cada pericia.
+    const huella = await calcularHuellaSHA256(blob);
     const nombreSeguro = escaparConsultaDrive(nombre || 'archivo');
     const carpetaSegura = escaparConsultaDrive(carpetaId);
     const consulta = "'" + carpetaSegura + "' in parents and name = '" + nombreSeguro + "' and trashed = false";
