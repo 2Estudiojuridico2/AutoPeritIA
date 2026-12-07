@@ -1284,9 +1284,8 @@
       mostrarEstado('Google Drive conectado. Se activará la sincronización automática con los dispositivos vinculados.');
       await medirEtapaDrive('Consultar respaldos existentes', () => listarRespaldos());
       iniciarSincronizacionAutomatica();
-      mostrarEstado('Google Drive vinculado. Sincronizando los dispositivos y preparando el respaldo integral de las pericias…');
+      mostrarEstado('Google Drive vinculado. Sincronizando los dispositivos vinculados…');
       await medirEtapaDrive('Sincronizar dispositivos vinculados', () => sincronizarConDrive(true));
-      await medirEtapaDrive('Crear respaldo integral y organizar pericias', () => subirRespaldo());
     } catch (error) {
       registrarEventoDiagnostico('Proceso de conexión', 'ERROR', error?.message || 'Error desconocido');
       mostrarEstado(error.message || 'No se pudo conectar Google Drive.', true);
@@ -1304,7 +1303,7 @@
     panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:9px;background:#172033;';
     panel.innerHTML = `
       <h3 style="margin:0 0 8px;">Respaldo en Google Drive institucional</h3>
-      <p style="font-size:.88rem;color:var(--muted);">Gestioná los respaldos de la cuenta institucional. Cada operación se abre por separado para mantener despejada la pantalla.</p>
+      <p style="font-size:.88rem;color:var(--muted);">La conexión activa la sincronización entre dispositivos. Los respaldos integrales se crean por separado desde la opción 2, cuando lo necesites.</p>
 
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>1. Conectar o configurar Google Drive</summary>
