@@ -707,33 +707,55 @@
       };
       registrosSellados.push(registro);
     }
-    const contenido = JSON.stringify({
+    const contenidoBase = {
       aplicacion: 'AutoPeritIA',
       tipo: 'estado-dispositivo',
       version: 1,
       dispositivoId,
-      actualizadoEn: new Date().toISOString(),
       cantidad: registrosSellados.length,
       eliminadas,
       informes: registrosSellados
+    };
+    const huellaContenido = await calcularHuellaSHA256(JSON.stringify(contenidoBase));
+    const contenido = JSON.stringify({
+      ...contenidoBase,
+      actualizadoEn: new Date().toISOString()
     });
     const carpetaJSONId = await buscarOCrearSubcarpeta(carpetaId, 'JSON');
     const consulta = "'" + carpetaJSONId + "' in parents and appProperties has { key='dispositivoId' and value='" +
       dispositivoId + "' } and trashed = false";
     const urlConsulta = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(consulta) +
-      '&pageSize=10&fields=files(id,name)';
+      '&pageSize=10&fields=files(id,name,appProperties)';
     const respuestaConsulta = await driveFetch(urlConsulta);
     const encontrados = (await respuestaConsulta.json()).files || [];
+    if (encontrados.length > 1) {
+      throw new Error('Hay varios estados de Drive asociados a este dispositivo. Se detuvo la publicación para evitar actualizar un archivo ambiguo.');
+    }
     const bytes = new TextEncoder().encode(contenido).length;
     let respuestaCarga;
     if (encontrados.length) {
-      const id = encontrados[0].id;
+      const archivoEstado = encontrados[0];
+      if (huellaContenido && archivoEstado.appProperties?.sha256 === huellaContenido) {
+        registrarEventoDiagnostico('Estado compartido sin cambios', 'OMITIDO',
+          'La huella SHA-256 coincide; no se volvió a transferir el estado completo.');
+        return true;
+      }
       respuestaCarga = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
-        encodeURIComponent(id) + '?uploadType=media', {
+        encodeURIComponent(archivoEstado.id) + '?uploadType=media', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json; charset=UTF-8' },
           body: contenido
         });
+      if (huellaContenido) {
+        await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivoEstado.id) +
+          '?fields=id,appProperties', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              appProperties: { ...(archivoEstado.appProperties || {}), sha256: huellaContenido }
+            })
+          });
+      }
     } else {
       const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
         method: 'POST',
@@ -746,7 +768,12 @@
           name: 'AutoPeritIA_Estado_' + dispositivoId + '.json',
           mimeType: 'application/json',
           parents: [carpetaJSONId],
-          appProperties: { aplicacion: 'AutoPeritIA', tipo: 'estado-dispositivo', dispositivoId }
+          appProperties: {
+            aplicacion: 'AutoPeritIA',
+            tipo: 'estado-dispositivo',
+            dispositivoId,
+            ...(huellaContenido ? { sha256: huellaContenido } : {})
+          }
         })
       });
       const urlCarga = inicio.headers.get('Location');
