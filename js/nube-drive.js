@@ -325,14 +325,30 @@
     return listarArchivosDrive(consulta, 'id,name,appProperties,modifiedTime,size');
   }
 
+  function esRegistroCompactoValido(registro) {
+    const referencia = registro?.referenciaDocumental;
+    return Boolean(
+      registro && typeof registro === 'object' && !Array.isArray(registro) &&
+      registro.id != null && String(registro.id).trim() &&
+      referencia && referencia.version === 1 &&
+      typeof referencia.archivoDatosId === 'string' && referencia.archivoDatosId &&
+      typeof referencia.huellaCompleta === 'string' && /^[a-f0-9]{64}$/i.test(referencia.huellaCompleta) &&
+      registro._integridad && typeof registro._integridad.huella === 'string'
+    );
+  }
+
   async function descargarEstadoDispositivo(archivo) {
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivo.id) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
-    if (!datos || datos.aplicacion !== 'AutoPeritIA' || !Array.isArray(datos.informes)) {
+    if (!datos || datos.aplicacion !== 'AutoPeritIA' || !Array.isArray(datos.informes) ||
+        ![1, 2].includes(Number(datos.version))) {
       throw new Error('El estado compartido de ' + (archivo.name || 'un dispositivo') + ' no tiene un formato válido.');
     }
+    const esCompacto = Number(datos.version) >= 2;
     if (typeof validarEstructuraRegistroPericia !== 'function' ||
-        !datos.informes.every(validarEstructuraRegistroPericia)) {
+        !datos.informes.every(registro => esCompacto
+          ? esRegistroCompactoValido(registro)
+          : validarEstructuraRegistroPericia(registro))) {
       throw new Error('El estado compartido contiene pericias con estructura inválida. No se modificó la base local.');
     }
     const verificados = [];
@@ -345,6 +361,33 @@
       }
     }
     return { ...datos, informes: verificados, eliminadas: Array.isArray(datos.eliminadas) ? datos.eliminadas : [] };
+  }
+
+  async function hidratarRegistroCompactoDrive(registroCompacto) {
+    const referencia = registroCompacto?.referenciaDocumental;
+    if (!referencia?.archivoDatosId) return registroCompacto;
+    const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
+      encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
+    const datos = JSON.parse(await respuesta.text());
+    const informes = Array.isArray(datos) ? datos : datos?.informes;
+    if (!Array.isArray(informes) || informes.length !== 1) {
+      throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no contiene un registro único.');
+    }
+    const registro = { ...informes[0] };
+    delete registro._integridad;
+    registro.identidadRegistro = registro.identidadRegistro || registroCompacto.identidadRegistro || '';
+    if (typeof validarEstructuraRegistroPericia !== 'function' ||
+        !validarEstructuraRegistroPericia(registro)) {
+      throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' está incompleto o tiene una estructura inválida.');
+    }
+    const huella = await calcularHuellaSHA256(JSON.stringify(registro));
+    if (!huella || huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()) {
+      throw new Error('Falló la verificación SHA-256 del documento asociado a la pericia ' + registroCompacto.id + '. No se incorporó.');
+    }
+    if (String(registro.id) !== String(registroCompacto.id)) {
+      throw new Error('El documento recuperado no corresponde al identificador de la pericia solicitada.');
+    }
+    return registro;
   }
 
   function escaparConsultaDrive(valor) {
