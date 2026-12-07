@@ -714,7 +714,7 @@
         const idAdjunto = await calcularHuellaSHA256(String(registro.id) + '|' + rol + '|' +
           String(extra?.fotoId ?? '') + '|' + String(extra?.indice ?? '') + '|' + sha256);
         if (!sha256 || !idAdjunto) throw new Error('No se pudo calcular la identidad del anexo ' + nombre + '.');
-        const nombreVersionado = nombre + '_' + sha256.slice(0, 16);
+        const nombreVersionado = nombre + '_' + sha256;
         await medirEtapaDrive(etiqueta + ': guardar anexo ' + nombreVersionado, () =>
           guardarArchivoDrive(carpetaId, nombreVersionado, blob, blob.type || 'image/jpeg', {
             idPericia: String(registro.id), componente: 'adjunto', idAdjunto, rol
