@@ -372,6 +372,10 @@
     if (!datos || datos.aplicacion !== 'AutoPeritIA' || ![1, 2].includes(Number(datos.versionRespaldo))) {
       throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no pertenece a un respaldo documental AutoPeritIA válido.');
     }
+    if (Number(datos.versionRespaldo) === 2 &&
+        String(datos.huellaCompleta || '').toLowerCase() !== String(referencia.huellaCompleta || '').toLowerCase()) {
+      throw new Error('La versión documental recuperada no coincide con la huella publicada para la pericia ' + registroCompacto.id + '.');
+    }
     const informes = datos.informes;
     if (!Array.isArray(informes) || informes.length !== 1) {
       throw new Error('El documento asociado a la pericia ' + registroCompacto.id + ' no contiene un registro único.');
@@ -678,7 +682,13 @@
   }
 
   async function archivarPericiasEnDrive(registros, carpetaRaizId) {
-    for (const registro of registros) {
+    for (const registroOriginal of registros) {
+      const registro = { ...registroOriginal };
+      delete registro._integridad;
+      registro.identidadRegistro = registro.identidadRegistro ||
+        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
+      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
+      if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
       const fecha = String(registro.fechaInformeInput || '');
@@ -753,14 +763,19 @@
       const manifiestoBlob = new Blob([JSON.stringify(manifiesto, null, 2)], { type: 'application/json' });
       const indiceCaso = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) + "' in parents and trashed = false",
         'id,name,mimeType,appProperties');
-      await guardarArchivoDrive(carpetaCasoId, 'Manifiesto_Adjuntos.json', manifiestoBlob, 'application/json', {
-        idPericia: String(registro.id), componente: 'manifiesto-adjuntos'
-      }, indiceCaso);
+      const huellaManifiesto = await calcularHuellaSHA256(manifiestoBlob);
+      if (!huellaManifiesto) throw new Error('No se pudo calcular la huella del manifiesto de anexos.');
+      await guardarArchivoDrive(carpetaCasoId, 'Manifiesto_Adjuntos_' + huellaManifiesto + '.json',
+        manifiestoBlob, 'application/json', {
+          idPericia: String(registro.id), componente: 'manifiesto-adjuntos', huellaManifiesto
+        }, indiceCaso);
       const manifiestos = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) +
         "' in parents and appProperties has { key='idPericia' and value='" +
-        escaparConsultaDrive(String(registro.id)) + "' } and trashed = false",
-        'id,name,mimeType,appProperties');
-      const archivoManifiesto = manifiestos.filter(item => item.appProperties?.componente === 'manifiesto-adjuntos');
+        escaparConsultaDrive(String(registro.id)) + "' } and appProperties has { key='huellaManifiesto' and value='" +
+        huellaManifiesto + "' } and trashed = false", 'id,name,mimeType,appProperties');
+      const archivoManifiesto = manifiestos.filter(item =>
+        item.appProperties?.componente === 'manifiesto-adjuntos' &&
+        item.appProperties?.huellaManifiesto === huellaManifiesto);
       if (archivoManifiesto.length !== 1 || !archivoManifiesto[0].id) {
         throw new Error('No se pudo identificar un manifiesto único de anexos para la pericia ' + registro.id + '.');
       }
@@ -778,14 +793,15 @@
       if (Object.prototype.hasOwnProperty.call(datosPericia, 'fondoPlanoDataUrl')) datosPericia.fondoPlanoDataUrl = '';
       datosPericia.referenciaAdjuntos = { version: 1, archivoManifiestoId: archivoManifiesto[0].id };
       const contenidoDatos = new Blob([JSON.stringify({
-        aplicacion: 'AutoPeritIA', versionRespaldo: 2,
+        aplicacion: 'AutoPeritIA', versionRespaldo: 2, huellaCompleta,
         creadoEn: String(registro.actualizadoEn || registro.fechaGuardado || ''),
         cantidad: 1, informes: [datosPericia]
       }, null, 2)], { type: 'application/json' });
-      await medirEtapaDrive(etiqueta + ': guardar Datos_Pericia.json sin binarios', () =>
-        guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia.json', contenidoDatos, 'application/json', {
-          idPericia: String(registro.id), componente: 'datos'
-        }, indiceCaso));
+      await medirEtapaDrive(etiqueta + ': guardar documento inmutable de datos sin binarios', () =>
+        guardarArchivoDrive(carpetaCasoId, 'Datos_Pericia_' + huellaCompleta + '.json',
+          contenidoDatos, 'application/json', {
+            idPericia: String(registro.id), componente: 'datos', huellaCompleta
+          }, indiceCaso));
     }
   }
 
@@ -804,31 +820,38 @@
       return mapa;
     };
     let indice = agruparPorPericia(archivosDatos);
-    const faltantes = registros.filter(registro => {
+    const preparados = [];
+    const faltantes = [];
+    for (const registroOriginal of registros) {
+      const registro = { ...registroOriginal };
+      delete registro._integridad;
+      registro.identidadRegistro = registro.identidadRegistro ||
+        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
+      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
+      if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
       const archivos = indice.get(String(registro.id)) || [];
-      if (archivos.length > 1) {
-        throw new Error('Hay varios documentos Datos_Pericia.json para la pericia ' + registro.id + '. Se detuvo la publicación para evitar una referencia ambigua.');
+      const coincidencias = archivos.filter(archivo =>
+        archivo.appProperties?.huellaCompleta === huellaCompleta);
+      if (coincidencias.length > 1) {
+        throw new Error('Hay varios documentos con la misma versión de la pericia ' + registro.id +
+          '. Se detuvo la publicación para evitar una referencia ambigua.');
       }
-      return archivos.length === 0;
-    });
+      preparados.push({ registro, huellaCompleta, archivo: coincidencias[0] || null });
+      if (!coincidencias.length) faltantes.push(registro);
+    }
     if (faltantes.length) {
       await archivarPericiasEnDrive(faltantes, carpetaId);
       archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
       indice = agruparPorPericia(archivosDatos);
     }
     const compactos = [];
-    for (const registroOriginal of registros) {
-      const archivos = indice.get(String(registroOriginal.id)) || [];
-      if (archivos.length !== 1 || !archivos[0].id) {
-        throw new Error('No se pudo localizar un documento único y verificable para la pericia ' + registroOriginal.id + '. No se publicó el estado compacto.');
-      }
-      const registro = { ...registroOriginal };
-      delete registro._integridad;
-      registro.identidadRegistro = registro.identidadRegistro ||
-        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
-      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
-      if (!huellaCompleta) {
-        throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
+    for (const preparado of preparados) {
+      const { registro, huellaCompleta } = preparado;
+      const coincidencias = (indice.get(String(registro.id)) || []).filter(archivo =>
+        archivo.appProperties?.huellaCompleta === huellaCompleta);
+      if (coincidencias.length !== 1 || !coincidencias[0].id) {
+        throw new Error('No se pudo localizar un documento único e inmutable para la versión actual de la pericia ' +
+          registro.id + '. No se publicó el estado compacto.');
       }
       const firmaCompleta = typeof obtenerFirmaPericia === 'function'
         ? obtenerFirmaPericia(registro)
@@ -846,7 +869,7 @@
       delete compacto.fondoPlanoDataUrl;
       compacto.referenciaDocumental = {
         version: 1,
-        archivoDatosId: archivos[0].id,
+        archivoDatosId: coincidencias[0].id,
         huellaCompleta
       };
       const huellaCompacta = await calcularHuellaSHA256(JSON.stringify(compacto));
