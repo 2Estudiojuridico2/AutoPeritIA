@@ -1554,60 +1554,76 @@
 
       let fusionados = Array.from(mapa.values());
       if (!db) throw new Error('La base local dejó de estar disponible durante la sincronización.');
-      const tx = db.transaction(['informes'], 'readwrite');
+      const tx = db.transaction(['informes', 'eliminaciones'], 'readwrite');
       await new Promise((resolve, reject) => {
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error || new Error('No se pudo confirmar la fusión local.'));
         tx.onabort = () => reject(tx.error || new Error('La fusión local fue cancelada.'));
         const store = tx.objectStore('informes');
+        const storeEliminaciones = tx.objectStore('eliminaciones');
         const consultaActual = store.getAll();
         consultaActual.onsuccess = () => {
-          const actuales = consultaActual.result || [];
-          const mapaFinal = new Map(fusionados.map(item => [String(item.id), item]));
+          const consultaEliminaciones = storeEliminaciones.getAll();
+          consultaEliminaciones.onsuccess = () => {
+            // Leer las marcas dentro de la misma transacción que confirma la fusión.
+            // Así una eliminación concurrente no puede ser vencida por un remoto antiguo.
+            eliminaciones = normalizarEliminaciones([
+              ...eliminaciones,
+              ...(consultaEliminaciones.result || [])
+            ]);
+            const actuales = consultaActual.result || [];
+            const mapaFinal = new Map(fusionados.map(item => [String(item.id), item]));
 
-          // Detectar eliminaciones ocurridas mientras la sincronización estaba leyendo Drive.
-          if (hayBorradosLegadosPendientes()) {
-            registrosLocales.forEach(anterior => {
-              const sigueExistiendo = actuales.some(actual =>
-                String(actual.id) === String(anterior.id) || mismaIdentidadPericia(actual, anterior)
-              );
-              if (!sigueExistiendo) {
-                const identidad = anterior.identidadRegistro ||
-                  obtenerIdentidadLegadaPericia(anterior) || String(anterior.id);
-                if (!eliminaciones.some(item => item.identidadRegistro === identidad)) {
-                  eliminaciones.push({
-                    id: String(anterior.id),
-                    identidadRegistro: identidad,
-                    eliminadoEn: Date.now()
-                  });
+            // Compatibilidad con eliminaciones históricas anteriores al almacén dedicado.
+            if (hayBorradosLegadosPendientes()) {
+              registrosLocales.forEach(anterior => {
+                const sigueExistiendo = actuales.some(actual =>
+                  String(actual.id) === String(anterior.id) || mismaIdentidadPericia(actual, anterior)
+                );
+                if (!sigueExistiendo) {
+                  const identidad = anterior.identidadRegistro ||
+                    obtenerIdentidadLegadaPericia(anterior) || String(anterior.id);
+                  if (!eliminaciones.some(item => item.identidadRegistro === identidad)) {
+                    eliminaciones.push({
+                      id: String(anterior.id),
+                      identidadRegistro: identidad,
+                      eliminadoEn: Date.now()
+                    });
+                  }
                 }
+              });
+              eliminaciones = normalizarEliminaciones(eliminaciones);
+            }
+
+            // Incorporar cambios locales producidos después de la lectura inicial.
+            // Ante igualdad temporal se conserva la versión local para evitar sobrescrituras.
+            actuales.forEach(actual => {
+              if (estaEliminado(actual)) return;
+              const claveActual = String(actual.id);
+              let candidato = mapaFinal.get(claveActual);
+              if (!candidato) {
+                candidato = Array.from(mapaFinal.values()).find(item => mismaIdentidadPericia(item, actual));
+              }
+              if (!candidato) {
+                mapaFinal.set(claveActual, actual);
+                return;
+              }
+              if (Number(actual.actualizadoEn || 0) >= Number(candidato.actualizadoEn || 0)) {
+                if (String(candidato.id) !== claveActual) mapaFinal.delete(String(candidato.id));
+                mapaFinal.set(claveActual, actual);
               }
             });
-          }
 
-          // Incorporar cambios locales producidos después de la lectura inicial.
-          // Ante igualdad temporal se conserva la versión local para evitar sobrescrituras.
-          actuales.forEach(actual => {
-            if (estaEliminado(actual)) return;
-            const claveActual = String(actual.id);
-            let candidato = mapaFinal.get(claveActual);
-            if (!candidato) {
-              candidato = Array.from(mapaFinal.values()).find(item => mismaIdentidadPericia(item, actual));
-            }
-            if (!candidato) {
-              mapaFinal.set(claveActual, actual);
-              return;
-            }
-            if (Number(actual.actualizadoEn || 0) >= Number(candidato.actualizadoEn || 0)) {
-              if (String(candidato.id) !== claveActual) mapaFinal.delete(String(candidato.id));
-              mapaFinal.set(claveActual, actual);
-            }
-          });
-
-          fusionados = Array.from(mapaFinal.values()).filter(item => !estaEliminado(item));
-          registrosLocalesBase = actuales.filter(item => !estaEliminado(item));
-          actuales.filter(estaEliminado).forEach(item => store.delete(item.id));
-          fusionados.forEach(item => store.put(item));
+            fusionados = Array.from(mapaFinal.values()).filter(item => !estaEliminado(item));
+            registrosLocalesBase = actuales.filter(item => !estaEliminado(item));
+            actuales.filter(estaEliminado).forEach(item => store.delete(item.id));
+            fusionados.forEach(item => store.put(item));
+            eliminaciones.forEach(marca => storeEliminaciones.put(marca));
+          };
+          consultaEliminaciones.onerror = () => {
+            try { tx.abort(); } catch (_) {}
+            reject(consultaEliminaciones.error || new Error('No se pudieron verificar las marcas de eliminación antes de confirmar la sincronización.'));
+          };
         };
         consultaActual.onerror = () => {
           try { tx.abort(); } catch (_) {}
