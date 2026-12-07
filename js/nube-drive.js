@@ -1291,6 +1291,17 @@
     }
   }
 
+  async function incorporarEliminacionesRemotasParaRestauracion() {
+    const carpetaId = await buscarOCrearCarpeta();
+    const archivosEstado = await listarEstadosDispositivos(carpetaId);
+    const eliminaciones = await leerEliminacionesLocales();
+    for (const archivoEstado of archivosEstado) {
+      const estado = await descargarEstadoDispositivo(archivoEstado);
+      eliminaciones.push(...estado.eliminadas);
+    }
+    await guardarEliminacionesLocales(normalizarEliminaciones(eliminaciones));
+  }
+
   async function restaurarRespaldo() {
     try {
       const selector = document.getElementById('selectorRespaldoDrivePeritIA');
@@ -1323,6 +1334,9 @@
           throw new Error('La cantidad declarada en el respaldo no coincide con los registros contenidos. El archivo podría estar incompleto.');
         }
       }
+      // La restauración consulta también las eliminaciones compartidas antes de importar.
+      // Así un respaldo histórico no puede reintroducir una identidad borrada en otro equipo.
+      await incorporarEliminacionesRemotasParaRestauracion();
       const archivoLocal = new File([JSON.stringify(registros)], archivo.name, { type: 'application/json' });
       importarBackupJSON({ target: { files: [archivoLocal], value: '' } });
       mostrarEstado('Respaldo descargado. Se inició la importación con las validaciones habituales de AutoPeritIA.');
@@ -1552,7 +1566,7 @@
           const mapaFinal = new Map(fusionados.map(item => [String(item.id), item]));
 
           // Detectar eliminaciones ocurridas mientras la sincronización estaba leyendo Drive.
-          if (localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1') {
+          if (hayBorradosLegadosPendientes()) {
             registrosLocales.forEach(anterior => {
               const sigueExistiendo = actuales.some(actual =>
                 String(actual.id) === String(anterior.id) || mismaIdentidadPericia(actual, anterior)
