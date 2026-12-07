@@ -970,10 +970,36 @@
     }
   }
 
+  async function listarDocumentosDatosPorPericias(registros) {
+    if (!Array.isArray(registros)) {
+      throw new Error('No se pudo preparar el inventario documental de las pericias.');
+    }
+    const ids = Array.from(new Set(registros.map(registro => {
+      const id = String(registro?.id ?? '').trim();
+      if (!id) throw new Error('No se puede consultar el documento de una pericia sin identificador.');
+      return id;
+    })));
+    if (!ids.length) return [];
+
+    // Consultar solo las versiones documentales de los expedientes que se van a publicar.
+    // La búsqueda global anterior recorría también todas las versiones históricas de otras pericias.
+    const archivos = [];
+    const tamanoLote = 20;
+    for (let i = 0; i < ids.length; i += tamanoLote) {
+      const lote = ids.slice(i, i + tamanoLote);
+      const porIdentidad = lote.map(id =>
+        "appProperties has { key='idPericia' and value='" + escaparConsultaDrive(id) + "' }"
+      );
+      const consulta = "appProperties has { key='aplicacion' and value='AutoPeritIA' } and " +
+        "appProperties has { key='componente' and value='datos' } and trashed = false and (" +
+        porIdentidad.join(' or ') + ")";
+      archivos.push(...await listarArchivosDrive(consulta, 'id,name,appProperties,parents'));
+    }
+    return archivos;
+  }
+
   async function crearRegistrosCompactosDrive(registros, carpetaId) {
-    const consultaDatos = "appProperties has { key='aplicacion' and value='AutoPeritIA' } and " +
-      "appProperties has { key='componente' and value='datos' } and trashed = false";
-    let archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
+    let archivosDatos = await listarDocumentosDatosPorPericias(registros);
     const agruparPorPericia = archivos => {
       const mapa = new Map();
       archivos.forEach(archivo => {
@@ -1010,7 +1036,12 @@
     }
     if (faltantes.length) {
       await archivarPericiasEnDrive(faltantes, carpetaId, huellasFaltantes);
-      archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
+      const idsReconsultados = new Set(faltantes.map(registro => String(registro.id)));
+      const archivosReconsultados = await listarDocumentosDatosPorPericias(faltantes);
+      archivosDatos = archivosDatos.filter(archivo =>
+        !idsReconsultados.has(String(archivo.appProperties?.idPericia || ''))
+      );
+      archivosDatos.push(...archivosReconsultados);
       indice = agruparPorPericia(archivosDatos);
     }
     const compactos = [];
@@ -1308,13 +1339,29 @@
     }
   }
 
+  async function descargarEliminacionesEstadoDispositivo(archivo) {
+    const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
+      encodeURIComponent(archivo.id) + '?alt=media');
+    const datos = JSON.parse(await respuesta.text());
+    if (!datos || datos.aplicacion !== 'AutoPeritIA' || !Array.isArray(datos.informes) ||
+        ![1, 2].includes(Number(datos.version))) {
+      throw new Error('El estado compartido de ' + (archivo.name || 'un dispositivo') + ' no tiene un formato válido.');
+    }
+    // En esta ruta solo interesan los tombstones. No se recalcula SHA-256 de cada pericia
+    // porque la restauración descargará y verificará el respaldo documental por separado.
+    const eliminadas = datos.eliminadas == null && Number(datos.version) === 1
+      ? []
+      : normalizarEliminaciones(datos.eliminadas);
+    return eliminadas;
+  }
+
   async function incorporarEliminacionesRemotasParaRestauracion() {
     const carpetaId = await buscarOCrearCarpeta();
     const archivosEstado = await listarEstadosDispositivos(carpetaId);
     const eliminaciones = await leerEliminacionesLocales();
     for (const archivoEstado of archivosEstado) {
-      const estado = await descargarEstadoDispositivo(archivoEstado);
-      eliminaciones.push(...estado.eliminadas);
+      const eliminacionesRemotas = await descargarEliminacionesEstadoDispositivo(archivoEstado);
+      eliminaciones.push(...eliminacionesRemotas);
     }
     await guardarEliminacionesLocales(normalizarEliminaciones(eliminaciones));
   }
