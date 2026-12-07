@@ -730,30 +730,88 @@
     }
   }
 
-  async function publicarEstadoDispositivo(registros, carpetaId, eliminaciones) {
-    const dispositivoId = obtenerIdDispositivo();
-    const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : leerEliminacionesLocales();
-    const registrosSellados = [];
+  async function crearRegistrosCompactosDrive(registros, carpetaId) {
+    const consultaDatos = "appProperties has { key='aplicacion' and value='AutoPeritIA' } and " +
+      "appProperties has { key='componente' and value='datos' } and trashed = false";
+    let archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
+    const agruparPorPericia = archivos => {
+      const mapa = new Map();
+      archivos.forEach(archivo => {
+        const id = String(archivo.appProperties?.idPericia || '');
+        if (!id) return;
+        if (!mapa.has(id)) mapa.set(id, []);
+        mapa.get(id).push(archivo);
+      });
+      return mapa;
+    };
+    let indice = agruparPorPericia(archivosDatos);
+    const faltantes = registros.filter(registro => {
+      const archivos = indice.get(String(registro.id)) || [];
+      if (archivos.length > 1) {
+        throw new Error('Hay varios documentos Datos_Pericia.json para la pericia ' + registro.id + '. Se detuvo la publicación para evitar una referencia ambigua.');
+      }
+      return archivos.length === 0;
+    });
+    if (faltantes.length) {
+      await archivarPericiasEnDrive(faltantes, carpetaId);
+      archivosDatos = await listarArchivosDrive(consultaDatos, 'id,name,appProperties,parents');
+      indice = agruparPorPericia(archivosDatos);
+    }
+    const compactos = [];
     for (const registroOriginal of registros) {
+      const archivos = indice.get(String(registroOriginal.id)) || [];
+      if (archivos.length !== 1 || !archivos[0].id) {
+        throw new Error('No se pudo localizar un documento único y verificable para la pericia ' + registroOriginal.id + '. No se publicó el estado compacto.');
+      }
       const registro = { ...registroOriginal };
       delete registro._integridad;
       registro.identidadRegistro = registro.identidadRegistro ||
         (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
-      const huella = await calcularHuellaSHA256(JSON.stringify(registro));
-      registro._integridad = {
+      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
+      if (!huellaCompleta) {
+        throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
+      }
+      const firmaCompleta = typeof obtenerFirmaPericia === 'function'
+        ? obtenerFirmaPericia(registro)
+        : '';
+      const compacto = { ...registro, _firmaPericiaCompleta: firmaCompleta };
+      if (Array.isArray(compacto.fotos)) {
+        compacto.fotos = compacto.fotos.map(foto => {
+          const metadatos = { ...(foto || {}) };
+          delete metadatos.dataUrl;
+          delete metadatos.dataUrlOriginal;
+          return metadatos;
+        });
+      }
+      delete compacto.croquisFijadoDataUrl;
+      delete compacto.fondoPlanoDataUrl;
+      compacto.referenciaDocumental = {
+        version: 1,
+        archivoDatosId: archivos[0].id,
+        huellaCompleta
+      };
+      const huellaCompacta = await calcularHuellaSHA256(JSON.stringify(compacto));
+      compacto._integridad = {
         version: 1,
         algoritmo: 'SHA-256',
-        huella,
-        registroId: String(registro.id),
-        identidadRegistro: String(registro.identidadRegistro || ''),
-        claveExpediente: obtenerClaveNaturalPericia(registro)
+        huella: huellaCompacta,
+        registroId: String(compacto.id),
+        identidadRegistro: String(compacto.identidadRegistro || ''),
+        claveExpediente: obtenerClaveNaturalPericia(compacto)
       };
-      registrosSellados.push(registro);
+      compactos.push(compacto);
     }
+    return compactos;
+  }
+
+  async function publicarEstadoDispositivo(registros, carpetaId, eliminaciones) {
+    const dispositivoId = obtenerIdDispositivo();
+    const eliminadas = Array.isArray(eliminaciones) ? eliminaciones : leerEliminacionesLocales();
+    const registrosSellados = await crearRegistrosCompactosDrive(registros, carpetaId);
     const contenidoBase = {
       aplicacion: 'AutoPeritIA',
       tipo: 'estado-dispositivo',
-      version: 1,
+      version: 2,
       dispositivoId,
       cantidad: registrosSellados.length,
       eliminadas,
