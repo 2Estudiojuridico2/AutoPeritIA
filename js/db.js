@@ -270,8 +270,32 @@ requestDB.onupgradeneeded = (e) => {
     db.createObjectStore("eliminaciones", { keyPath: "identidadRegistro" });
   }
 };
+requestDB.onblocked = () => {
+  const texto = document.getElementById('syncTexto');
+  const punto = document.getElementById('syncDot');
+  if (texto) texto.textContent = 'Cerrá otras pestañas de AutoPeritIA para actualizar la base local';
+  if (punto) punto.className = 'dot warn';
+  console.warn('La apertura de IndexedDB está bloqueada por otra conexión de una versión anterior.');
+};
+requestDB.onerror = () => {
+  const texto = document.getElementById('syncTexto');
+  const punto = document.getElementById('syncDot');
+  if (texto) texto.textContent = 'No se pudo abrir la base de datos local';
+  if (punto) punto.className = 'dot warn';
+  console.error('No se pudo abrir IndexedDB:', requestDB.error);
+};
 requestDB.onsuccess = (e) => {
-  db = e.target.result;
+  const conexion = e.target.result;
+  db = conexion;
+  conexion.onversionchange = () => {
+    conexion.close();
+    if (db === conexion) db = null;
+    const texto = document.getElementById('syncTexto');
+    const punto = document.getElementById('syncDot');
+    if (texto) texto.textContent = 'La base local se actualizó. Recargá AutoPeritIA para continuar';
+    if (punto) punto.className = 'dot warn';
+  };
+  actualizarEstadoSyncUI();
   actualizarContadorBD();
   sincronizarAhora(true);
 };
