@@ -1240,23 +1240,21 @@
         nuevasEliminaciones || localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1';
       if (necesitaPublicar) {
         mostrarEstado('Fusión local confirmada: ' + incorporados + ' nuevas, ' + actualizados +
-          ' actualizadas, ' + conflictos + ' conflictos preservados. Publicando el estado de este dispositivo…');
-        await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
-        localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
+          ' actualizadas, ' + conflictos + ' conflictos preservados. Preparando los documentos de las pericias…');
         const registrosParaArchivar = !estadoPropio ? fusionadosActivos : fusionadosActivos.filter(registro =>
           !remotos.some(remoto =>
             (String(remoto.id) === String(registro.id) || mismaIdentidadPericia(remoto, registro)) &&
             Number(remoto.actualizadoEn || 0) >= Number(registro.actualizadoEn || 0)
           )
         );
+        // Los documentos deben quedar disponibles antes de publicar el estado compartido.
+        // Esto prepara la transición futura a estados livianos con referencias documentales.
         if (registrosParaArchivar.length) {
-          try {
-            await archivarPericiasEnDrive(registrosParaArchivar, carpetaId);
-          } catch (errorArchivo) {
-            mostrarEstado('La sincronización compartida se actualizó, pero quedó pendiente el archivo organizado de una o más pericias: ' +
-              (errorArchivo?.message || 'error al guardar anexos.'), true);
-          }
+          await archivarPericiasEnDrive(registrosParaArchivar, carpetaId);
         }
+        mostrarEstado('Documentos preparados. Publicando el estado compartido de este dispositivo…');
+        await publicarEstadoDispositivo(fusionadosActivos, carpetaId, eliminacionesActivas);
+        localStorage.removeItem(CLAVE_DETECTAR_BORRADOS);
       }
       if (!silencioso) {
         mostrarEstado('Sincronización completada. Nuevas: ' + incorporados +
