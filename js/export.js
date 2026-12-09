@@ -30,8 +30,13 @@ function recalcularLayoutFotos() {
   recalcularFojasTotales();
 }
 
+function obtenerTextoInformeParaExportar() {
+  if (typeof obtenerTextoInformePlano === 'function') return obtenerTextoInformePlano();
+  return document.getElementById('resultadoInforme')?.innerText || '';
+}
+
 function recalcularFojasTotales() {
-  const texto = document.getElementById('resultadoInforme')?.innerText || '';
+  const texto = obtenerTextoInformeParaExportar();
   const lineasEstimadas = texto.split('\n').reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / 72)), 0);
 
   // Solo se computan los anexos seleccionados para la elevación e impresión conjunta.
@@ -584,7 +589,7 @@ function generarHeaderHTML() {
 function construirHTMLCuerpoInforme(textoInforme) {
   const texto = typeof textoInforme === 'string'
     ? textoInforme
-    : document.getElementById('resultadoInforme').innerText;
+    : obtenerTextoInformeParaExportar();
   const tpls = getTemplates();
   const headerHTML = generarHeaderHTML();
   const firmaHTML = escapeHTML(tpls.firma).split('\n').map((l, i) => i === 0 ? `<b>${l}</b>` : l).join('<br>');
@@ -804,7 +809,7 @@ function envolverEnMHTML(htmlBody, imagenesArr) {
 }
 
 function descargarWordSoloInforme() {
-  const texto = document.getElementById('resultadoInforme').innerText;
+  const texto = obtenerTextoInformeParaExportar();
   if (!texto || texto.startsWith('Completá los datos')) return alert('Primero redactá el informe.');
   const htmlInforme = construirHTMLCuerpoInforme();
   const docSource = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>@page SectionInforme { size: 21.0cm 29.7cm; margin: 4.0cm 1.0cm 2.0cm 3.0cm; } div.SectionInforme { page: SectionInforme; } body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.5; color: #000; }</style></head><body><div class="SectionInforme">${htmlInforme}</div></body></html>`;
@@ -818,7 +823,7 @@ function descargarWordSoloInforme() {
 
 
 function imprimirInformeSolo() {
-  const texto = document.getElementById('resultadoInforme')?.innerText || '';
+  const texto = obtenerTextoInformeParaExportar();
   if (!texto.trim() || texto.startsWith('Completá los datos')) {
     alert('Primero redactá el informe.');
     return;
@@ -1010,7 +1015,7 @@ function descargarWordElevacion() {
 }
 
 function imprimirPDFCompleto() {
-  const texto = document.getElementById('resultadoInforme').innerText;
+  const texto = obtenerTextoInformeParaExportar();
   if (!texto || texto.startsWith('Completá los datos')) return alert('Primero redactá el informe.');
   const cuerpoHTML = construirHTMLCuerpoInforme();
   const opcionesDocumentales = obtenerSeleccionDocumentalElevacion();
