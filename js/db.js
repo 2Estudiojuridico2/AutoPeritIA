@@ -16,6 +16,49 @@ function generarIdentificadorPericia() {
   return 'peritia-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
 }
 
+function obtenerTextoInformePlano(elemento = document.getElementById('resultadoInforme')) {
+  if (!elemento) return '';
+  const bloques = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DD', 'DIV', 'DL', 'DT',
+    'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3',
+    'H4', 'H5', 'H6', 'HEADER', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE',
+    'SECTION', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL'
+  ]);
+
+  let texto = '';
+  const recorrerHijos = contenedor => {
+    const hijos = Array.from(contenedor.childNodes || []);
+    hijos.forEach((nodo, indice) => {
+      if (nodo.nodeType === 3) {
+        texto += nodo.nodeValue || '';
+        return;
+      }
+      if (nodo.nodeType !== 1) return;
+      if (nodo.tagName === 'BR') {
+        texto += '\\n';
+        return;
+      }
+
+      const esBloque = bloques.has(nodo.tagName);
+      if (esBloque && texto && !texto.endsWith('\\n')) texto += '\\n';
+      recorrerHijos(nodo);
+
+      const siguiente = hijos.slice(indice + 1).find(item =>
+        item.nodeType === 3 ? Boolean(item.nodeValue) : item.nodeType === 1
+      );
+      if (esBloque && siguiente && !texto.endsWith('\\n')) texto += '\\n';
+    });
+  };
+
+  recorrerHijos(elemento);
+  return texto.replace(/\\r\\n?/g, '\\n').replace(/^\\n|\\n$/g, '');
+}
+
+function establecerTextoInformePlano(texto, elemento = document.getElementById('resultadoInforme')) {
+  if (!elemento) return;
+  elemento.textContent = String(texto ?? '').replace(/\\r\\n?/g, '\\n');
+}
+
 function normalizarIdentificadorPericia(valor) {
   return String(valor ?? '')
     .trim()
@@ -509,7 +552,7 @@ async function guardarEnBD(silencioso = false) {
     ocularDetalle: document.getElementById('ocularDetalle').value,
     vehiculosList: vehiculosList,
     notasExtra: document.getElementById('notasExtra').value,
-    textoFinal: document.getElementById('resultadoInforme').innerText,
+    textoFinal: obtenerTextoInformePlano(),
     fotos: fotosAnexo,
     croquisElementos: elementosCroquis,
     croquisCondicion: document.getElementById('croquisCondicion').value,
@@ -728,7 +771,7 @@ function cargarDesdeBD(id, mantenerTab = false) {
     renderizarVehiculos();
 
     establecerValor('notasExtra', r.notasExtra);
-    document.getElementById('resultadoInforme').innerText = r.textoFinal ?? '';
+    establecerTextoInformePlano(r.textoFinal ?? '');
     textoEditadoManualmente = false;
 
     fotosAnexo = Array.isArray(r.fotos) ? r.fotos : [];
