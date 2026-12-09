@@ -35,28 +35,28 @@ function obtenerTextoInformePlano(elemento = document.getElementById('resultadoI
       }
       if (nodo.nodeType !== 1) return;
       if (nodo.tagName === 'BR') {
-        texto += '\\n';
+        texto += '\n';
         return;
       }
 
       const esBloque = bloques.has(nodo.tagName);
-      if (esBloque && texto && !texto.endsWith('\\n')) texto += '\\n';
+      if (esBloque && texto && !texto.endsWith('\n')) texto += '\n';
       recorrerHijos(nodo);
 
       const siguiente = hijos.slice(indice + 1).find(item =>
         item.nodeType === 3 ? Boolean(item.nodeValue) : item.nodeType === 1
       );
-      if (esBloque && siguiente && !texto.endsWith('\\n')) texto += '\\n';
+      if (esBloque && siguiente && !texto.endsWith('\n')) texto += '\n';
     });
   };
 
   recorrerHijos(elemento);
-  return texto.replace(/\\r\\n?/g, '\\n').replace(/^\\n|\\n$/g, '');
+  return texto.replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '');
 }
 
 function establecerTextoInformePlano(texto, elemento = document.getElementById('resultadoInforme')) {
   if (!elemento) return;
-  elemento.textContent = String(texto ?? '').replace(/\\r\\n?/g, '\\n');
+  elemento.textContent = String(texto ?? '').replace(/\r\n?/g, '\n');
 }
 
 function normalizarIdentificadorPericia(valor) {
