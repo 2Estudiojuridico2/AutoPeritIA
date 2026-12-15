@@ -1289,10 +1289,27 @@ function importarBackupJSON(event) {
   reader.onload = async (e) => {
     let datos;
     let esTransferenciaDispositivos = false;
+    let esTransferenciaCampo = false;
     let eliminacionesTransferidas = [];
     try {
       datos = JSON.parse(e.target.result);
       if (!Array.isArray(datos) && datos && typeof datos === 'object' &&
+          datos.aplicacion === 'AutoPeritIA-Campo' &&
+          datos.tipo === 'transferencia-campo' &&
+          Number(datos.version) === 1 &&
+          Array.isArray(datos.informes)) {
+        if (datos.cantidad != null && Number(datos.cantidad) !== datos.informes.length) {
+          throw new Error('La cantidad declarada no coincide con los registros de Campo.');
+        }
+        if (datos.catalogo != null &&
+            (typeof datos.catalogo !== 'object' || Array.isArray(datos.catalogo) ||
+             (datos.catalogo.id != null && typeof datos.catalogo.id !== 'string') ||
+             (datos.catalogo.version != null && typeof datos.catalogo.version !== 'string'))) {
+          throw new Error('Los metadatos del catálogo de Campo no tienen un formato válido.');
+        }
+        datos = datos.informes;
+        esTransferenciaCampo = true;
+      } else if (!Array.isArray(datos) && datos && typeof datos === 'object' &&
           datos.aplicacion === 'AutoPeritIA' &&
           datos.tipo === 'transferencia-dispositivos' &&
           Number(datos.version) === 1 &&
@@ -1513,7 +1530,7 @@ function importarBackupJSON(event) {
         actualizarContadorBD();
         renderizarBD();
         notificarCambioBaseLocal('importacion');
-        alert((esTransferenciaDispositivos ? 'Transferencia procesada: ' : 'Respaldo procesado: ') +
+        alert((esTransferenciaDispositivos || esTransferenciaCampo ? 'Transferencia procesada: ' : 'Respaldo procesado: ') +
           importados + ' nuevos, ' + actualizados + ' actualizados y ' + conflictos +
           ' conflictos conservados como copias separadas. Integridad verificada: ' +
           registrosVerificados + '. Respaldos heredados sin sello: ' + registrosHeredados +
