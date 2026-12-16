@@ -133,6 +133,23 @@ service cloud.firestore {
           && request.resource.data.email == resource.data.email
           && validOptionalIdentifier(request.resource.data));
 
+      match /activity/{eventId} {
+        allow create: if owns(uid)
+          && request.auth.token.email_verified == true
+          && request.resource.data.keys().hasOnly([
+            'action', 'deviceClass', 'browserFamily', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'action', 'deviceClass', 'browserFamily', 'createdAt'
+          ])
+          && request.resource.data.action in ['sign_in', 'sign_out']
+          && request.resource.data.deviceClass in ['mobile', 'tablet', 'desktop']
+          && request.resource.data.browserFamily in ['chrome', 'edge', 'firefox', 'safari', 'other']
+          && request.resource.data.createdAt is timestamp;
+        allow read: if isAdmin();
+        allow update, delete: if false;
+      }
+
       allow delete: if isAdmin();
     }
 
