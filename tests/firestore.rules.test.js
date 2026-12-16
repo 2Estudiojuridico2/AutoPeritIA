@@ -364,13 +364,13 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
 
 test('la exportación CSV neutraliza fórmulas y conserva texto ordinario', async () => {
   const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
-  const source = html.match(/function csvCell\\(value\\) \\{[\\s\\S]*?\\n  \\}/)?.[0];
+  const source = html.match(/function csvCell\(value\) \{[\s\S]*?\n  \}/)?.[0];
   assert.ok(source, 'Debe existir la función csvCell');
   const csvCell = runInNewContext('(' + source + ')');
 
   assert.equal(csvCell('=1+1'), "\"'=1+1\"");
   assert.equal(csvCell('  @SUM(A1:A2)'), "\"'  @SUM(A1:A2)\"");
-  assert.equal(csvCell('\\t=2+2'), "\"'\\t=2+2\"");
+  assert.equal(csvCell('\t=2+2'), "\"'\t=2+2\"");
   assert.equal(csvCell('texto "normal"'), "\"texto \"\"normal\"\"\"");
   assert.equal(csvCell('Lionel Zurita'), "\"Lionel Zurita\"");
 });
