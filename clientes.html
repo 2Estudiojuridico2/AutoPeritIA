@@ -80,7 +80,7 @@
 <script type="module">
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
-  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy, limit, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
   // Pegá aquí la configuración WEB de Firebase del proyecto AutoPeritIA-Clientes.
   // Estos datos identifican el proyecto; nunca pegues claves privadas ni archivos de cuenta de servicio.
@@ -312,7 +312,7 @@
     if (!adminActive) return;
     const target = $('auditList'); target.textContent = 'Cargando bitácora…';
     try {
-      const snapshot = await getDocs(query(collection(db,'adminAudit'),orderBy('createdAt','desc'),limit(50)));
+      const snapshot = await getDocs(query(collectionGroup(db,'events'),orderBy('createdAt','desc'),limit(50)));
       target.replaceChildren();
       if (snapshot.empty) { target.textContent = 'Todavía no hay decisiones administrativas registradas.'; return; }
       snapshot.forEach(item => {
@@ -334,8 +334,17 @@
     button.disabled = true;
     try {
       const batch = writeBatch(db);
+      const eventId = crypto.randomUUID();
       batch.update(doc(db,'users',uid),{status,updatedAt:serverTimestamp()});
-      batch.set(doc(db,'adminAudit',crypto.randomUUID()),{
+      batch.set(doc(db,'adminAudit',uid),{
+        actorUid:currentUser.uid,
+        targetUid:uid,
+        eventId,
+        previousStatus,
+        newStatus:status,
+        createdAt:serverTimestamp()
+      });
+      batch.set(doc(db,'adminAudit',uid,'events',eventId),{
         actorUid:currentUser.uid,
         targetUid:uid,
         action:'user_status_changed',
