@@ -168,8 +168,8 @@
     event.preventDefault();
     if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
     try {
-      await signInWithEmailAndPassword(auth,$('loginEmail').value.trim().toLowerCase(),$('loginPassword').value);
-      await recordActivity('sign_in');
+      const credential = await signInWithEmailAndPassword(auth,$('loginEmail').value.trim().toLowerCase(),$('loginPassword').value);
+      if (credential.user.emailVerified) await recordActivity('sign_in',credential.user);
     } catch (error) { message(errorText(error),'bad'); }
   });
 
@@ -286,11 +286,11 @@
     return 'other';
   }
 
-  async function recordActivity(action) {
-    if (!currentUser || !db || !['sign_in','sign_out'].includes(action)) return;
+  async function recordActivity(action,user=currentUser) {
+    if (!user || !db || !['sign_in','sign_out'].includes(action)) return;
     try {
       const eventId = crypto.randomUUID();
-      await setDoc(doc(db,'users',currentUser.uid,'activity',eventId), {
+      await setDoc(doc(db,'users',user.uid,'activity',eventId), {
         action,
         deviceClass: coarseDeviceClass(),
         browserFamily: coarseBrowserFamily(),
