@@ -324,9 +324,9 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /id="exportUsers"/);
   assert.match(html, /id="exportAudit"/);
   assert.match(html, /function csvCell\(value\)/);
-  assert.match(html, /const dangerous =/);
-  assert.match(html, /const safe = dangerous \\?/);
-  assert.match(html, /safe\\.replace/);
+  assert.match(html, /const dangerous = \/\^\[\\t\\r\]\/\.test\(text\) \|\| \/\^\\s\*\[=\+\\-@\]\/\.test\(text\)/);
+  assert.match(html, /const safe = dangerous \?/);
+  assert.match(html, /safe\.replace/);
   assert.match(html, /function downloadCsv\(filename,headers,rows\)/);
   assert.match(html, /const csv =/);
   assert.match(html, /function exportUsersCsv\(\)/);
