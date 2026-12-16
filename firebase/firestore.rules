@@ -198,6 +198,12 @@ service cloud.firestore {
       }
     }
 
+    // Collection-group reads for the administrator's immutable event history.
+    // The nested path remains private to active administrators.
+    match /{path=**}/events/{eventId} {
+      allow read: if isAdmin();
+    }
+
     // Plans and quotas are administrator-controlled, never client-editable.
     match /accountPlans/{uid} {
       allow read: if owns(uid) || isAdmin();
