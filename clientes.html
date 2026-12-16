@@ -272,7 +272,8 @@
   async function doLogout() { await signOut(auth); message('Sesión cerrada.', 'good'); }
   $('logoutProfile').addEventListener('click',doLogout);
   $('logoutAccount').addEventListener('click',doLogout);
-  $('refreshUsers').addEventListener('click',loadUsers);\n  $('refreshAudit').addEventListener('click',loadAudit);
+  $('refreshUsers').addEventListener('click',loadUsers);
+  $('refreshAudit').addEventListener('click',loadAudit);
 
   async function loadUsers() {
     if (!adminActive) return;
