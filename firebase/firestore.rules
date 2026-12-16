@@ -94,16 +94,21 @@ service cloud.firestore {
 
       // Customers may edit only their basic identity fields and optional
       // identifier. Username, email, UID and approval status are immutable.
-      allow update: if isAdmin() || (owns(uid)
-        && request.auth.token.email_verified == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'identifierType', 'identifierValue', 'updatedAt'
-        ])
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.username == resource.data.username
-        && request.resource.data.status == resource.data.status
-        && request.resource.data.email == resource.data.email
-        && validOptionalIdentifier(request.resource.data));
+      // Administrators may change account status only through the audited
+      // status-transition batch; identity fields remain immutable here too.
+      allow update: if (isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['pending', 'approved', 'suspended', 'rejected'])
+        || (owns(uid)
+          && request.auth.token.email_verified == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'identifierType', 'identifierValue', 'updatedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.username == resource.data.username
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.email == resource.data.email
+          && validOptionalIdentifier(request.resource.data));
 
       allow delete: if isAdmin();
     }
@@ -135,6 +140,10 @@ service cloud.firestore {
         && request.resource.data.action == 'user_status_changed'
         && request.resource.data.previousStatus in ['pending', 'approved', 'suspended', 'rejected']
         && request.resource.data.newStatus in ['pending', 'approved', 'suspended', 'rejected']
+        && request.resource.data.previousStatus != request.resource.data.newStatus
+        && exists(userPath(request.resource.data.targetUid))
+        && get(userPath(request.resource.data.targetUid)).data.status == request.resource.data.previousStatus
+        && getAfter(userPath(request.resource.data.targetUid)).data.status == request.resource.data.newStatus
         && request.resource.data.createdAt is timestamp;
       allow update, delete: if false;
     }
