@@ -213,19 +213,27 @@
     currentUser = user;
     hideAllPrivate();
     show('authArea',!user);
+    show('checkVerification',false);
     if (!user) return;
     await reload(user);
     if (!user.emailVerified) {
       show('accountArea',true);
       $('accountSummary').textContent = user.email || '';
-      $('accountState').textContent = 'Correo pendiente de verificación. Revisá tu bandeja de entrada y correo no deseado. Luego cerrá sesión e ingresá nuevamente.';
+      $('accountState').textContent = 'Correo pendiente de verificación. Revisá tu bandeja de entrada. Cuando abras el enlace, volvé a esta pestaña y pulsá «Ya verifiqué mi correo».';
       $('accountState').className = 'status warn';
+      show('checkVerification',true);
       return;
     }
     const profileSnap = await getDoc(doc(db,'users',user.uid));
     if (!profileSnap.exists()) {
       show('profileArea',true);
       $('profileEmail').textContent = user.email || '';
+      if (pendingProfileDraft) {
+        $('profileName').value = pendingProfileDraft.name;
+        $('profileUsername').value = pendingProfileDraft.username;
+        $('profileIdentifierType').value = pendingProfileDraft.type;
+        $('profileIdentifierValue').value = pendingProfileDraft.value;
+      }
       return;
     }
     currentProfile = profileSnap.data();
