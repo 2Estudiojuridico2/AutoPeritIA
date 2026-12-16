@@ -462,3 +462,53 @@ test('la actividad de acceso es propia, append-only y solo la administra puede l
     action: 'sign_out'
   }));
 });
+
+test('los planes son legibles solo por su titular y administrables únicamente por el administrador activo', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'accountPlans', 'cliente-a'), {
+      plan: 'inicial',
+      status: 'active',
+      updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'roles', 'admin-planes'), {
+      role: 'admin',
+      active: true
+    });
+  });
+
+  const clientA = env.authenticatedContext('cliente-a', {
+    email: 'a@example.test',
+    email_verified: true
+  }).firestore();
+  const clientB = env.authenticatedContext('cliente-b', {
+    email: 'b@example.test',
+    email_verified: true
+  }).firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+  const admin = env.authenticatedContext('admin-planes', {
+    email: 'admin@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(getDoc(doc(clientA, 'accountPlans', 'cliente-a')));
+  await assertFails(getDoc(doc(clientB, 'accountPlans', 'cliente-a')));
+  await assertFails(getDoc(doc(anonymous, 'accountPlans', 'cliente-a')));
+  await assertFails(setDoc(doc(clientA, 'accountPlans', 'cliente-a'), {
+    plan: 'ilimitado',
+    status: 'active'
+  }));
+  await assertFails(setDoc(doc(clientA, 'accountPlans', 'cliente-b'), {
+    plan: 'ilimitado',
+    status: 'active'
+  }));
+  await assertSucceeds(updateDoc(doc(admin, 'accountPlans', 'cliente-a'), {
+    plan: 'profesional',
+    updatedAt: new Date()
+  }));
+  await assertSucceeds(setDoc(doc(admin, 'accountPlans', 'cliente-b'), {
+    plan: 'inicial',
+    status: 'active',
+    updatedAt: new Date()
+  }));
+});
