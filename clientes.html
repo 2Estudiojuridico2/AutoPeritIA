@@ -79,6 +79,13 @@
     <p id="userSummary" class="muted" aria-live="polite">Todavía no se cargaron cuentas.</p>
     <div id="usersList" class="user-list"></div>
     <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><button id="refreshAudit" class="secondary">Actualizar bitácora</button></div>
+    <div class="row" style="margin:12px 0">
+      <input id="auditSearch" type="search" placeholder="Buscar por cuenta o administrador (UID)" aria-label="Buscar en bitácora">
+      <select id="auditStatusFilter" aria-label="Filtrar decisiones por estado">
+        <option value="all">Todos los estados</option><option value="pending">Pendiente</option><option value="approved">Aprobada</option><option value="suspended">Suspendida</option><option value="rejected">Rechazada</option>
+      </select>
+    </div>
+    <p id="auditSummary" class="muted" aria-live="polite">Todavía no se cargó la bitácora.</p>
     <div id="auditList" class="user-list"></div>
   </section>
   <footer>Las contraseñas son gestionadas por Firebase Authentication y nunca se guardan en Firestore. No se almacenan fotografías ni documentos periciales en este módulo.</footer>
@@ -100,7 +107,7 @@
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [];
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [];
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -308,8 +315,9 @@
     }
   }
 
-  async function loadUserActivity(uid,target) {
+  async function loadUserActivity(uid,target,lastLoginTarget) {
     target.textContent = 'Cargando actividad reciente…';
+    if (lastLoginTarget) lastLoginTarget.textContent = 'Último ingreso registrado: consultando…';
     try {
       const snapshot = await getDocs(query(
         collection(db,'users',uid,'activity'),
@@ -317,6 +325,11 @@
         limit(5)
       ));
       target.replaceChildren();
+      const latestLogin = snapshot.docs.find(item => item.data().action === 'sign_in');
+      if (lastLoginTarget) {
+        const date = latestLogin?.data().createdAt?.toDate ? latestLogin.data().createdAt.toDate().toLocaleString('es-AR') : 'Sin ingresos registrados';
+        lastLoginTarget.textContent = 'Último ingreso registrado: ' + date;
+      }
       if (snapshot.empty) { target.textContent = 'Sin eventos de acceso registrados.'; return; }
       snapshot.forEach(item => {
         const data = item.data();
@@ -328,6 +341,7 @@
       });
     } catch (error) {
       target.textContent = 'Actividad no disponible para esta cuenta.';
+      if (lastLoginTarget) lastLoginTarget.textContent = 'Último ingreso registrado: no disponible';
     }
   }
 
@@ -342,6 +356,8 @@
   $('userSearch').addEventListener('input',renderUsers);
   $('userStatusFilter').addEventListener('change',renderUsers);
   $('refreshAudit').addEventListener('click',loadAudit);
+  $('auditSearch').addEventListener('input',renderAudit);
+  $('auditStatusFilter').addEventListener('change',renderAudit);
 
   async function loadUsers() {
     if (!adminActive) return;
@@ -396,14 +412,16 @@
         addFact('Última actualización',formatDate(data.updatedAt));
         const activityTitle = document.createElement('strong');
         activityTitle.textContent = 'Actividad reciente de acceso';
+        const lastLogin = document.createElement('p');
+        lastLogin.textContent = 'Último ingreso registrado: pendiente de consulta';
         const activity = document.createElement('div');
         activity.className = 'user-details';
         activity.textContent = 'Abrí la ficha para consultar los últimos eventos.';
-        ficha.append(summary,facts,activityTitle,activity);
+        ficha.append(summary,facts,activityTitle,lastLogin,activity);
         ficha.addEventListener('toggle',() => {
           if (ficha.open && activity.dataset.loaded !== 'true') {
             activity.dataset.loaded = 'true';
-            loadUserActivity(item.id,activity);
+            loadUserActivity(item.id,activity,lastLogin);
           }
         });
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
@@ -427,20 +445,37 @@
     const target = $('auditList'); target.textContent = 'Cargando bitácora…';
     try {
       const snapshot = await getDocs(query(collectionGroup(db,'events'),orderBy('createdAt','desc'),limit(50)));
-      target.replaceChildren();
-      if (snapshot.empty) { target.textContent = 'Todavía no hay decisiones administrativas registradas.'; return; }
-      snapshot.forEach(item => {
-        const data = item.data();
-        const card = document.createElement('article'); card.className = 'user-item';
-        const info = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = (data.action === 'user_status_changed' ? 'Cambio de estado' : data.action) + ' · ' + (data.targetUid || 'cuenta');
-        const detail = document.createElement('p');
-        const date = data.createdAt?.toDate ? data.createdAt.toDate().toLocaleString('es-AR') : 'Fecha no disponible';
-        detail.textContent = (data.previousStatus || '—') + ' → ' + (data.newStatus || '—') + ' · Administrador: ' + (data.actorUid || '—') + ' · ' + date;
-        info.append(title,detail); card.append(info); target.append(card);
-      });
+      cachedAuditDocs = snapshot.docs;
+      renderAudit();
     } catch (error) { target.textContent = errorText(error); }
+  }
+
+  function renderAudit() {
+    if (!adminActive) return;
+    const target = $('auditList');
+    target.replaceChildren();
+    const counts = {pending:0,approved:0,suspended:0,rejected:0};
+    cachedAuditDocs.forEach(item => { const status=item.data().newStatus; if (Object.hasOwn(counts,status)) counts[status]++; });
+    $('auditSummary').textContent = 'Eventos cargados: ' + cachedAuditDocs.length + ' · Aprobaciones: ' + counts.approved + ' · Pendientes: ' + counts.pending + ' · Suspendidas: ' + counts.suspended + ' · Rechazos: ' + counts.rejected + (cachedAuditDocs.length === 50 ? ' · Mostrando los 50 más recientes.' : '');
+    const term = $('auditSearch').value.trim().toLowerCase();
+    const selectedStatus = $('auditStatusFilter').value;
+    const filtered = cachedAuditDocs.filter(item => {
+      const data=item.data();
+      const haystack=[data.targetUid,data.actorUid,data.previousStatus,data.newStatus].join(' ').toLowerCase();
+      return (!term || haystack.includes(term)) && (selectedStatus === 'all' || data.newStatus === selectedStatus);
+    });
+    if (!filtered.length) { target.textContent = cachedAuditDocs.length ? 'No hay eventos que coincidan con esos filtros.' : 'Todavía no hay decisiones administrativas registradas.'; return; }
+    filtered.forEach(item => {
+      const data = item.data();
+      const card = document.createElement('article'); card.className = 'user-item';
+      const info = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = (data.action === 'user_status_changed' ? 'Cambio de estado' : data.action) + ' · ' + (data.targetUid || 'cuenta');
+      const detail = document.createElement('p');
+      const date = data.createdAt?.toDate ? data.createdAt.toDate().toLocaleString('es-AR') : 'Fecha no disponible';
+      detail.textContent = (data.previousStatus || '—') + ' → ' + (data.newStatus || '—') + ' · Administrador: ' + (data.actorUid || '—') + ' · ' + date;
+      info.append(title,detail); card.append(info); target.append(card);
+    });
   }
 
   async function changeUserStatus(uid,previousStatus,status,button) {
