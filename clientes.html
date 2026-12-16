@@ -151,13 +151,13 @@
     if (Boolean(type) !== Boolean(value)) return message('Para el identificador adicional completá ambos campos o dejalos vacíos.', 'bad');
     const button = $('registerButton'); setBusy(button,true,'Creando cuenta…');
     try {
+      pendingProfileDraft = {name,username,type,value};
       const credential = await createUserWithEmailAndPassword(auth,email,password);
       await sendEmailVerification(credential.user, { url: location.origin + location.pathname });
-      await signOut(auth);
-      message('Cuenta creada. Enviamos un enlace de verificación a tu correo. Abrilo y luego ingresá para completar el perfil. La contraseña no se guarda en la aplicación.', 'good');
+      message('Cuenta creada. Enviamos un enlace de verificación. Abrilo y luego volvé a esta pestaña y pulsá «Ya verifiqué mi correo». Conservamos los datos del perfil en esta sesión para evitar que tengas que cargarlos dos veces.', 'good');
       $('loginEmail').value = email;
-      $('registerForm').reset();
     } catch (error) {
+      pendingProfileDraft = null;
       message(errorText(error), 'bad');
     } finally { setBusy(button,false); }
   });
