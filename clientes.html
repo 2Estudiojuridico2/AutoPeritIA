@@ -71,6 +71,8 @@
   <section id="adminArea" class="panel hidden">
     <div class="account"><div><h2>Administración de cuentas</h2><div class="user">Solo visible para una cuenta con rol administrativo activo.</div></div><button id="refreshUsers" class="secondary">Actualizar lista</button></div>
     <div id="usersList" class="user-list"></div>
+    <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><button id="refreshAudit" class="secondary">Actualizar bitácora</button></div>
+    <div id="auditList" class="user-list"></div>
   </section>
   <footer>Las contraseñas son gestionadas por Firebase Authentication y nunca se guardan en Firestore. No se almacenan fotografías ni documentos periciales en este módulo.</footer>
 </main>
@@ -246,7 +248,7 @@
     const roleSnap = await getDoc(doc(db,'roles',user.uid));
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
-    if (adminActive) await loadUsers();
+    if (adminActive) { await loadUsers(); await loadAudit(); }
   }
 
   $('resendVerification').addEventListener('click', async () => {
@@ -270,7 +272,7 @@
   async function doLogout() { await signOut(auth); message('Sesión cerrada.', 'good'); }
   $('logoutProfile').addEventListener('click',doLogout);
   $('logoutAccount').addEventListener('click',doLogout);
-  $('refreshUsers').addEventListener('click',loadUsers);
+  $('refreshUsers').addEventListener('click',loadUsers);\n  $('refreshAudit').addEventListener('click',loadAudit);
 
   async function loadUsers() {
     if (!adminActive) return;
@@ -294,6 +296,27 @@
           actions.append(button);
         });
         card.append(info,actions); target.append(card);
+      });
+    } catch (error) { target.textContent = errorText(error); }
+  }
+
+  async function loadAudit() {
+    if (!adminActive) return;
+    const target = $('auditList'); target.textContent = 'Cargando bitácora…';
+    try {
+      const snapshot = await getDocs(query(collection(db,'adminAudit'),orderBy('createdAt','desc'),limit(50)));
+      target.replaceChildren();
+      if (snapshot.empty) { target.textContent = 'Todavía no hay decisiones administrativas registradas.'; return; }
+      snapshot.forEach(item => {
+        const data = item.data();
+        const card = document.createElement('article'); card.className = 'user-item';
+        const info = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = (data.action === 'user_status_changed' ? 'Cambio de estado' : data.action) + ' · ' + (data.targetUid || 'cuenta');
+        const detail = document.createElement('p');
+        const date = data.createdAt?.toDate ? data.createdAt.toDate().toLocaleString('es-AR') : 'Fecha no disponible';
+        detail.textContent = (data.previousStatus || '—') + ' → ' + (data.newStatus || '—') + ' · Administrador: ' + (data.actorUid || '—') + ' · ' + date;
+        info.append(title,detail); card.append(info); target.append(card);
       });
     } catch (error) { target.textContent = errorText(error); }
   }
