@@ -1,0 +1,43 @@
+name: Firestore security rules
+
+on:
+  push:
+    branches:
+      - evolucion-integral-multiusuario
+    paths:
+      - 'firebase/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'firebase.json'
+      - '.github/workflows/firestore-rules.yml'
+  pull_request:
+    paths:
+      - 'firebase/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'firebase.json'
+      - '.github/workflows/firestore-rules.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Configurar Java para Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Instalar dependencias
+        run: npm install
+      - name: Ejecutar pruebas con Firestore Emulator
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project autoperitia-security-tests "npm run test:rules"
