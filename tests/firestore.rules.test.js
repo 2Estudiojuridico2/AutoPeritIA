@@ -309,6 +309,9 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /batch\.set\(doc\(db,'users'/);
   assert.match(html, /batch\.set\(doc\(db,'usernames'/);
   assert.match(html, /signInWithEmailAndPassword\(auth,\$\('loginEmail'\)/);
+  assert.match(html, /const credential = await signInWithEmailAndPassword/);
+  assert.match(html, /recordActivity\('sign_in',credential\.user\)/);
+  assert.match(html, /async function recordActivity\(action,user=currentUser\)/);
   assert.match(html, /getDoc\(doc\(db,'roles',user\.uid\)\)/);
   assert.match(html, /batch\.update\(doc\(db,'users',uid\)/);
   assert.match(html, /pendingProfileDraft/);
