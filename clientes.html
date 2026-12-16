@@ -497,7 +497,10 @@
 
   function csvCell(value) {
     const text = value === null || value === undefined ? '' : String(value);
-    return '"' + text.replace(/"/g,'""') + '"';
+    // Neutraliza fórmulas al abrir el CSV en Excel u otras planillas.
+    const dangerous = /^[\\t\\r]/.test(text) || /^\\s*[=+\\-@]/.test(text);
+    const safe = dangerous ? "'" + text : text;
+    return '"' + safe.replace(/"/g,'""') + '"';
   }
 
   function downloadCsv(filename,headers,rows) {
