@@ -70,6 +70,13 @@
 
   <section id="adminArea" class="panel hidden">
     <div class="account"><div><h2>Administración de cuentas</h2><div class="user">Solo visible para una cuenta con rol administrativo activo.</div></div><button id="refreshUsers" class="secondary">Actualizar lista</button></div>
+    <div class="row" style="margin:12px 0">
+      <input id="userSearch" type="search" placeholder="Buscar por nombre, usuario, correo o UID" aria-label="Buscar cuentas">
+      <select id="userStatusFilter" aria-label="Filtrar por estado">
+        <option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="approved">Aprobadas</option><option value="suspended">Suspendidas</option><option value="rejected">Rechazadas</option>
+      </select>
+    </div>
+    <p id="userSummary" class="muted" aria-live="polite">Todavía no se cargaron cuentas.</p>
     <div id="usersList" class="user-list"></div>
     <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><button id="refreshAudit" class="secondary">Actualizar bitácora</button></div>
     <div id="auditList" class="user-list"></div>
@@ -93,7 +100,7 @@
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null;
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [];
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -332,6 +339,8 @@
   $('logoutProfile').addEventListener('click',doLogout);
   $('logoutAccount').addEventListener('click',doLogout);
   $('refreshUsers').addEventListener('click',loadUsers);
+  $('userSearch').addEventListener('input',renderUsers);
+  $('userStatusFilter').addEventListener('change',renderUsers);
   $('refreshAudit').addEventListener('click',loadAudit);
 
   async function loadUsers() {
@@ -339,9 +348,27 @@
     const target = $('usersList'); target.textContent = 'Cargando cuentas…';
     try {
       const snapshot = await getDocs(query(collection(db,'users'),orderBy('createdAt','desc'),limit(100)));
-      target.replaceChildren();
-      if (snapshot.empty) { target.textContent = 'Todavía no hay cuentas registradas.'; return; }
-      snapshot.forEach(item => {
+      cachedUserDocs = snapshot.docs;
+      renderUsers();
+    } catch (error) { target.textContent = errorText(error); }
+  }
+
+  function renderUsers() {
+    if (!adminActive) return;
+    const target = $('usersList');
+    target.replaceChildren();
+    const counts = {pending:0,approved:0,suspended:0,rejected:0};
+    cachedUserDocs.forEach(item => { const status=item.data().status || 'pending'; if (Object.hasOwn(counts,status)) counts[status]++; });
+    $('userSummary').textContent = 'Cuentas cargadas: ' + cachedUserDocs.length + ' · Pendientes: ' + counts.pending + ' · Aprobadas: ' + counts.approved + ' · Suspendidas: ' + counts.suspended + ' · Rechazadas: ' + counts.rejected + (cachedUserDocs.length === 100 ? ' · Mostrando hasta las 100 más recientes.' : '');
+    const term = $('userSearch').value.trim().toLowerCase();
+    const selectedStatus = $('userStatusFilter').value;
+    const filtered = cachedUserDocs.filter(item => {
+      const data=item.data(), status=data.status || 'pending';
+      const haystack=[data.displayName,data.email,data.username,data.identifierValue,item.id].join(' ').toLowerCase();
+      return (selectedStatus === 'all' || status === selectedStatus) && (!term || haystack.includes(term));
+    });
+    if (!filtered.length) { target.textContent = cachedUserDocs.length ? 'No hay cuentas que coincidan con esos filtros.' : 'Todavía no hay cuentas registradas.'; return; }
+    filtered.forEach(item => {
         const data = item.data();
         const card = document.createElement('article'); card.className = 'user-item';
         const info = document.createElement('div');
@@ -392,8 +419,7 @@
           actions.append(button);
         });
         card.append(info,actions,ficha); target.append(card);
-      });
-    } catch (error) { target.textContent = errorText(error); }
+    });
   }
 
   async function loadAudit() {
