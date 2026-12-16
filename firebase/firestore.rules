@@ -17,6 +17,18 @@ service cloud.firestore {
       return /databases/$(database)/documents/usernames/$(username);
     }
 
+    function auditSummaryPath(uid) {
+      return /databases/$(database)/documents/adminAudit/$(uid);
+    }
+
+    function auditEventPath(uid, eventId) {
+      return /databases/$(database)/documents/adminAudit/$(uid)/events/$(eventId);
+    }
+
+    function validAccountStatus(status) {
+      return status in ['pending', 'approved', 'suspended', 'rejected'];
+    }
+
     function isAdmin() {
       return signedIn()
         && exists(rolePath(request.auth.uid))
@@ -98,7 +110,18 @@ service cloud.firestore {
       // status-transition batch; identity fields remain immutable here too.
       allow update: if (isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-        && request.resource.data.status in ['pending', 'approved', 'suspended', 'rejected'])
+        && validAccountStatus(request.resource.data.status)
+        && request.resource.data.status != resource.data.status
+        && getAfter(auditSummaryPath(uid)).data.targetUid == uid
+        && getAfter(auditSummaryPath(uid)).data.actorUid == request.auth.uid
+        && getAfter(auditSummaryPath(uid)).data.previousStatus == resource.data.status
+        && getAfter(auditSummaryPath(uid)).data.newStatus == request.resource.data.status
+        && getAfter(auditSummaryPath(uid)).data.eventId is string
+        && existsAfter(auditEventPath(uid, getAfter(auditSummaryPath(uid)).data.eventId))
+        && getAfter(auditEventPath(uid, getAfter(auditSummaryPath(uid)).data.eventId)).data.actorUid == request.auth.uid
+        && getAfter(auditEventPath(uid, getAfter(auditSummaryPath(uid)).data.eventId)).data.targetUid == uid
+        && getAfter(auditEventPath(uid, getAfter(auditSummaryPath(uid)).data.eventId)).data.previousStatus == resource.data.status
+        && getAfter(auditEventPath(uid, getAfter(auditSummaryPath(uid)).data.eventId)).data.newStatus == request.resource.data.status)
         || (owns(uid)
           && request.auth.token.email_verified == true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -123,29 +146,56 @@ service cloud.firestore {
       allow read, write: if canUseAccount(uid);
     }
 
-    // Append-only audit trail for administrative account decisions.
-    // Clients cannot read, create, alter, or delete administrative events.
-    match /adminAudit/{eventId} {
+    // The per-user summary binds every status transition to one immutable event.
+    // A profile status change is rejected unless summary + event + profile are
+    // committed atomically in the same batch.
+    match /adminAudit/{uid} {
       allow read: if isAdmin();
-      allow create: if isAdmin()
+      allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly([
-          'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+          'actorUid', 'targetUid', 'eventId', 'previousStatus', 'newStatus', 'createdAt'
         ])
         && request.resource.data.keys().hasAll([
-          'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+          'actorUid', 'targetUid', 'eventId', 'previousStatus', 'newStatus', 'createdAt'
         ])
         && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.targetUid is string
-        && request.resource.data.targetUid.size() > 0
-        && request.resource.data.action == 'user_status_changed'
-        && request.resource.data.previousStatus in ['pending', 'approved', 'suspended', 'rejected']
-        && request.resource.data.newStatus in ['pending', 'approved', 'suspended', 'rejected']
+        && request.resource.data.targetUid == uid
+        && request.resource.data.eventId is string
+        && request.resource.data.eventId.size() > 0
+        && validAccountStatus(request.resource.data.previousStatus)
+        && validAccountStatus(request.resource.data.newStatus)
         && request.resource.data.previousStatus != request.resource.data.newStatus
-        && exists(userPath(request.resource.data.targetUid))
-        && get(userPath(request.resource.data.targetUid)).data.status == request.resource.data.previousStatus
-        && getAfter(userPath(request.resource.data.targetUid)).data.status == request.resource.data.newStatus
+        && exists(userPath(uid))
+        && get(userPath(uid)).data.status == request.resource.data.previousStatus
+        && getAfter(userPath(uid)).data.status == request.resource.data.newStatus
         && request.resource.data.createdAt is timestamp;
-      allow update, delete: if false;
+      allow delete: if false;
+
+      match /events/{eventId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly([
+            'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+          ])
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.targetUid == uid
+          && request.resource.data.action == 'user_status_changed'
+          && validAccountStatus(request.resource.data.previousStatus)
+          && validAccountStatus(request.resource.data.newStatus)
+          && request.resource.data.previousStatus != request.resource.data.newStatus
+          && exists(userPath(uid))
+          && get(userPath(uid)).data.status == request.resource.data.previousStatus
+          && getAfter(userPath(uid)).data.status == request.resource.data.newStatus
+          && getAfter(auditSummaryPath(uid)).data.actorUid == request.auth.uid
+          && getAfter(auditSummaryPath(uid)).data.eventId == eventId
+          && getAfter(auditSummaryPath(uid)).data.previousStatus == request.resource.data.previousStatus
+          && getAfter(auditSummaryPath(uid)).data.newStatus == request.resource.data.newStatus
+          && request.resource.data.createdAt is timestamp;
+        allow update, delete: if false;
+      }
     }
 
     // Plans and quotas are administrator-controlled, never client-editable.
