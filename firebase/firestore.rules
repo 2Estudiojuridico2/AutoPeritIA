@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function rolePath(uid) {
+      return /databases/$(database)/documents/roles/$(uid);
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(rolePath(request.auth.uid))
+        && get(rolePath(request.auth.uid)).data.role == 'admin'
+        && get(rolePath(request.auth.uid)).data.active == true;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function accountApproved(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'approved';
+    }
+
+    function canUseAccount(uid) {
+      return isAdmin() || (owns(uid)
+        && request.auth.token.email_verified == true
+        && accountApproved(uid));
+    }
+
+    // Roles are never self-assigned. Bootstrap the first admin manually
+    // in the Firebase Console after verifying the owner's authenticated UID.
+    match /roles/{uid} {
+      allow read: if owns(uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Minimal account profile. Passwords and password hashes do not belong here.
+    match /users/{uid} {
+      allow create: if owns(uid)
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'identifierType', 'identifierValue',
+          'email', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 1
+        && request.resource.data.identifierType in ['dni', 'lp', 'nick']
+        && request.resource.data.identifierValue is string;
+
+      allow read: if owns(uid) || isAdmin();
+
+      // Customers may edit only their basic identity fields. They cannot
+      // approve themselves, change roles, plans, status, UID or email.
+      allow update: if isAdmin() || (owns(uid)
+        && request.auth.token.email_verified == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'identifierType', 'identifierValue', 'updatedAt'
+        ])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.email == resource.data.email);
+
+      allow delete: if isAdmin();
+    }
+
+    // Per-user metadata only. Large binaries remain in the user's own
+    // authorized storage provider, not in Firestore.
+    match /tenants/{uid}/records/{recordId} {
+      allow read, create, update, delete: if canUseAccount(uid);
+    }
+
+    match /tenants/{uid}/settings/{document=**} {
+      allow read, write: if canUseAccount(uid);
+    }
+
+    // Plans and quotas are administrator-controlled, never client-editable.
+    match /accountPlans/{uid} {
+      allow read: if owns(uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Default deny: no collection is public by omission.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
