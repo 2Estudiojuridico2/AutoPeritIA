@@ -13,7 +13,7 @@
     h2{font-size:1.15rem;margin:0 0 14px}label{display:block;font-size:.88rem;color:var(--muted);margin:11px 0 5px}input,select{width:100%;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#0c1728;color:var(--text);font:inherit}
     button{border:0;border-radius:8px;padding:10px 14px;background:#2867ad;color:white;font-weight:650;cursor:pointer;margin-top:13px}button.secondary{background:#34445c}button.danger{background:#8d3d48}button:disabled{opacity:.55;cursor:wait}
     .row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}.hint,.muted{color:var(--muted);font-size:.86rem}.status{padding:11px 13px;border:1px solid var(--line);border-radius:9px;margin:15px 0;white-space:pre-wrap}.status.good{border-color:#397d61;color:var(--good)}.status.warn{border-color:#8a6c34;color:var(--warn)}.status.bad{border-color:#8b4650;color:var(--bad)}
-    .hidden{display:none!important}.account{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.user{font-size:.88rem;color:var(--muted)}.user-list{display:grid;gap:10px}.user-item{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.user-item p{margin:2px 0;color:var(--muted);font-size:.84rem}.user-actions{display:flex;gap:6px;flex-wrap:wrap}.user-actions button{margin:0;padding:7px 9px;font-size:.8rem}.pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#263a55;font-size:.76rem}
+    .hidden{display:none!important}.account{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.user{font-size:.88rem;color:var(--muted)}.user-list{display:grid;gap:10px}.user-item{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.user-item p{margin:2px 0;color:var(--muted);font-size:.84rem}.user-actions{display:flex;gap:6px;flex-wrap:wrap}.user-actions button{margin:0;padding:7px 9px;font-size:.8rem}.user-details{grid-column:1/-1;border-top:1px solid var(--line);padding-top:9px}.user-details summary{cursor:pointer;color:var(--accent);font-size:.86rem}.user-details dl{display:grid;grid-template-columns:minmax(110px,160px) 1fr;gap:5px 12px;margin:10px 0 2px;font-size:.84rem}.user-details dt{color:var(--muted)}.user-details dd{margin:0;overflow-wrap:anywhere}.pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#263a55;font-size:.76rem}
     footer{margin:20px 0;color:var(--muted);font-size:.8rem}a{color:#9ccaff}
   </style>
 </head>
@@ -291,6 +291,24 @@
         const state = document.createElement('span'); state.className = 'pill'; state.textContent = data.status || 'sin estado';
         info.append(title,detail,state);
         const actions = document.createElement('div'); actions.className = 'user-actions';
+        const ficha = document.createElement('details'); ficha.className = 'user-details';
+        const summary = document.createElement('summary'); summary.textContent = 'Ver ficha completa de la cuenta';
+        const facts = document.createElement('dl');
+        const formatDate = value => value?.toDate ? value.toDate().toLocaleString('es-AR') : 'No disponible';
+        const addFact = (label,value) => {
+          const term = document.createElement('dt'); term.textContent = label;
+          const description = document.createElement('dd'); description.textContent = value || 'No informado';
+          facts.append(term,description);
+        };
+        addFact('UID',item.id);
+        addFact('Nombre completo',data.displayName);
+        addFact('Usuario',data.username ? '@' + data.username : '');
+        addFact('Correo',data.email);
+        addFact('Identificador',data.identifierType && data.identifierValue ? data.identifierType.toUpperCase() + ': ' + data.identifierValue : '');
+        addFact('Estado',data.status || 'pending');
+        addFact('Alta de perfil',formatDate(data.createdAt));
+        addFact('Última actualización',formatDate(data.updatedAt));
+        ficha.append(summary,facts);
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
           button.disabled = (data.status || 'pending') === status;
@@ -303,7 +321,7 @@
           });
           actions.append(button);
         });
-        card.append(info,actions); target.append(card);
+        card.append(info,actions,ficha); target.append(card);
       });
     } catch (error) { target.textContent = errorText(error); }
   }
