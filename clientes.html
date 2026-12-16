@@ -65,7 +65,7 @@
 
   <section id="accountArea" class="panel hidden">
     <div class="account"><div><h2>Mi cuenta</h2><div id="accountSummary" class="user"></div></div><button id="logoutAccount" class="secondary">Cerrar sesión</button></div>
-    <div id="accountState" class="status"></div><div class="row"><button id="resendVerification" class="secondary hidden" type="button">Reenviar verificación</button><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button></div>
+    <div id="accountState" class="status"></div><p id="accountPlanSummary" class="hint" aria-live="polite">Consultando plan de cuenta…</p><div class="row"><button id="resendVerification" class="secondary hidden" type="button">Reenviar verificación</button><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button></div>
   </section>
 
   <section id="adminArea" class="panel hidden">
@@ -226,6 +226,25 @@
     }
   });
 
+  async function loadAccountPlan(uid) {
+    const target = $('accountPlanSummary');
+    target.textContent = 'Consultando plan de cuenta…';
+    try {
+      const snapshot = await getDoc(doc(db,'accountPlans',uid));
+      if (!snapshot.exists()) {
+        target.textContent = 'Todavía no hay un plan asignado a esta cuenta.';
+        return;
+      }
+      const data = snapshot.data();
+      const plan = typeof data.plan === 'string' ? data.plan : 'No especificado';
+      const status = typeof data.status === 'string' ? data.status : 'Estado no informado';
+      const updated = data.updatedAt?.toDate ? ' · Actualizado: ' + data.updatedAt.toDate().toLocaleDateString('es-AR') : '';
+      target.textContent = 'Plan asignado: ' + plan + ' · Estado: ' + status + updated;
+    } catch (error) {
+      target.textContent = 'La información del plan no está disponible en este momento.';
+    }
+  }
+
   async function handleAuthState(user) {
     currentUser = user;
     hideAllPrivate();
@@ -260,6 +279,7 @@
     const status = currentProfile.status || 'pending';
     $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Tu cuenta está habilitada.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
     $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
+    await loadAccountPlan(user.uid);
     const roleSnap = await getDoc(doc(db,'roles',user.uid));
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
