@@ -16,8 +16,13 @@ Rama: `evolucion-integral-multiusuario`
 - Estado de cuenta visible para el titular.
 - Panel administrativo protegido por `/roles/{uid}` con `role: admin` y `active: true`.
 - Acciones administrativas para aprobar, suspender, rechazar y devolver una cuenta a pendiente.
-- Listado limitado a las últimas 100 cuentas; no expone contraseñas ni hashes.
+- Listado administrativo paginado: 100 cuentas por bloque, con carga sucesiva mediante cursor Firestore; filtros locales por nombre, usuario, correo, identificador, UID y estado.
+- Bitácora administrativa paginada: 50 eventos por bloque, con filtros por UID de cuenta/administrador y estado final. Los eventos de cambio de estado se escriben junto con el perfil y el resumen de auditoría en un mismo batch; las entradas individuales son inmutables.
+- Actividad de acceso por cuenta: últimos eventos de ingreso/cierre, clase general de dispositivo y familia de navegador; la consulta se realiza al abrir la ficha.
+- Exportación CSV de cuentas y bitácora, con formato UTF-8/BOM y separador compatible con planillas regionales. La exportación respeta los filtros y comprende los registros cargados en memoria: para exportar más resultados hay que usar primero «Cargar más».
+- No expone contraseñas ni hashes.
 - El panel no sube fotografías, croquis ni documentos periciales.
+- La paginación evita descargar todas las cuentas/eventos de una vez; los filtros operan sobre las páginas ya cargadas. La lista no se considera exhaustiva hasta recorrer todas las páginas.
 
 ## Configuración pendiente
 
