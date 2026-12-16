@@ -35,3 +35,30 @@ jobs:
             echo "Verificando $file"
             node --check "$file"
           done
+      - name: Verificar scripts integrados y referencias locales de index.html
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+          let inlineCount = 0;
+          for (const match of scripts) {
+            const attrs = match[1];
+            const source = match[2];
+            const src = attrs.match(/\\bsrc=["']([^"']+)["']/i);
+            if (src) {
+              const path = src[1].split('?')[0];
+              if (path.startsWith('./js/') && !fs.existsSync(path.slice(2))) {
+                throw new Error('No existe el módulo local referenciado: ' + path);
+              }
+              continue;
+            }
+            if (!source.trim()) continue;
+            inlineCount++;
+            new vm.Script(source, { filename: 'index.inline.' + inlineCount + '.js' });
+          }
+          if (!inlineCount) throw new Error('No se encontró ningún script integrado para verificar.');
+          console.log('Scripts integrados verificados: ' + inlineCount);
+          console.log('Referencias locales a módulos JavaScript verificadas.');
+          NODE
