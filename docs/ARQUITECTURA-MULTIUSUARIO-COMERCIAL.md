@@ -113,3 +113,81 @@ Base: `f94fd5c23d817beecddd7d97fff996a31a6d479e`.
 Para activar autenticación real se necesitarán los identificadores públicos de configuración web del proyecto Firebase de clientes (no contraseñas ni claves privadas), configurar dominios autorizados y crear manualmente el primer rol administrador. Antes de elegir proveedor de almacenamiento pago o pasarela, se revisarán sus condiciones y costos vigentes para Argentina.
 
 Este documento no declara implementada la autenticación ni el aislamiento: fija el diseño que debe cumplirse antes de habilitar multiusuario.
+
+
+## 10. Modelo de permisos administrativos por etapas
+
+### Estado implementado y comprobado
+
+- El único privilegio global implementado es `admin`, representado por `/roles/{uid}` con `role: "admin"` y `active: true`.
+- Un administrador activo puede gestionar perfiles, bitácora, planes y metadatos de tenants según las reglas vigentes.
+- Un administrador inactivo no conserva privilegios por el solo hecho de que exista su documento de rol.
+- Los clientes no pueden crear ni modificar documentos de roles propios o ajenos.
+- La administración de estados de cuenta exige una actualización atómica del perfil, el resumen de auditoría y el evento inmutable.
+- El acceso de cada cliente a su tenant requiere simultáneamente UID coincidente, correo verificado y perfil aprobado.
+
+### Decisión de diseño antes de delegar funciones
+
+No se crearán roles genéricos como `moderator`, `support` o `operator` hasta definir una matriz explícita de capacidades y alcance. La futura autorización deberá distinguir, como mínimo:
+
+1. **Identidad:** alta, verificación, recuperación y consulta mínima de perfil.
+2. **Estado de cuenta:** aprobar, rechazar, suspender y reactivar, siempre con auditoría.
+3. **Soporte:** consultar metadatos técnicos estrictamente necesarios, sin acceder al contenido profesional.
+4. **Planes y cuotas:** asignar un plan y consultar métricas; no alterar registros de consumo sin trazabilidad.
+5. **Datos profesionales:** acceso excepcional, justificado, limitado por tenant y registrado; no debe derivarse automáticamente de un permiso de soporte.
+6. **Configuración comercial:** administrar catálogo y condiciones comerciales, sin acceso a expedientes ni fotografías.
+
+Toda futura delegación deberá cumplir estas condiciones:
+
+- Permisos denegados por defecto y concedidos por capacidad concreta, no por el nombre visible del rol.
+- Alcance explícito: global o limitado a uno o varios UID de tenant.
+- Ningún permiso de cliente puede otorgarse a sí mismo; solo el administrador raíz puede delegarlo.
+- Separación entre administrar una cuenta y leer su contenido profesional.
+- Caducidad opcional/obligatoria según el tipo de delegación, revocación inmediata y registro inmutable de concesión, modificación y revocación.
+- Pruebas negativas para cada combinación de rol, capacidad, tenant y estado.
+- No implementar permisos solo ocultando botones en el portal: las reglas o un servicio confiable deben hacer cumplir cada operación.
+
+Hasta completar ese diseño, se mantiene el modelo actual de un único administrador raíz. No se amplían privilegios ni se crean roles ficticios.
+
+## 11. Cuotas: medición, advertencia y enforcement
+
+### Lo que puede hacerse bajo el entorno actual
+
+- Mantener los planes como metadatos administrados exclusivamente por el administrador.
+- Mostrar al titular la descripción de su plan y las cuotas publicadas.
+- Medir localmente el tamaño de archivos antes de una operación y presentar advertencias preventivas.
+- Consultar, cuando el proveedor lo permita, el uso real de Drive del propio titular.
+- Registrar métricas informativas identificadas por UID, fecha, proveedor y tipo de recurso, sin incluir contenido de pericias ni credenciales.
+- Mantener la operación recuperable ante desconexiones y falta de espacio; nunca borrar ni sobrescribir automáticamente archivos originales.
+
+### Lo que no debe presentarse como seguridad
+
+- Un contador calculado únicamente en JavaScript no impide que un cliente manipule solicitudes.
+- Un documento de cuota que el cliente pueda modificar no es una fuente confiable.
+- Las reglas actuales de Firestore autorizan el aislamiento de documentos, pero no implementan un sistema confiable de contabilización de bytes, transferencia o almacenamiento externo.
+- Las cuotas propias de Google Drive y las cuotas de Firebase son límites distintos; no deben sumarse ni confundirse.
+
+### Requisito para aplicar límites duros
+
+El enforcement requiere un componente confiable que valide cada operación, reserve/actualice consumo de forma atómica y auditable, controle concurrencia, reintentos y eliminación, y no confíe en cifras enviadas por el navegador. Para archivos, también debe verificar el proveedor y la propiedad del objeto.
+
+Mientras no exista ese componente y un presupuesto aprobado:
+
+- No se fijan cifras comerciales ni se anuncia almacenamiento administrado.
+- No se bloquea ni elimina información por un supuesto exceso calculado en cliente.
+- No se habilita Firebase Storage, Cloud Functions, Cloud Run ni facturación Blaze.
+- El primer modelo viable sigue siendo almacenamiento del propio cliente, sujeto a las condiciones y cuotas de su proveedor.
+- La medición del portal será informativa hasta que el enforcement confiable esté implementado y probado.
+
+## 12. Puerta de salida para el siguiente bloque
+
+Antes de implementar roles delegados o cuotas efectivas deberán existir:
+
+- Matriz aprobada de capacidades, alcance y separación de funciones.
+- Esquema de documentos y reglas que impidan autoasignación y escalamiento horizontal/vertical.
+- Servicio de confianza compatible con el presupuesto y el modelo de facturación aprobado.
+- Esquema de métricas con fuente verificable, periodo, unidad, tolerancia y política de retención.
+- Pruebas de concurrencia, reintentos, manipulación de cliente, acceso cruzado y recuperación.
+- Procedimiento de advertencia y apelación sin pérdida de datos.
+
+Hasta entonces, la implementación segura es mantener el aislamiento por UID y el rol raíz único, sin simular controles que todavía no existen.
