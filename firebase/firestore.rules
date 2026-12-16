@@ -54,12 +54,11 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // A username is a public login identifier, not a secret. Only exact
-    // document lookups are allowed; listing the username registry is denied.
-    // The document contains a UID only, never an email or password.
+    // Username reservations are private. Registration validates uniqueness
+    // atomically with getAfter; the trusted login backend performs lookups.
+    // No client may enumerate or resolve usernames to internal UIDs.
     match /usernames/{username} {
-      allow get: if true;
-      allow list: if false;
+      allow read: if false;
 
       // Profile and reservation must be created atomically in one batch.
       allow create: if signedIn()
