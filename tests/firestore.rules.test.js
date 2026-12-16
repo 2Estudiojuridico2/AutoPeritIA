@@ -599,3 +599,16 @@ test('un administrador inactivo pierde los privilegios globales de gestión', as
     role: 'admin', active: true
   }));
 });
+
+
+test('el portal presenta el plan de cuenta en modo de solo lectura', async () => {
+  const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
+  assert.match(html, /id="accountPlanSummary"/);
+  assert.match(html, /async function loadAccountPlan\(uid\)/);
+  assert.match(html, /getDoc\(doc\(db,'accountPlans',uid\)\)/);
+  assert.match(html, /Plan asignado:/);
+  assert.match(html, /Todavía no hay un plan asignado a esta cuenta/);
+  assert.match(html, /await loadAccountPlan\(user\.uid\)/);
+  assert.doesNotMatch(html, /setDoc\(doc\(db,'accountPlans'/);
+  assert.doesNotMatch(html, /updateDoc\(doc\(db,'accountPlans'/);
+});
