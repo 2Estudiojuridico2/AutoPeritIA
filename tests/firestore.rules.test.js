@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const projectId = 'autoperitia-security-tests';
 let env;
@@ -40,6 +40,32 @@ async function seedApprovedUser(uid, email) {
   });
 }
 
+
+async function createPendingProfile(db, uid, {
+  username = uid,
+  displayName = 'Usuario de prueba',
+  email = `${uid}@example.test`,
+  identifierType,
+  identifierValue
+} = {}) {
+  const batch = writeBatch(db);
+  const profile = {
+    uid,
+    username,
+    displayName,
+    email,
+    status: 'pending',
+    createdAt: 1,
+    updatedAt: 1
+  };
+  if (identifierType !== undefined) profile.identifierType = identifierType;
+  if (identifierValue !== undefined) profile.identifierValue = identifierValue;
+
+  batch.set(doc(db, 'users', uid), profile);
+  batch.set(doc(db, 'usernames', username), { uid, createdAt: 1 });
+  await batch.commit();
+}
+
 test('una sesión anónima no puede leer perfiles ni metadatos', async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(db, 'users', 'cliente-a')));
@@ -52,15 +78,10 @@ test('un usuario verificado puede crear su perfil pendiente, pero no aprobarse',
     email_verified: true
   }).firestore();
 
-  await assertSucceeds(setDoc(doc(db, 'users', 'cliente-a'), {
-    uid: 'cliente-a',
+  await assertSucceeds(createPendingProfile(db, 'cliente-a', {
+    username: 'cliente.a',
     displayName: 'Cliente A',
-    identifierType: 'nick',
-    identifierValue: 'cliente-a',
-    email: 'a@example.test',
-    status: 'pending',
-    createdAt: 1,
-    updatedAt: 1
+    email: 'a@example.test'
   }));
 
   await assertFails(updateDoc(doc(db, 'users', 'cliente-a'), {
@@ -93,18 +114,93 @@ test('un usuario pendiente no puede acceder a registros de trabajo', async () =>
     email_verified: true
   }).firestore();
 
-  await assertSucceeds(setDoc(doc(db, 'users', 'cliente-pendiente'), {
-    uid: 'cliente-pendiente',
+  await assertSucceeds(createPendingProfile(db, 'cliente-pendiente', {
+    username: 'pendiente',
     displayName: 'Pendiente',
-    identifierType: 'nick',
-    identifierValue: 'pendiente',
-    email: 'pendiente@example.test',
-    status: 'pending',
-    createdAt: 1,
-    updatedAt: 1
+    email: 'pendiente@example.test'
   }));
 
   await assertFails(getDoc(doc(db, 'tenants', 'cliente-pendiente', 'records', 'p1')));
+});
+
+
+test('el nombre de usuario es obligatorio y los identificadores adicionales son opcionales', async () => {
+  const db = env.authenticatedContext('cliente-opcional', {
+    email: 'opcional@example.test',
+    email_verified: true
+  }).firestore();
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', 'cliente-opcional'), {
+    uid: 'cliente-opcional',
+    displayName: 'Cliente Opcional',
+    email: 'opcional@example.test',
+    status: 'pending',
+    createdAt: 1,
+    updatedAt: 1
+  });
+  batch.set(doc(db, 'usernames', 'cliente.opcional'), {
+    uid: 'cliente-opcional',
+    createdAt: 1
+  });
+  await assertFails(batch.commit());
+
+  await assertSucceeds(createPendingProfile(db, 'cliente-opcional', {
+    username: 'cliente.opcional',
+    email: 'opcional@example.test'
+  }));
+});
+
+test('dos cuentas no pueden reservar el mismo nombre de usuario', async () => {
+  const dbA = env.authenticatedContext('cliente-a', {
+    email: 'a@example.test',
+    email_verified: true
+  }).firestore();
+  const dbB = env.authenticatedContext('cliente-b', {
+    email: 'b@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(createPendingProfile(dbA, 'cliente-a', {
+    username: 'nombrecompartido',
+    email: 'a@example.test'
+  }));
+  await assertFails(createPendingProfile(dbB, 'cliente-b', {
+    username: 'nombrecompartido',
+    email: 'b@example.test'
+  }));
+});
+
+test('el usuario no puede cambiar su nombre de usuario ni enviar un identificador incompleto', async () => {
+  const db = env.authenticatedContext('cliente-a', {
+    email: 'a@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(createPendingProfile(db, 'cliente-a', {
+    username: 'clientea',
+    email: 'a@example.test'
+  }));
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-a'), {
+    username: 'otro.nombre',
+    updatedAt: 2
+  }));
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-a'), {
+    identifierType: 'dni',
+    updatedAt: 2
+  }));
+});
+
+test('el registro rechaza nombres de usuario fuera del formato permitido', async () => {
+  const db = env.authenticatedContext('cliente-invalido', {
+    email: 'invalido@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertFails(createPendingProfile(db, 'cliente-invalido', {
+    username: 'Nombre Con Espacios',
+    email: 'invalido@example.test'
+  }));
 });
 
 test('un usuario no puede asignarse rol administrador', async () => {
@@ -146,15 +242,10 @@ test('el administrador puede aprobar un perfil', async () => {
     email_verified: true
   }).firestore();
 
-  await assertSucceeds(setDoc(doc(db, 'users', 'cliente-a'), {
-    uid: 'cliente-a',
+  await assertSucceeds(createPendingProfile(db, 'cliente-a', {
+    username: 'cliente.a',
     displayName: 'Cliente A',
-    identifierType: 'nick',
-    identifierValue: 'cliente-a',
-    email: 'a@example.test',
-    status: 'pending',
-    createdAt: 1,
-    updatedAt: 1
+    email: 'a@example.test'
   }));
 
   await env.withSecurityRulesDisabled(async context => {
