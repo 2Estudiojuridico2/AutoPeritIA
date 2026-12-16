@@ -258,13 +258,13 @@
         const card = document.createElement('article'); card.className = 'user-item';
         const info = document.createElement('div');
         const title = document.createElement('strong'); title.textContent = data.displayName || 'Sin nombre';
-        const detail = document.createElement('p'); detail.textContent = (data.email || '') + ' · @' + (data.username || 'sin usuario');
+        const detail = document.createElement('p'); detail.textContent = (data.email || '') + ' · @' + (data.username || 'sin usuario') + (data.identifierType && data.identifierValue ? ' · ' + data.identifierType.toUpperCase() + ': ' + data.identifierValue : '');
         const state = document.createElement('span'); state.className = 'pill'; state.textContent = data.status || 'sin estado';
         info.append(title,detail,state);
         const actions = document.createElement('div'); actions.className = 'user-actions';
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
-          button.addEventListener('click',() => changeUserStatus(item.id,status,button));
+          button.addEventListener('click',() => changeUserStatus(item.id,data.status || 'pending',status,button));
           actions.append(button);
         });
         card.append(info,actions); target.append(card);
@@ -272,13 +272,23 @@
     } catch (error) { target.textContent = errorText(error); }
   }
 
-  async function changeUserStatus(uid,status,button) {
+  async function changeUserStatus(uid,previousStatus,status,button) {
     if (!adminActive || !currentUser) return;
     button.disabled = true;
     try {
-      await updateDoc(doc(db,'users',uid),{status,updatedAt:serverTimestamp()});
+      const batch = writeBatch(db);
+      batch.update(doc(db,'users',uid),{status,updatedAt:serverTimestamp()});
+      batch.set(doc(db,'adminAudit',crypto.randomUUID()),{
+        actorUid:currentUser.uid,
+        targetUid:uid,
+        action:'user_status_changed',
+        previousStatus,
+        newStatus:status,
+        createdAt:serverTimestamp()
+      });
+      await batch.commit();
       await loadUsers();
-      message('Estado de cuenta actualizado.', 'good');
+      message('Estado de cuenta actualizado y asentado en el registro administrativo.', 'good');
     } catch (error) { message(errorText(error),'bad'); button.disabled = false; }
   }
 </script>
