@@ -112,33 +112,68 @@ function cargarFotos(event, sectorTomaForzado = null) {
     ? obtenerSectorTomaFotografica()
     : String(sectorTomaForzado || '').trim();
   const vehiculoId = obtenerVehiculoActivoParaProximasTomas();
+
+  // La carga desde archivos debe bloquear cambios de pericia igual que la cámara.
+  fotosPendientesProcesamiento += files.length;
+  actualizarEstadoColaFotos();
+
   files.forEach(file => {
+    let finalizado = false;
+    const finalizarProcesamiento = () => {
+      if (finalizado) return;
+      finalizado = true;
+      fotosPendientesProcesamiento = Math.max(0, fotosPendientesProcesamiento - 1);
+      actualizarEstadoColaFotos();
+    };
     const reader = new FileReader();
     reader.onload = (e) => {
+      const originalDataUrl = e.target.result;
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxW = 720;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
+        try {
+          const canvas = document.createElement('canvas');
+          const maxW = 720;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('No se pudo preparar la vista optimizada de la fotografía.');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
 
-        fotosAnexo.push({
-          id: Date.now() + Math.random(),
-          dataUrl: compressedUrl,
-          dataUrlOriginal: e.target.result,
-          sectorToma,
-          vehiculoId,
-          epigrafe: construirEpigrafeFoto(sectorToma)
-        });
-        recalcularFojasTotales();
-        renderizarGaleria();
+          fotosAnexo.push({
+            id: Date.now() + Math.random(),
+            dataUrl: compressedUrl,
+            dataUrlOriginal: originalDataUrl,
+            sectorToma,
+            vehiculoId,
+            epigrafe: construirEpigrafeFoto(sectorToma)
+          });
+          recalcularFojasTotales();
+          renderizarGaleria();
+        } catch (error) {
+          console.error('No se pudo incorporar la fotografía seleccionada:', error);
+          const estado = document.getElementById('estadoCapturaCamara');
+          if (estado) estado.textContent = 'No se pudo procesar una fotografía seleccionada. El archivo original no fue descartado; intentá incorporarlo nuevamente.';
+        } finally {
+          finalizarProcesamiento();
+        }
       };
-      img.src = e.target.result;
+      img.onerror = () => {
+        console.error('No se pudo decodificar una fotografía seleccionada.');
+        const estado = document.getElementById('estadoCapturaCamara');
+        if (estado) estado.textContent = 'No se pudo abrir una de las fotografías seleccionadas. El archivo original permanece en tu dispositivo.';
+        finalizarProcesamiento();
+      };
+      img.src = originalDataUrl;
     };
+    reader.onerror = () => {
+      console.error('No se pudo leer una fotografía seleccionada:', reader.error);
+      const estado = document.getElementById('estadoCapturaCamara');
+      if (estado) estado.textContent = 'No se pudo leer una de las fotografías seleccionadas. El archivo original permanece en tu dispositivo.';
+      finalizarProcesamiento();
+    };
+    reader.onabort = finalizarProcesamiento;
     reader.readAsDataURL(file);
   });
 }
