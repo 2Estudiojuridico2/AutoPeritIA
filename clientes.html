@@ -169,6 +169,7 @@
     if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
     try {
       await signInWithEmailAndPassword(auth,$('loginEmail').value.trim().toLowerCase(),$('loginPassword').value);
+      await recordActivity('sign_in');
     } catch (error) { message(errorText(error),'bad'); }
   });
 
@@ -269,7 +270,65 @@
     } catch (error) { message(errorText(error),'bad'); }
   });
 
-  async function doLogout() { await signOut(auth); message('Sesión cerrada.', 'good'); }
+  function coarseDeviceClass() {
+    const ua = navigator.userAgent || '';
+    if (/tablet|ipad/i.test(ua)) return 'tablet';
+    if (/mobile|android|iphone/i.test(ua)) return 'mobile';
+    return 'desktop';
+  }
+
+  function coarseBrowserFamily() {
+    const ua = navigator.userAgent || '';
+    if (/edg\//i.test(ua)) return 'edge';
+    if (/firefox\//i.test(ua)) return 'firefox';
+    if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) return 'chrome';
+    if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) return 'safari';
+    return 'other';
+  }
+
+  async function recordActivity(action) {
+    if (!currentUser || !db || !['sign_in','sign_out'].includes(action)) return;
+    try {
+      const eventId = crypto.randomUUID();
+      await setDoc(doc(db,'users',currentUser.uid,'activity',eventId), {
+        action,
+        deviceClass: coarseDeviceClass(),
+        browserFamily: coarseBrowserFamily(),
+        createdAt: serverTimestamp()
+      });
+    } catch (error) {
+      // La bitácora es complementaria: nunca debe impedir el acceso o el cierre.
+    }
+  }
+
+  async function loadUserActivity(uid,target) {
+    target.textContent = 'Cargando actividad reciente…';
+    try {
+      const snapshot = await getDocs(query(
+        collection(db,'users',uid,'activity'),
+        orderBy('createdAt','desc'),
+        limit(5)
+      ));
+      target.replaceChildren();
+      if (snapshot.empty) { target.textContent = 'Sin eventos de acceso registrados.'; return; }
+      snapshot.forEach(item => {
+        const data = item.data();
+        const line = document.createElement('p');
+        const date = data.createdAt?.toDate ? data.createdAt.toDate().toLocaleString('es-AR') : 'Fecha no disponible';
+        const action = data.action === 'sign_in' ? 'Ingreso' : data.action === 'sign_out' ? 'Cierre de sesión' : 'Actividad';
+        line.textContent = action + ' · ' + (data.deviceClass || 'dispositivo no informado') + ' · ' + (data.browserFamily || 'navegador no informado') + ' · ' + date;
+        target.append(line);
+      });
+    } catch (error) {
+      target.textContent = 'Actividad no disponible para esta cuenta.';
+    }
+  }
+
+  async function doLogout() {
+    await recordActivity('sign_out');
+    await signOut(auth);
+    message('Sesión cerrada.', 'good');
+  }
   $('logoutProfile').addEventListener('click',doLogout);
   $('logoutAccount').addEventListener('click',doLogout);
   $('refreshUsers').addEventListener('click',loadUsers);
@@ -308,7 +367,18 @@
         addFact('Estado',data.status || 'pending');
         addFact('Alta de perfil',formatDate(data.createdAt));
         addFact('Última actualización',formatDate(data.updatedAt));
-        ficha.append(summary,facts);
+        const activityTitle = document.createElement('strong');
+        activityTitle.textContent = 'Actividad reciente de acceso';
+        const activity = document.createElement('div');
+        activity.className = 'user-details';
+        activity.textContent = 'Abrí la ficha para consultar los últimos eventos.';
+        ficha.append(summary,facts,activityTitle,activity);
+        ficha.addEventListener('toggle',() => {
+          if (ficha.open && activity.dataset.loaded !== 'true') {
+            activity.dataset.loaded = 'true';
+            loadUserActivity(item.id,activity);
+          }
+        });
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
           button.disabled = (data.status || 'pending') === status;
