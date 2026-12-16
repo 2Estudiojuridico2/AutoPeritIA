@@ -327,6 +327,15 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /function downloadCsv\(filename,headers,rows\)/);
   assert.match(html, /function exportUsersCsv\(\)/);
   assert.match(html, /function exportAuditCsv\(\)/);
+  assert.match(html, /startAfter/);
+  assert.match(html, /async function loadUsers\(reset=true\)/);
+  assert.match(html, /async function loadAudit\(reset=true\)/);
+  assert.match(html, /id="loadMoreUsers"/);
+  assert.match(html, /id="loadMoreAudit"/);
+  assert.match(html, /usersHasMore/);
+  assert.match(html, /auditHasMore/);
+  assert.match(html, /cachedUserDocs = cachedUserDocs\.concat\(snapshot\.docs\)/);
+  assert.match(html, /cachedAuditDocs = cachedAuditDocs\.concat\(snapshot\.docs\)/);
   assert.match(html, /cachedUserDocs\.filter/);
   assert.match(html, /cachedAuditDocs\.filter/);
   assert.match(html, /new Blob\(\[csv\]/);
