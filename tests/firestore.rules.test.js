@@ -563,3 +563,39 @@ test('el acceso al tenant exige simultáneamente identidad propia, correo verifi
   await assertSucceeds(getDoc(doc(activeAdmin, 'tenants', 'cliente-aprobado', 'records', 'pericia-1')));
   await assertFails(getDoc(doc(inactiveAdmin, 'tenants', 'cliente-aprobado', 'records', 'pericia-1')));
 });
+
+
+test('un administrador inactivo pierde los privilegios globales de gestión', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'roles', 'admin-inactivo'), { role: 'admin', active: false });
+    await setDoc(doc(db, 'users', 'cliente-control'), {
+      uid: 'cliente-control', displayName: 'Cliente Control', username: 'control',
+      email: 'control@example.test', status: 'pending', createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'accountPlans', 'cliente-control'), {
+      plan: 'inicial', status: 'active', updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'adminAudit', 'cliente-control'), {
+      actorUid: 'admin-activo', targetUid: 'cliente-control', eventId: 'evento-control',
+      previousStatus: 'pending', newStatus: 'approved', createdAt: new Date()
+    });
+  });
+
+  const inactiveAdmin = env.authenticatedContext('admin-inactivo', {
+    email: 'inactive@example.test', email_verified: true
+  }).firestore();
+
+  // Puede consultar su propio documento de rol para conocer su estado,
+  // pero no conserva acceso administrativo a perfiles, planes ni auditoría.
+  await assertSucceeds(getDoc(doc(inactiveAdmin, 'roles', 'admin-inactivo')));
+  await assertFails(getDoc(doc(inactiveAdmin, 'users', 'cliente-control')));
+  await assertFails(getDoc(doc(inactiveAdmin, 'accountPlans', 'cliente-control')));
+  await assertFails(getDoc(doc(inactiveAdmin, 'adminAudit', 'cliente-control')));
+  await assertFails(updateDoc(doc(inactiveAdmin, 'accountPlans', 'cliente-control'), {
+    plan: 'ilimitado', updatedAt: new Date()
+  }));
+  await assertFails(setDoc(doc(inactiveAdmin, 'roles', 'admin-inactivo'), {
+    role: 'admin', active: true
+  }));
+});
