@@ -65,7 +65,7 @@
 
   <section id="accountArea" class="panel hidden">
     <div class="account"><div><h2>Mi cuenta</h2><div id="accountSummary" class="user"></div></div><button id="logoutAccount" class="secondary">Cerrar sesión</button></div>
-    <div id="accountState" class="status"></div><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button>
+    <div id="accountState" class="status"></div><div class="row"><button id="resendVerification" class="secondary hidden" type="button">Reenviar verificación</button><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button></div>
   </section>
 
   <section id="adminArea" class="panel hidden">
@@ -248,6 +248,14 @@
     show('adminArea',adminActive);
     if (adminActive) await loadUsers();
   }
+
+  $('resendVerification').addEventListener('click', async () => {
+    if (!currentUser || currentUser.emailVerified) return;
+    try {
+      await sendEmailVerification(currentUser, { url: location.origin + location.pathname });
+      message('Enviamos nuevamente el correo de verificación.', 'good');
+    } catch (error) { message(errorText(error),'bad'); }
+  });
 
   $('checkVerification').addEventListener('click', async () => {
     if (!currentUser) return;
