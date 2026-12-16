@@ -77,7 +77,7 @@
       </select>
     </div>
     <p id="userSummary" class="muted" aria-live="polite">Todavía no se cargaron cuentas.</p>
-    <div id="usersList" class="user-list"></div>
+    <div id="usersList" class="user-list"></div><button id="loadMoreUsers" class="secondary hidden" type="button">Cargar más cuentas</button>
     <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><div class="row"><button id="refreshAudit" class="secondary">Actualizar bitácora</button><button id="exportAudit" class="secondary" type="button">Exportar bitácora CSV</button></div></div>
     <div class="row" style="margin:12px 0">
       <input id="auditSearch" type="search" placeholder="Buscar por cuenta o administrador (UID)" aria-label="Buscar en bitácora">
@@ -86,7 +86,7 @@
       </select>
     </div>
     <p id="auditSummary" class="muted" aria-live="polite">Todavía no se cargó la bitácora.</p>
-    <div id="auditList" class="user-list"></div>
+    <div id="auditList" class="user-list"></div><button id="loadMoreAudit" class="secondary hidden" type="button">Cargar más eventos</button>
   </section>
   <footer>Las contraseñas son gestionadas por Firebase Authentication y nunca se guardan en Firestore. No se almacenan fotografías ni documentos periciales en este módulo.</footer>
 </main>
@@ -94,7 +94,7 @@
 <script type="module">
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
-  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, startAfter, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
   // Pegá aquí la configuración WEB de Firebase del proyecto AutoPeritIA-Clientes.
   // Estos datos identifican el proyecto; nunca pegues claves privadas ni archivos de cuenta de servicio.
@@ -107,7 +107,7 @@
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [];
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [], userCursor = null, auditCursor = null, usersHasMore = false, auditHasMore = false;
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -352,23 +352,31 @@
   }
   $('logoutProfile').addEventListener('click',doLogout);
   $('logoutAccount').addEventListener('click',doLogout);
-  $('refreshUsers').addEventListener('click',loadUsers);
+  $('refreshUsers').addEventListener('click',() => loadUsers(true));
+  $('loadMoreUsers').addEventListener('click',() => loadUsers(false));
   $('userSearch').addEventListener('input',renderUsers);
   $('userStatusFilter').addEventListener('change',renderUsers);
-  $('refreshAudit').addEventListener('click',loadAudit);
+  $('refreshAudit').addEventListener('click',() => loadAudit(true));
+  $('loadMoreAudit').addEventListener('click',() => loadAudit(false));
   $('exportUsers').addEventListener('click',exportUsersCsv);
   $('exportAudit').addEventListener('click',exportAuditCsv);
   $('auditSearch').addEventListener('input',renderAudit);
   $('auditStatusFilter').addEventListener('change',renderAudit);
 
-  async function loadUsers() {
+  async function loadUsers(reset=true) {
     if (!adminActive) return;
-    const target = $('usersList'); target.textContent = 'Cargando cuentas…';
+    if (reset) { cachedUserDocs = []; userCursor = null; usersHasMore = false; $('usersList').textContent = 'Cargando cuentas…'; }
+    const button = $('loadMoreUsers'); button.disabled = true;
     try {
-      const snapshot = await getDocs(query(collection(db,'users'),orderBy('createdAt','desc'),limit(100)));
-      cachedUserDocs = snapshot.docs;
+      const base = query(collection(db,'users'),orderBy('createdAt','desc'),limit(100));
+      const page = userCursor ? query(collection(db,'users'),orderBy('createdAt','desc'),startAfter(userCursor),limit(100)) : base;
+      const snapshot = await getDocs(page);
+      cachedUserDocs = cachedUserDocs.concat(snapshot.docs);
+      userCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : userCursor;
+      usersHasMore = snapshot.docs.length === 100;
       renderUsers();
-    } catch (error) { target.textContent = errorText(error); }
+    } catch (error) { $('usersList').textContent = errorText(error); }
+    finally { button.disabled = false; button.classList.toggle('hidden',!usersHasMore); }
   }
 
   function renderUsers() {
@@ -377,7 +385,7 @@
     target.replaceChildren();
     const counts = {pending:0,approved:0,suspended:0,rejected:0};
     cachedUserDocs.forEach(item => { const status=item.data().status || 'pending'; if (Object.hasOwn(counts,status)) counts[status]++; });
-    $('userSummary').textContent = 'Cuentas cargadas: ' + cachedUserDocs.length + ' · Pendientes: ' + counts.pending + ' · Aprobadas: ' + counts.approved + ' · Suspendidas: ' + counts.suspended + ' · Rechazadas: ' + counts.rejected + (cachedUserDocs.length === 100 ? ' · Mostrando hasta las 100 más recientes.' : '');
+    $('userSummary').textContent = 'Cuentas cargadas: ' + cachedUserDocs.length + (usersHasMore ? ' · Hay más cuentas disponibles.' : '') + ' · Pendientes: ' + counts.pending + ' · Aprobadas: ' + counts.approved + ' · Suspendidas: ' + counts.suspended + ' · Rechazadas: ' + counts.rejected + (cachedUserDocs.length === 100 ? ' · Mostrando hasta las 100 más recientes.' : '');
     const term = $('userSearch').value.trim().toLowerCase();
     const selectedStatus = $('userStatusFilter').value;
     const filtered = cachedUserDocs.filter(item => {
@@ -442,14 +450,21 @@
     });
   }
 
-  async function loadAudit() {
+  async function loadAudit(reset=true) {
     if (!adminActive) return;
-    const target = $('auditList'); target.textContent = 'Cargando bitácora…';
+    if (reset) { cachedAuditDocs = []; auditCursor = null; auditHasMore = false; $('auditList').textContent = 'Cargando bitácora…'; }
+    const button = $('loadMoreAudit'); button.disabled = true;
     try {
-      const snapshot = await getDocs(query(collectionGroup(db,'events'),orderBy('createdAt','desc'),limit(50)));
-      cachedAuditDocs = snapshot.docs;
+      const page = auditCursor
+        ? query(collectionGroup(db,'events'),orderBy('createdAt','desc'),startAfter(auditCursor),limit(50))
+        : query(collectionGroup(db,'events'),orderBy('createdAt','desc'),limit(50));
+      const snapshot = await getDocs(page);
+      cachedAuditDocs = cachedAuditDocs.concat(snapshot.docs);
+      auditCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : auditCursor;
+      auditHasMore = snapshot.docs.length === 50;
       renderAudit();
-    } catch (error) { target.textContent = errorText(error); }
+    } catch (error) { $('auditList').textContent = errorText(error); }
+    finally { button.disabled = false; button.classList.toggle('hidden',!auditHasMore); }
   }
 
   function renderAudit() {
@@ -458,7 +473,7 @@
     target.replaceChildren();
     const counts = {pending:0,approved:0,suspended:0,rejected:0};
     cachedAuditDocs.forEach(item => { const status=item.data().newStatus; if (Object.hasOwn(counts,status)) counts[status]++; });
-    $('auditSummary').textContent = 'Eventos cargados: ' + cachedAuditDocs.length + ' · Aprobaciones: ' + counts.approved + ' · Pendientes: ' + counts.pending + ' · Suspendidas: ' + counts.suspended + ' · Rechazos: ' + counts.rejected + (cachedAuditDocs.length === 50 ? ' · Mostrando los 50 más recientes.' : '');
+    $('auditSummary').textContent = 'Eventos cargados: ' + cachedAuditDocs.length + (auditHasMore ? ' · Hay más eventos disponibles.' : '') + ' · Aprobaciones: ' + counts.approved + ' · Pendientes: ' + counts.pending + ' · Suspendidas: ' + counts.suspended + ' · Rechazos: ' + counts.rejected + (cachedAuditDocs.length === 50 ? ' · Mostrando los 50 más recientes.' : '');
     const term = $('auditSearch').value.trim().toLowerCase();
     const selectedStatus = $('auditStatusFilter').value;
     const filtered = cachedAuditDocs.filter(item => {
@@ -556,7 +571,7 @@
         createdAt:serverTimestamp()
       });
       await batch.commit();
-      await Promise.all([loadUsers(),loadAudit()]);
+      await Promise.all([loadUsers(true),loadAudit(true)]);
       message('Estado de cuenta actualizado y asentado en el registro administrativo.', 'good');
     } catch (error) { message(errorText(error),'bad'); button.disabled = false; }
   }
