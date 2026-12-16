@@ -310,36 +310,41 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.doesNotMatch(html, /localStorage|sessionStorage/);
 });
 
-test('el registro administrativo es de solo anexado y queda inaccesible para clientes', async () => {
+test('la bitácora valida transiciones reales y queda inaccesible para clientes', async () => {
   await env.withSecurityRulesDisabled(async context => {
-    await setDoc(doc(context.firestore(), 'roles', 'admin-audit'), {
-      role: 'admin',
-      active: true
+    const db = context.firestore();
+    await setDoc(doc(db, 'roles', 'admin-audit'), { role: 'admin', active: true });
+    await setDoc(doc(db, 'users', 'cliente-audit'), {
+      uid: 'cliente-audit', displayName: 'Cliente Audit', email: 'cliente@example.test',
+      status: 'pending', createdAt: new Date(), updatedAt: new Date()
     });
   });
 
   const adminDb = env.authenticatedContext('admin-audit', {
-    email: 'admin@example.test',
-    email_verified: true
+    email: 'admin@example.test', email_verified: true
   }).firestore();
   const clientDb = env.authenticatedContext('cliente-audit', {
-    email: 'cliente@example.test',
-    email_verified: true
+    email: 'cliente@example.test', email_verified: true
   }).firestore();
 
   const event = {
-    actorUid: 'admin-audit',
-    targetUid: 'cliente-audit',
-    action: 'user_status_changed',
-    previousStatus: 'pending',
-    newStatus: 'approved',
-    createdAt: new Date()
+    actorUid: 'admin-audit', targetUid: 'cliente-audit',
+    action: 'user_status_changed', previousStatus: 'pending',
+    newStatus: 'approved', createdAt: new Date()
   };
-  await assertSucceeds(setDoc(doc(adminDb, 'adminAudit', 'evento-1'), event));
+  const batch = writeBatch(adminDb);
+  batch.update(doc(adminDb, 'users', 'cliente-audit'), { status: 'approved', updatedAt: new Date() });
+  batch.set(doc(adminDb, 'adminAudit', 'evento-1'), event);
+  await assertSucceeds(batch.commit());
   await assertSucceeds(getDoc(doc(adminDb, 'adminAudit', 'evento-1')));
   await assertFails(getDoc(doc(clientDb, 'adminAudit', 'evento-1')));
   await assertFails(setDoc(doc(clientDb, 'adminAudit', 'evento-2'), event));
-  await assertFails(updateDoc(doc(adminDb, 'adminAudit', 'evento-1'), {
-    newStatus: 'suspended'
+  await assertFails(updateDoc(doc(adminDb, 'adminAudit', 'evento-1'), { newStatus: 'suspended' }));
+
+  await assertFails(setDoc(doc(adminDb, 'adminAudit', 'evento-falso'), {
+    ...event, previousStatus: 'pending', newStatus: 'suspended'
+  }));
+  await assertFails(updateDoc(doc(adminDb, 'users', 'cliente-audit'), {
+    email: 'suplantado@example.test'
   }));
 });
