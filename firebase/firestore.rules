@@ -118,6 +118,27 @@ service cloud.firestore {
       allow read, write: if canUseAccount(uid);
     }
 
+    // Append-only audit trail for administrative account decisions.
+    // Clients cannot read, create, alter, or delete administrative events.
+    match /adminAudit/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'actorUid', 'targetUid', 'action', 'previousStatus', 'newStatus', 'createdAt'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid.size() > 0
+        && request.resource.data.action == 'user_status_changed'
+        && request.resource.data.previousStatus in ['pending', 'approved', 'suspended', 'rejected']
+        && request.resource.data.newStatus in ['pending', 'approved', 'suspended', 'rejected']
+        && request.resource.data.createdAt is timestamp;
+      allow update, delete: if false;
+    }
+
     // Plans and quotas are administrator-controlled, never client-editable.
     match /accountPlans/{uid} {
       allow read: if owns(uid) || isAdmin();
