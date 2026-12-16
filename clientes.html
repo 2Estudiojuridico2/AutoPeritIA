@@ -65,7 +65,7 @@
 
   <section id="accountArea" class="panel hidden">
     <div class="account"><div><h2>Mi cuenta</h2><div id="accountSummary" class="user"></div></div><button id="logoutAccount" class="secondary">Cerrar sesión</button></div>
-    <div id="accountState" class="status"></div>
+    <div id="accountState" class="status"></div><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button>
   </section>
 
   <section id="adminArea" class="panel hidden">
@@ -91,7 +91,7 @@
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false;
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null;
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -240,6 +240,16 @@
     show('adminArea',adminActive);
     if (adminActive) await loadUsers();
   }
+
+  $('checkVerification').addEventListener('click', async () => {
+    if (!currentUser) return;
+    try {
+      await reload(currentUser);
+      await handleAuthState(auth.currentUser);
+      if (auth.currentUser?.emailVerified) message('Correo verificado. Ya podés completar el perfil.', 'good');
+      else message('Todavía no figura la verificación. Abrí el enlace recibido y volvé a intentar.', 'warn');
+    } catch (error) { message(errorText(error),'bad'); }
+  });
 
   async function doLogout() { await signOut(auth); message('Sesión cerrada.', 'good'); }
   $('logoutProfile').addEventListener('click',doLogout);
