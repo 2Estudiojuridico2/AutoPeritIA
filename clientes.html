@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>AutoPeritIA · Acceso de clientes</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#131f32;--line:#2a3b55;--text:#edf3fb;--muted:#a9b8cb;--accent:#65a9ff;--good:#68d6a0;--warn:#ffd27b;--bad:#ff9292}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#14243a);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif;min-height:100vh}
+    main{width:min(980px,calc(100% - 28px));margin:36px auto}.brand{margin-bottom:22px}.brand h1{font-size:clamp(1.5rem,4vw,2.2rem);margin:0}.brand p{color:var(--muted);margin:5px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;box-shadow:0 14px 40px #0003}
+    h2{font-size:1.15rem;margin:0 0 14px}label{display:block;font-size:.88rem;color:var(--muted);margin:11px 0 5px}input,select{width:100%;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:#0c1728;color:var(--text);font:inherit}
+    button{border:0;border-radius:8px;padding:10px 14px;background:#2867ad;color:white;font-weight:650;cursor:pointer;margin-top:13px}button.secondary{background:#34445c}button.danger{background:#8d3d48}button:disabled{opacity:.55;cursor:wait}
+    .row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}.hint,.muted{color:var(--muted);font-size:.86rem}.status{padding:11px 13px;border:1px solid var(--line);border-radius:9px;margin:15px 0;white-space:pre-wrap}.status.good{border-color:#397d61;color:var(--good)}.status.warn{border-color:#8a6c34;color:var(--warn)}.status.bad{border-color:#8b4650;color:var(--bad)}
+    .hidden{display:none!important}.account{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.user{font-size:.88rem;color:var(--muted)}.user-list{display:grid;gap:10px}.user-item{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.user-item p{margin:2px 0;color:var(--muted);font-size:.84rem}.user-actions{display:flex;gap:6px;flex-wrap:wrap}.user-actions button{margin:0;padding:7px 9px;font-size:.8rem}.pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#263a55;font-size:.76rem}
+    footer{margin:20px 0;color:var(--muted);font-size:.8rem}a{color:#9ccaff}
+  </style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <h1>AutoPeritIA <span class="muted">/ Espacio de clientes</span></h1>
+    <p>Identidad individual, aprobación administrativa y datos aislados por cuenta.</p>
+  </header>
+  <div id="globalStatus" class="status warn">Inicializando el módulo de acceso…</div>
+  <section id="authArea" class="grid">
+    <article class="panel">
+      <h2>Crear una cuenta</h2>
+      <form id="registerForm">
+        <label for="regName">Nombre y apellido</label><input id="regName" required minlength="2" maxlength="100" autocomplete="name">
+        <label for="regUsername">Nombre de usuario único</label><input id="regUsername" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9._-]{3,24}" autocomplete="username">
+        <p class="hint">3 a 24 caracteres: letras sin acentos, números, punto, guion o guion bajo.</p>
+        <label for="regEmail">Correo electrónico</label><input id="regEmail" type="email" required autocomplete="email">
+        <label for="regPassword">Contraseña</label><input id="regPassword" type="password" required minlength="8" autocomplete="new-password">
+        <label for="regPassword2">Confirmar contraseña</label><input id="regPassword2" type="password" required minlength="8" autocomplete="new-password">
+        <label for="regIdentifierType">Identificador adicional (opcional)</label>
+        <select id="regIdentifierType"><option value="">No informar</option><option value="dni">DNI</option><option value="lp">LP</option><option value="nick">Nick</option></select>
+        <label for="regIdentifierValue">Número o valor (opcional)</label><input id="regIdentifierValue" maxlength="80">
+        <button id="registerButton" type="submit">Registrarme y verificar correo</button>
+      </form>
+    </article>
+    <article class="panel">
+      <h2>Ingresar</h2>
+      <form id="loginForm">
+        <label for="loginEmail">Correo electrónico</label><input id="loginEmail" type="email" required autocomplete="username">
+        <label for="loginPassword">Contraseña</label><input id="loginPassword" type="password" required autocomplete="current-password">
+        <div class="row"><button type="submit">Ingresar</button><button id="resetButton" class="secondary" type="button">Recuperar contraseña</button></div>
+      </form>
+      <p class="hint">El ingreso por ahora se realiza con correo verificado. El acceso mediante nombre de usuario se habilitará cuando exista un servicio seguro de resolución; no se expondrá el correo asociado ni el registro de nombres.</p>
+    </article>
+  </section>
+
+  <section id="profileArea" class="panel hidden">
+    <div class="account"><div><h2>Completar perfil de acceso</h2><div id="profileEmail" class="user"></div></div><button id="logoutProfile" class="secondary">Cerrar sesión</button></div>
+    <p class="hint">El correo ya está verificado. Elegí tu nombre de usuario y completá el perfil. La cuenta quedará pendiente de aprobación.</p>
+    <form id="profileForm">
+      <label for="profileName">Nombre y apellido</label><input id="profileName" required minlength="2" maxlength="100">
+      <label for="profileUsername">Nombre de usuario único</label><input id="profileUsername" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9._-]{3,24}">
+      <label for="profileIdentifierType">Identificador adicional (opcional)</label><select id="profileIdentifierType"><option value="">No informar</option><option value="dni">DNI</option><option value="lp">LP</option><option value="nick">Nick</option></select>
+      <label for="profileIdentifierValue">Número o valor (opcional)</label><input id="profileIdentifierValue" maxlength="80">
+      <button type="submit">Enviar perfil para aprobación</button>
+    </form>
+  </section>
+
+  <section id="accountArea" class="panel hidden">
+    <div class="account"><div><h2>Mi cuenta</h2><div id="accountSummary" class="user"></div></div><button id="logoutAccount" class="secondary">Cerrar sesión</button></div>
+    <div id="accountState" class="status"></div>
+  </section>
+
+  <section id="adminArea" class="panel hidden">
+    <div class="account"><div><h2>Administración de cuentas</h2><div class="user">Solo visible para una cuenta con rol administrativo activo.</div></div><button id="refreshUsers" class="secondary">Actualizar lista</button></div>
+    <div id="usersList" class="user-list"></div>
+  </section>
+  <footer>Las contraseñas son gestionadas por Firebase Authentication y nunca se guardan en Firestore. No se almacenan fotografías ni documentos periciales en este módulo.</footer>
+</main>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy, limit, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+
+  // Pegá aquí la configuración WEB de Firebase del proyecto AutoPeritIA-Clientes.
+  // Estos datos identifican el proyecto; nunca pegues claves privadas ni archivos de cuenta de servicio.
+  const firebaseConfig = {
+    apiKey: 'COMPLETAR_API_KEY',
+    authDomain: 'COMPLETAR_AUTH_DOMAIN',
+    projectId: 'COMPLETAR_PROJECT_ID',
+    appId: 'COMPLETAR_APP_ID'
+  };
+
+  const $ = id => document.getElementById(id);
+  const globalStatus = $('globalStatus');
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false;
+
+  function message(text, type='warn') {
+    globalStatus.textContent = text;
+    globalStatus.className = 'status ' + type;
+  }
+  function show(id, visible) { $(id).classList.toggle('hidden', !visible); }
+  function cleanUsername(value) { return value.trim().toLowerCase(); }
+  function validUsername(value) { return /^[a-z0-9._-]{3,24}$/.test(value); }
+  function setBusy(button, busy, label) {
+    button.disabled = busy;
+    if (busy) { button.dataset.oldLabel = button.textContent; button.textContent = label || 'Procesando…'; }
+    else if (button.dataset.oldLabel) { button.textContent = button.dataset.oldLabel; delete button.dataset.oldLabel; }
+  }
+  function errorText(error) {
+    const code = error?.code || '';
+    const known = {
+      'auth/email-already-in-use':'Ese correo ya tiene una cuenta. Probá ingresar o recuperar la contraseña.',
+      'auth/invalid-email':'El correo electrónico no tiene un formato válido.',
+      'auth/weak-password':'La contraseña debe tener al menos 8 caracteres.',
+      'auth/invalid-credential':'No se pudo validar el acceso. Revisá el correo y la contraseña.',
+      'auth/too-many-requests':'Se limitaron temporalmente los intentos. Esperá antes de volver a probar.',
+      'permission-denied':'La operación no fue autorizada por las reglas de seguridad.',
+      'auth/network-request-failed':'No se pudo conectar. Revisá la conexión e intentá nuevamente.'
+    };
+    return known[code] || 'No se pudo completar la operación. Revisá los datos y volvé a intentar.';
+  }
+  function hideAllPrivate() {
+    show('profileArea',false); show('accountArea',false); show('adminArea',false);
+  }
+
+  if (Object.values(firebaseConfig).some(v => !v || v.startsWith('COMPLETAR_'))) {
+    message('Módulo preparado, todavía sin conectar: falta incorporar la configuración WEB del proyecto Firebase AutoPeritIA-Clientes. No se realizaron conexiones ni escrituras.', 'warn');
+  } else {
+    try {
+      const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+      message('Servicio de identidad conectado. Podés crear una cuenta o ingresar.', 'good');
+      onAuthStateChanged(auth, handleAuthState);
+    } catch (error) {
+      message('No se pudo inicializar Firebase. Verificá la configuración del proyecto.', 'bad');
+    }
+  }
+
+  $('registerForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
+    const name = $('regName').value.trim();
+    const username = cleanUsername($('regUsername').value);
+    const email = $('regEmail').value.trim().toLowerCase();
+    const password = $('regPassword').value;
+    const confirm = $('regPassword2').value;
+    const type = $('regIdentifierType').value;
+    const value = $('regIdentifierValue').value.trim();
+    if (!validUsername(username)) return message('El nombre de usuario debe tener entre 3 y 24 caracteres válidos.', 'bad');
+    if (password !== confirm) return message('Las contraseñas no coinciden.', 'bad');
+    if (Boolean(type) !== Boolean(value)) return message('Para el identificador adicional completá ambos campos o dejalos vacíos.', 'bad');
+    const button = $('registerButton'); setBusy(button,true,'Creando cuenta…');
+    try {
+      const credential = await createUserWithEmailAndPassword(auth,email,password);
+      await sendEmailVerification(credential.user, { url: location.origin + location.pathname });
+      await signOut(auth);
+      message('Cuenta creada. Enviamos un enlace de verificación a tu correo. Abrilo y luego ingresá para completar el perfil. La contraseña no se guarda en la aplicación.', 'good');
+      $('loginEmail').value = email;
+      $('registerForm').reset();
+    } catch (error) {
+      message(errorText(error), 'bad');
+    } finally { setBusy(button,false); }
+  });
+
+  $('loginForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
+    try {
+      await signInWithEmailAndPassword(auth,$('loginEmail').value.trim().toLowerCase(),$('loginPassword').value);
+    } catch (error) { message(errorText(error),'bad'); }
+  });
+
+  $('resetButton').addEventListener('click', async () => {
+    if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
+    const email = $('loginEmail').value.trim().toLowerCase();
+    if (!email) return message('Ingresá tu correo para enviarte el enlace de recuperación.', 'warn');
+    try {
+      await sendPasswordResetEmail(auth,email);
+      message('Si el correo corresponde a una cuenta, Firebase enviará las instrucciones de recuperación.', 'good');
+    } catch (error) { message(errorText(error),'bad'); }
+  });
+
+  $('profileForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!currentUser || !currentUser.emailVerified) return message('Verificá tu correo antes de completar el perfil.', 'warn');
+    const username = cleanUsername($('profileUsername').value);
+    const displayName = $('profileName').value.trim();
+    const type = $('profileIdentifierType').value;
+    const value = $('profileIdentifierValue').value.trim();
+    if (!validUsername(username)) return message('El nombre de usuario debe tener entre 3 y 24 caracteres válidos.', 'bad');
+    if (Boolean(type) !== Boolean(value)) return message('Completá ambos campos del identificador adicional o dejalos vacíos.', 'bad');
+    try {
+      const batch = writeBatch(db);
+      const profile = {
+        uid: currentUser.uid, username, displayName, email: currentUser.email,
+        status: 'pending', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      };
+      if (type && value) { profile.identifierType = type; profile.identifierValue = value; }
+      batch.set(doc(db,'users',currentUser.uid),profile);
+      batch.set(doc(db,'usernames',username),{uid:currentUser.uid,createdAt:serverTimestamp()});
+      await batch.commit();
+      message('Perfil enviado correctamente. Tu cuenta quedó pendiente de aprobación administrativa.', 'good');
+      await handleAuthState(currentUser);
+    } catch (error) {
+      // No se revela si un nombre está registrado; el registro de usernames es privado.
+      message(error?.code === 'permission-denied'
+        ? 'No se pudo reservar ese nombre de usuario o la operación no está autorizada. Probá con otro nombre y verificá que el correo esté confirmado.'
+        : errorText(error), 'bad');
+    }
+  });
+
+  async function handleAuthState(user) {
+    currentUser = user;
+    hideAllPrivate();
+    show('authArea',!user);
+    if (!user) return;
+    await reload(user);
+    if (!user.emailVerified) {
+      show('accountArea',true);
+      $('accountSummary').textContent = user.email || '';
+      $('accountState').textContent = 'Correo pendiente de verificación. Revisá tu bandeja de entrada y correo no deseado. Luego cerrá sesión e ingresá nuevamente.';
+      $('accountState').className = 'status warn';
+      return;
+    }
+    const profileSnap = await getDoc(doc(db,'users',user.uid));
+    if (!profileSnap.exists()) {
+      show('profileArea',true);
+      $('profileEmail').textContent = user.email || '';
+      return;
+    }
+    currentProfile = profileSnap.data();
+    show('accountArea',true);
+    $('accountSummary').textContent = (currentProfile.displayName || user.email) + ' · ' + user.email;
+    const labels = {pending:'Pendiente de aprobación',approved:'Cuenta aprobada',suspended:'Cuenta suspendida',rejected:'Solicitud rechazada'};
+    const status = currentProfile.status || 'pending';
+    $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Tu cuenta está habilitada.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
+    $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
+    const roleSnap = await getDoc(doc(db,'roles',user.uid));
+    adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
+    show('adminArea',adminActive);
+    if (adminActive) await loadUsers();
+  }
+
+  async function doLogout() { await signOut(auth); message('Sesión cerrada.', 'good'); }
+  $('logoutProfile').addEventListener('click',doLogout);
+  $('logoutAccount').addEventListener('click',doLogout);
+  $('refreshUsers').addEventListener('click',loadUsers);
+
+  async function loadUsers() {
+    if (!adminActive) return;
+    const target = $('usersList'); target.textContent = 'Cargando cuentas…';
+    try {
+      const snapshot = await getDocs(query(collection(db,'users'),orderBy('createdAt','desc'),limit(100)));
+      target.replaceChildren();
+      if (snapshot.empty) { target.textContent = 'Todavía no hay cuentas registradas.'; return; }
+      snapshot.forEach(item => {
+        const data = item.data();
+        const card = document.createElement('article'); card.className = 'user-item';
+        const info = document.createElement('div');
+        const title = document.createElement('strong'); title.textContent = data.displayName || 'Sin nombre';
+        const detail = document.createElement('p'); detail.textContent = (data.email || '') + ' · @' + (data.username || 'sin usuario');
+        const state = document.createElement('span'); state.className = 'pill'; state.textContent = data.status || 'sin estado';
+        info.append(title,detail,state);
+        const actions = document.createElement('div'); actions.className = 'user-actions';
+        [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
+          const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
+          button.addEventListener('click',() => changeUserStatus(item.id,status,button));
+          actions.append(button);
+        });
+        card.append(info,actions); target.append(card);
+      });
+    } catch (error) { target.textContent = errorText(error); }
+  }
+
+  async function changeUserStatus(uid,status,button) {
+    if (!adminActive || !currentUser) return;
+    button.disabled = true;
+    try {
+      await updateDoc(doc(db,'users',uid),{status,updatedAt:serverTimestamp()});
+      await loadUsers();
+      message('Estado de cuenta actualizado.', 'good');
+    } catch (error) { message(errorText(error),'bad'); button.disabled = false; }
+  }
+</script>
+</body>
+</html>
