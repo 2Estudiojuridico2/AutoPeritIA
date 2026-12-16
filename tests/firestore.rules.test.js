@@ -66,6 +66,29 @@ async function createPendingProfile(db, uid, {
   await batch.commit();
 }
 
+
+test('la reserva de nombres de usuario no es legible por clientes ni sesiones anónimas', async () => {
+  const ownerDb = env.authenticatedContext('cliente-a', {
+    email: 'a@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(createPendingProfile(ownerDb, 'cliente-a', {
+    username: 'privado.usuario',
+    email: 'a@example.test'
+  }));
+
+  const otherDb = env.authenticatedContext('cliente-b', {
+    email: 'b@example.test',
+    email_verified: true
+  }).firestore();
+  const anonymousDb = env.unauthenticatedContext().firestore();
+
+  await assertFails(getDoc(doc(ownerDb, 'usernames', 'privado.usuario')));
+  await assertFails(getDoc(doc(otherDb, 'usernames', 'privado.usuario')));
+  await assertFails(getDoc(doc(anonymousDb, 'usernames', 'privado.usuario')));
+});
+
 test('una sesión anónima no puede leer perfiles ni metadatos', async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(db, 'users', 'cliente-a')));
