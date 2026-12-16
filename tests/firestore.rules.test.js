@@ -369,3 +369,40 @@ test('toda transición administrativa exige resumen y evento inmutable en el mis
     email: 'suplantado@example.test'
   }));
 });
+
+test('la actividad de acceso es propia, append-only y solo la administra puede leerla', async () => {
+  const ownerDb = env.authenticatedContext('actividad-a', {
+    email: 'actividad-a@example.test', email_verified: true
+  }).firestore();
+  const otherDb = env.authenticatedContext('actividad-b', {
+    email: 'actividad-b@example.test', email_verified: true
+  }).firestore();
+  const eventRef = doc(ownerDb, 'users', 'actividad-a', 'activity', 'ingreso-1');
+  const event = {
+    action: 'sign_in',
+    deviceClass: 'desktop',
+    browserFamily: 'chrome',
+    createdAt: new Date()
+  };
+
+  await assertSucceeds(setDoc(eventRef, event));
+  await assertFails(getDoc(eventRef));
+  await assertFails(updateDoc(eventRef, { action: 'sign_out' }));
+  await assertFails(setDoc(doc(otherDb, 'users', 'actividad-a', 'activity', 'falso'), event));
+  await assertFails(setDoc(doc(ownerDb, 'users', 'actividad-a', 'activity', 'invalido'), {
+    ...event, ipAddress: '192.0.2.1'
+  }));
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'roles', 'admin-activity'), {
+      role: 'admin', active: true
+    });
+  });
+  const adminDb = env.authenticatedContext('admin-activity', {
+    email: 'admin@example.test', email_verified: true
+  }).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, 'users', 'actividad-a', 'activity', 'ingreso-1')));
+  await assertFails(updateDoc(doc(adminDb, 'users', 'actividad-a', 'activity', 'ingreso-1'), {
+    action: 'sign_out'
+  }));
+});
