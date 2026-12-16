@@ -512,3 +512,54 @@ test('los planes son legibles solo por su titular y administrables únicamente p
     updatedAt: new Date()
   }));
 });
+
+test('el acceso al tenant exige simultáneamente identidad propia, correo verificado y cuenta aprobada', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users', 'cliente-aprobado'), {
+      uid: 'cliente-aprobado', displayName: 'Aprobado', username: 'aprobado',
+      email: 'aprobado@example.test', status: 'approved', createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'users', 'cliente-pendiente'), {
+      uid: 'cliente-pendiente', displayName: 'Pendiente', username: 'pendiente',
+      email: 'pendiente@example.test', status: 'pending', createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'users', 'cliente-suspendido'), {
+      uid: 'cliente-suspendido', displayName: 'Suspendido', username: 'suspendido',
+      email: 'suspendido@example.test', status: 'suspended', createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'roles', 'admin-activo'), { role: 'admin', active: true });
+    await setDoc(doc(db, 'roles', 'admin-inactivo'), { role: 'admin', active: false });
+  });
+
+  const approved = env.authenticatedContext('cliente-aprobado', {
+    email: 'aprobado@example.test', email_verified: true
+  }).firestore();
+  const unverified = env.authenticatedContext('cliente-aprobado', {
+    email: 'aprobado@example.test', email_verified: false
+  }).firestore();
+  const pending = env.authenticatedContext('cliente-pendiente', {
+    email: 'pendiente@example.test', email_verified: true
+  }).firestore();
+  const suspended = env.authenticatedContext('cliente-suspendido', {
+    email: 'suspendido@example.test', email_verified: true
+  }).firestore();
+  const other = env.authenticatedContext('otra-cuenta', {
+    email: 'otra@example.test', email_verified: true
+  }).firestore();
+  const activeAdmin = env.authenticatedContext('admin-activo', {
+    email: 'admin@example.test', email_verified: true
+  }).firestore();
+  const inactiveAdmin = env.authenticatedContext('admin-inactivo', {
+    email: 'inactive@example.test', email_verified: true
+  }).firestore();
+
+  await assertSucceeds(setDoc(doc(approved, 'tenants', 'cliente-aprobado', 'settings', 'preferencias'), { theme: 'dark' }));
+  await assertSucceeds(setDoc(doc(approved, 'tenants', 'cliente-aprobado', 'records', 'pericia-1'), { title: 'Propia' }));
+  await assertFails(getDoc(doc(unverified, 'tenants', 'cliente-aprobado', 'records', 'pericia-1')));
+  await assertFails(getDoc(doc(pending, 'tenants', 'cliente-pendiente', 'settings', 'preferencias')));
+  await assertFails(getDoc(doc(suspended, 'tenants', 'cliente-suspendido', 'records', 'pericia-1')));
+  await assertFails(getDoc(doc(other, 'tenants', 'cliente-aprobado', 'settings', 'preferencias')));
+  await assertSucceeds(getDoc(doc(activeAdmin, 'tenants', 'cliente-aprobado', 'records', 'pericia-1')));
+  await assertFails(getDoc(doc(inactiveAdmin, 'tenants', 'cliente-aprobado', 'records', 'pericia-1')));
+});
