@@ -1,0 +1,37 @@
+name: AutoPeritIA JavaScript syntax
+
+on:
+  push:
+    branches:
+      - evolucion-integral-multiusuario
+    paths:
+      - 'js/**'
+      - 'index.html'
+      - '.github/workflows/app-syntax.yml'
+  pull_request:
+    paths:
+      - 'js/**'
+      - 'index.html'
+      - '.github/workflows/app-syntax.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verificar sintaxis de todos los módulos JavaScript
+        run: |
+          set -e
+          for file in js/*.js; do
+            echo "Verificando $file"
+            node --check "$file"
+          done
