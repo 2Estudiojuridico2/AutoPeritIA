@@ -299,6 +299,10 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /signInWithEmailAndPassword\(auth,\$\('loginEmail'\)/);
   assert.match(html, /getDoc\(doc\(db,'roles',user\.uid\)\)/);
   assert.match(html, /batch\.update\(doc\(db,'users',uid\)/);
+  assert.match(html, /pendingProfileDraft/);
+  assert.match(html, /checkVerification/);
+  assert.match(html, /resendVerification/);
+  assert.match(html, /adminAudit/);
   assert.doesNotMatch(html, /collection\(db,['"]usernames['"]\)/);
   assert.doesNotMatch(html, /localStorage|sessionStorage/);
 });
