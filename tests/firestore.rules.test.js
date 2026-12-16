@@ -353,7 +353,8 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /adminAudit/);
   assert.match(html, /async function loadAudit/);
   assert.match(html, /refreshAudit/);
-  assert.doesNotMatch(html, /\\n/);
+  assert.ok(html.includes("join('\\\\r\\\\n')"));
+  assert.ok(html.includes("'\\\\uFEFF'"));
   assert.doesNotMatch(html, /collection\(db,['"]usernames['"]\)/);
   assert.doesNotMatch(html, /localStorage|sessionStorage/);
 });
