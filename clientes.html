@@ -69,7 +69,7 @@
   </section>
 
   <section id="adminArea" class="panel hidden">
-    <div class="account"><div><h2>Administración de cuentas</h2><div class="user">Solo visible para una cuenta con rol administrativo activo.</div></div><button id="refreshUsers" class="secondary">Actualizar lista</button></div>
+    <div class="account"><div><h2>Administración de cuentas</h2><div class="user">Solo visible para una cuenta con rol administrativo activo.</div></div><div class="row"><button id="refreshUsers" class="secondary">Actualizar lista</button><button id="exportUsers" class="secondary" type="button">Exportar cuentas CSV</button></div></div>
     <div class="row" style="margin:12px 0">
       <input id="userSearch" type="search" placeholder="Buscar por nombre, usuario, correo o UID" aria-label="Buscar cuentas">
       <select id="userStatusFilter" aria-label="Filtrar por estado">
@@ -78,7 +78,7 @@
     </div>
     <p id="userSummary" class="muted" aria-live="polite">Todavía no se cargaron cuentas.</p>
     <div id="usersList" class="user-list"></div>
-    <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><button id="refreshAudit" class="secondary">Actualizar bitácora</button></div>
+    <div class="account" style="margin-top:22px"><div><h2>Bitácora de decisiones</h2><div class="user">Últimos 50 cambios administrativos registrados.</div></div><div class="row"><button id="refreshAudit" class="secondary">Actualizar bitácora</button><button id="exportAudit" class="secondary" type="button">Exportar bitácora CSV</button></div></div>
     <div class="row" style="margin:12px 0">
       <input id="auditSearch" type="search" placeholder="Buscar por cuenta o administrador (UID)" aria-label="Buscar en bitácora">
       <select id="auditStatusFilter" aria-label="Filtrar decisiones por estado">
@@ -356,6 +356,8 @@
   $('userSearch').addEventListener('input',renderUsers);
   $('userStatusFilter').addEventListener('change',renderUsers);
   $('refreshAudit').addEventListener('click',loadAudit);
+  $('exportUsers').addEventListener('click',exportUsersCsv);
+  $('exportAudit').addEventListener('click',exportAuditCsv);
   $('auditSearch').addEventListener('input',renderAudit);
   $('auditStatusFilter').addEventListener('change',renderAudit);
 
@@ -476,6 +478,58 @@
       detail.textContent = (data.previousStatus || '—') + ' → ' + (data.newStatus || '—') + ' · Administrador: ' + (data.actorUid || '—') + ' · ' + date;
       info.append(title,detail); card.append(info); target.append(card);
     });
+  }
+
+  function csvCell(value) {
+    const text = value === null || value === undefined ? '' : String(value);
+    return '"' + text.replace(/"/g,'""') + '"';
+  }
+
+  function downloadCsv(filename,headers,rows) {
+    const csv = '\\uFEFF' + [headers,...rows].map(row => row.map(csvCell).join(';')).join('\\r\\n');
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+    message('Exportación preparada: ' + rows.length + ' registros. Se aplicaron los filtros visibles.', 'good');
+  }
+
+  function exportUsersCsv() {
+    if (!adminActive) return;
+    const term = $('userSearch').value.trim().toLowerCase();
+    const selectedStatus = $('userStatusFilter').value;
+    const rows = cachedUserDocs.filter(item => {
+      const data=item.data(), status=data.status || 'pending';
+      const haystack=[data.displayName,data.email,data.username,data.identifierValue,item.id].join(' ').toLowerCase();
+      return (selectedStatus === 'all' || status === selectedStatus) && (!term || haystack.includes(term));
+    }).map(item => {
+      const data=item.data();
+      const date = value => value?.toDate ? value.toDate().toISOString() : '';
+      return [item.id,data.displayName,data.username,data.email,data.identifierType,data.identifierValue,data.status || 'pending',date(data.createdAt),date(data.updatedAt)];
+    });
+    downloadCsv('autoperitia-cuentas.csv',['UID','Nombre completo','Usuario','Correo','Tipo identificador','Identificador','Estado','Alta perfil','Última actualización'],rows);
+  }
+
+  function exportAuditCsv() {
+    if (!adminActive) return;
+    const term = $('auditSearch').value.trim().toLowerCase();
+    const selectedStatus = $('auditStatusFilter').value;
+    const rows = cachedAuditDocs.filter(item => {
+      const data=item.data();
+      const haystack=[data.targetUid,data.actorUid,data.previousStatus,data.newStatus].join(' ').toLowerCase();
+      return (!term || haystack.includes(term)) && (selectedStatus === 'all' || data.newStatus === selectedStatus);
+    }).map(item => {
+      const data=item.data();
+      const date = data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : '';
+      return [item.id,data.action,data.targetUid,data.actorUid,data.previousStatus,data.newStatus,date];
+    });
+    downloadCsv('autoperitia-bitacora-administrativa.csv',['Evento','Acción','UID cuenta','UID administrador','Estado anterior','Estado nuevo','Fecha UTC'],rows);
   }
 
   async function changeUserStatus(uid,previousStatus,status,button) {
