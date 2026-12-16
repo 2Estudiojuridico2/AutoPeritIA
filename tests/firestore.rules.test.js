@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import {
   initializeTestEnvironment,
   assertFails,
@@ -359,6 +360,19 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /refreshAudit/);
   assert.doesNotMatch(html, /collection\(db,['"]usernames['"]\)/);
   assert.doesNotMatch(html, /localStorage|sessionStorage/);
+});
+
+test('la exportación CSV neutraliza fórmulas y conserva texto ordinario', async () => {
+  const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
+  const source = html.match(/function csvCell\\(value\\) \\{[\\s\\S]*?\\n  \\}/)?.[0];
+  assert.ok(source, 'Debe existir la función csvCell');
+  const csvCell = runInNewContext('(' + source + ')');
+
+  assert.equal(csvCell('=1+1'), "\"'=1+1\"");
+  assert.equal(csvCell('  @SUM(A1:A2)'), "\"'  @SUM(A1:A2)\"");
+  assert.equal(csvCell('\\t=2+2'), "\"'\\t=2+2\"");
+  assert.equal(csvCell('texto "normal"'), "\"texto \"\"normal\"\"\"");
+  assert.equal(csvCell('Lionel Zurita'), "\"Lionel Zurita\"");
 });
 
 test('toda transición administrativa exige resumen y evento inmutable en el mismo batch', async () => {
