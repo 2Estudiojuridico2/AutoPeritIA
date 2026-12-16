@@ -288,3 +288,17 @@ test('el administrador puede aprobar un perfil', async () => {
     updatedAt: 2
   }));
 });
+
+test('el portal de clientes conserva el flujo seguro de identidad y no expone el registro de usernames', async () => {
+  const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
+  assert.match(html, /createUserWithEmailAndPassword/);
+  assert.match(html, /sendEmailVerification/);
+  assert.match(html, /sendPasswordResetEmail/);
+  assert.match(html, /batch\.set\(doc\(db,'users'/);
+  assert.match(html, /batch\.set\(doc\(db,'usernames'/);
+  assert.match(html, /signInWithEmailAndPassword\(auth,\$\('loginEmail'\)/);
+  assert.match(html, /getDoc\(doc\(db,'roles',user\.uid\)\)/);
+  assert.match(html, /updateDoc\(doc\(db,'users',uid\)/);
+  assert.doesNotMatch(html, /collection\(db,['"]usernames['"]\)/);
+  assert.doesNotMatch(html, /localStorage|sessionStorage/);
+});
