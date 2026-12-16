@@ -46,6 +46,20 @@ Base: `f94fd5c23d817beecddd7d97fff996a31a6d479e`.
 - No se dependerá de Cloud Functions ni de Firebase Admin SDK en el navegador.
 - Los cambios de rol, suspensión y permisos tendrán trazabilidad.
 
+
+### 3.1 Nombre de usuario y doble vía de identificación
+
+- Cada cuenta tendrá un nombre de usuario obligatorio, elegido por la persona y único en toda la plataforma.
+- El correo electrónico también será obligatorio, verificado y quedará asociado a la cuenta.
+- El acceso admitirá nombre de usuario o correo electrónico, junto con la misma contraseña. Así, olvidar uno de los identificadores no deja a la persona sin una segunda vía de acceso.
+- DNI, LP o Nick serán datos adicionales opcionales y no reemplazarán al nombre de usuario.
+- La contraseña olvidada se recuperará exclusivamente mediante el flujo seguro asociado al correo verificado; el administrador no podrá verla ni recuperarla en texto claro.
+- La colección de reservas de nombres de usuario será privada: no permitirá lecturas, listados ni consultas desde clientes. El alta reservará el nombre y creará el perfil en una operación atómica.
+- No se devolverá el correo asociado a un nombre de usuario a la aplicación cliente como mecanismo de resolución. La resolución del nombre se realizará en un servicio de confianza, con respuestas genéricas, limitación de intentos, protección contra automatización y sin registrar contraseñas ni tokens.
+- Firebase Authentication admite directamente correo y contraseña, no nombre de usuario y contraseña. Por ello, el acceso por nombre requiere un componente de servidor que resuelva la identidad y complete la autenticación sin exponer el correo.
+- Antes de seleccionar ese componente se compararán alternativas y costos vigentes. Cloud Functions/servicios administrados que requieran Blaze no se habilitarán sin autorización expresa y sin definir cómo se financian con los planes de clientes.
+- No se publicará el registro ni se prometerá acceso por nombre de usuario hasta que el flujo completo esté implementado y probado contra enumeración de cuentas, abuso de intentos y recuperación de credenciales.
+
 ## 4. Aislamiento de archivos
 
 - La cuenta Drive del administrador conserva su carpeta y estructura actuales.
