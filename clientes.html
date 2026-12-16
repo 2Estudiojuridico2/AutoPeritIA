@@ -293,7 +293,14 @@
         const actions = document.createElement('div'); actions.className = 'user-actions';
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
-          button.addEventListener('click',() => changeUserStatus(item.id,data.status || 'pending',status,button));
+          button.disabled = (data.status || 'pending') === status;
+          button.addEventListener('click',() => {
+            if (button.disabled) return;
+            const name = data.displayName || data.email || item.id;
+            if (confirm('¿Confirmás cambiar el estado de ' + name + ' a «' + label + '»?')) {
+              changeUserStatus(item.id,data.status || 'pending',status,button);
+            }
+          });
           actions.append(button);
         });
         card.append(info,actions); target.append(card);
@@ -337,7 +344,7 @@
         createdAt:serverTimestamp()
       });
       await batch.commit();
-      await loadUsers();
+      await Promise.all([loadUsers(),loadAudit()]);
       message('Estado de cuenta actualizado y asentado en el registro administrativo.', 'good');
     } catch (error) { message(errorText(error),'bad'); button.disabled = false; }
   }
