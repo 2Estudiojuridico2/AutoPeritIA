@@ -718,9 +718,20 @@ function renderizarBD() {
   };
 }
 
-function cargarDesdeBD(id, mantenerTab = false) {
+async function cargarDesdeBD(id, mantenerTab = false) {
   if (!db) {
     alert('La base de datos local todavía no está disponible.');
+    return;
+  }
+
+  // No reemplazar el editor con otra pericia hasta confirmar el trabajo actual.
+  if (typeof fotosPendientesProcesamiento !== 'undefined' && fotosPendientesProcesamiento > 0) {
+    alert('Hay fotografías todavía en procesamiento. Esperá a que terminen de incorporarse antes de cambiar de pericia.');
+    return;
+  }
+  const guardadoPrevio = await guardarEnBD(true);
+  if (!guardadoPrevio) {
+    alert('No se abrió la otra pericia porque no se pudo confirmar el guardado de la que está en pantalla. Tus datos actuales permanecen disponibles.');
     return;
   }
 
