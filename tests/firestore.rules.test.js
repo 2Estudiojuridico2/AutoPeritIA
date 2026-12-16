@@ -315,6 +315,12 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /getDoc\(doc\(db,'roles',user\.uid\)\)/);
   assert.match(html, /id="userSearch"/);
   assert.match(html, /id="userStatusFilter"/);
+  assert.match(html, /id="auditSearch"/);
+  assert.match(html, /id="auditStatusFilter"/);
+  assert.match(html, /function renderAudit\(\)/);
+  assert.match(html, /cachedAuditDocs\.filter/);
+  assert.match(html, /Último ingreso registrado:/);
+  assert.match(html, /latestLogin/);
   assert.match(html, /function renderUsers\(\)/);
   assert.match(html, /cachedUserDocs\.filter/);
   assert.match(html, /Cuentas cargadas:/);
