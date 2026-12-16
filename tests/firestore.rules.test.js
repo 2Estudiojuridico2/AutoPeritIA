@@ -283,10 +283,22 @@ test('el administrador puede aprobar un perfil', async () => {
     email_verified: true
   }).firestore();
 
-  await assertSucceeds(updateDoc(doc(adminDb, 'users', 'cliente-a'), {
+  await assertFails(updateDoc(doc(adminDb, 'users', 'cliente-a'), {
     status: 'approved',
     updatedAt: 2
   }));
+
+  const batch = writeBatch(adminDb);
+  batch.update(doc(adminDb, 'users', 'cliente-a'), { status: 'approved', updatedAt: new Date() });
+  batch.set(doc(adminDb, 'adminAudit', 'cliente-a'), {
+    actorUid: 'admin-1', targetUid: 'cliente-a', eventId: 'evento-1',
+    previousStatus: 'pending', newStatus: 'approved', createdAt: new Date()
+  });
+  batch.set(doc(adminDb, 'adminAudit', 'cliente-a', 'events', 'evento-1'), {
+    actorUid: 'admin-1', targetUid: 'cliente-a', action: 'user_status_changed',
+    previousStatus: 'pending', newStatus: 'approved', createdAt: new Date()
+  });
+  await assertSucceeds(batch.commit());
 });
 
 test('el portal de clientes conserva el flujo seguro de identidad y no expone el registro de usernames', async () => {
@@ -310,7 +322,7 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.doesNotMatch(html, /localStorage|sessionStorage/);
 });
 
-test('la bitácora valida transiciones reales y queda inaccesible para clientes', async () => {
+test('toda transición administrativa exige resumen y evento inmutable en el mismo batch', async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, 'roles', 'admin-audit'), { role: 'admin', active: true });
@@ -327,6 +339,10 @@ test('la bitácora valida transiciones reales y queda inaccesible para clientes'
     email: 'cliente@example.test', email_verified: true
   }).firestore();
 
+  await assertFails(updateDoc(doc(adminDb, 'users', 'cliente-audit'), {
+    status: 'approved', updatedAt: new Date()
+  }));
+
   const event = {
     actorUid: 'admin-audit', targetUid: 'cliente-audit',
     action: 'user_status_changed', previousStatus: 'pending',
@@ -334,14 +350,19 @@ test('la bitácora valida transiciones reales y queda inaccesible para clientes'
   };
   const batch = writeBatch(adminDb);
   batch.update(doc(adminDb, 'users', 'cliente-audit'), { status: 'approved', updatedAt: new Date() });
-  batch.set(doc(adminDb, 'adminAudit', 'evento-1'), event);
+  batch.set(doc(adminDb, 'adminAudit', 'cliente-audit'), {
+    actorUid: 'admin-audit', targetUid: 'cliente-audit', eventId: 'evento-1',
+    previousStatus: 'pending', newStatus: 'approved', createdAt: new Date()
+  });
+  batch.set(doc(adminDb, 'adminAudit', 'cliente-audit', 'events', 'evento-1'), event);
   await assertSucceeds(batch.commit());
-  await assertSucceeds(getDoc(doc(adminDb, 'adminAudit', 'evento-1')));
-  await assertFails(getDoc(doc(clientDb, 'adminAudit', 'evento-1')));
-  await assertFails(setDoc(doc(clientDb, 'adminAudit', 'evento-2'), event));
-  await assertFails(updateDoc(doc(adminDb, 'adminAudit', 'evento-1'), { newStatus: 'suspended' }));
 
-  await assertFails(setDoc(doc(adminDb, 'adminAudit', 'evento-falso'), {
+  await assertSucceeds(getDoc(doc(adminDb, 'adminAudit', 'cliente-audit', 'events', 'evento-1')));
+  await assertFails(getDoc(doc(clientDb, 'adminAudit', 'cliente-audit', 'events', 'evento-1')));
+  await assertFails(updateDoc(doc(adminDb, 'adminAudit', 'cliente-audit', 'events', 'evento-1'), {
+    newStatus: 'suspended'
+  }));
+  await assertFails(setDoc(doc(adminDb, 'adminAudit', 'cliente-audit', 'events', 'evento-falso'), {
     ...event, previousStatus: 'pending', newStatus: 'suspended'
   }));
   await assertFails(updateDoc(doc(adminDb, 'users', 'cliente-audit'), {
