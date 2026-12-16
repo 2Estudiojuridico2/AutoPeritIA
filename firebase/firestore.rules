@@ -9,6 +9,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/roles/$(uid);
     }
 
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function usernamePath(username) {
+      return /databases/$(database)/documents/usernames/$(username);
+    }
+
     function isAdmin() {
       return signedIn()
         && exists(rolePath(request.auth.uid))
@@ -21,14 +29,22 @@ service cloud.firestore {
     }
 
     function accountApproved(uid) {
-      return exists(/databases/$(database)/documents/users/$(uid))
-        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'approved';
+      return exists(userPath(uid))
+        && get(userPath(uid)).data.status == 'approved';
     }
 
     function canUseAccount(uid) {
       return isAdmin() || (owns(uid)
         && request.auth.token.email_verified == true
         && accountApproved(uid));
+    }
+
+    function validOptionalIdentifier(data) {
+      return (!data.keys().hasAny(['identifierType', 'identifierValue']))
+        || (data.keys().hasAll(['identifierType', 'identifierValue'])
+          && data.identifierType in ['dni', 'lp', 'nick']
+          && data.identifierValue is string
+          && data.identifierValue.size() > 0);
     }
 
     // Roles are never self-assigned. Bootstrap the first admin manually
@@ -38,34 +54,57 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // A username is a public login identifier, not a secret. Only exact
+    // document lookups are allowed; listing the username registry is denied.
+    // The document contains a UID only, never an email or password.
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+
+      // Profile and reservation must be created atomically in one batch.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(userPath(request.auth.uid)).data.username == username;
+
+      allow update, delete: if isAdmin();
+    }
+
     // Minimal account profile. Passwords and password hashes do not belong here.
     match /users/{uid} {
       allow create: if owns(uid)
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'identifierType', 'identifierValue',
+          'uid', 'username', 'displayName', 'identifierType', 'identifierValue',
           'email', 'status', 'createdAt', 'updatedAt'
         ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'username', 'displayName', 'email', 'status', 'createdAt', 'updatedAt'
+        ])
         && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-z0-9._-]{3,24}$')
+        && getAfter(usernamePath(request.resource.data.username)).data.uid == uid
         && request.resource.data.status == 'pending'
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 1
-        && request.resource.data.identifierType in ['dni', 'lp', 'nick']
-        && request.resource.data.identifierValue is string;
+        && validOptionalIdentifier(request.resource.data);
 
       allow read: if owns(uid) || isAdmin();
 
-      // Customers may edit only their basic identity fields. They cannot
-      // approve themselves, change roles, plans, status, UID or email.
+      // Customers may edit only their basic identity fields and optional
+      // identifier. Username, email, UID and approval status are immutable.
       allow update: if isAdmin() || (owns(uid)
         && request.auth.token.email_verified == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'displayName', 'identifierType', 'identifierValue', 'updatedAt'
         ])
         && request.resource.data.uid == resource.data.uid
+        && request.resource.data.username == resource.data.username
         && request.resource.data.status == resource.data.status
-        && request.resource.data.email == resource.data.email);
+        && request.resource.data.email == resource.data.email
+        && validOptionalIdentifier(request.resource.data));
 
       allow delete: if isAdmin();
     }
