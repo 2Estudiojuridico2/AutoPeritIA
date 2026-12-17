@@ -624,6 +624,9 @@ test('las consultas administrativas descartan respuestas tardías tras cambiar l
   assert.match(html, /actorUid,\s*targetUid:uid/);
   assert.match(html, /await batch\.commit\(\);\s*if \(stateVersion !== authStateVersion \|\| !adminActive \|\| currentUser\?\.uid !== actorUid\) return/);
   assert.match(html, /async function loadUserActivity\(uid,target,lastLoginTarget\) \{\s*const stateVersion = authStateVersion;\s*const adminUid = currentUser\?\.uid/);
+  assert.ok(html.indexOf('if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid);') < 0);
+  assert.ok(html.indexOf('if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;\n      target.replaceChildren();') >= 0);
+  assert.match(html, /finally \\{ button\\.disabled = false; \\}/);
 });
 
 test('el portal aísla sesiones consecutivas y descarta respuestas asíncronas obsoletas', async () => {
