@@ -41,5 +41,26 @@ jobs:
           java-version: '25'
       - name: Instalar dependencias
         run: npm install
+      - name: Auditar dependencias instaladas
+        run: |
+          npm audit --json > /tmp/autoperitia-npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('/tmp/autoperitia-npm-audit.json', 'utf8'));
+          const entries = Object.entries(report.vulnerabilities || {});
+          console.log('Resumen de npm audit:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of entries) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via.map(v => typeof v === 'string' ? v : {
+                title: v.title, url: v.url, range: v.range, severity: v.severity
+              })
+            }));
+          }
+          NODE
       - name: Ejecutar pruebas con Firestore Emulator
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project autoperitia-security-tests "npm run test:rules"
