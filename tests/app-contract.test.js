@@ -1185,6 +1185,7 @@ test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o tra
   const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
   const db = fs.readFileSync('js/db.js', 'utf8');
   const dispositivos = fs.readFileSync('js/dispositivos.js', 'utf8');
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
 
   assert.match(capa, /async function leerAdjuntosPorPericia\(db, registros\)/);
   assert.match(capa, /const ids = \[\.\.\.new Set/);
@@ -1193,8 +1194,12 @@ test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o tra
   assert.match(capa, /inicio \+= 3/);
   assert.match(capa, /hidratarRegistrosDesdeAdjuntos,/);
   assert.match(db, /req\.onsuccess = async \(\) => \{\s*let r;\s*try \{\s*r = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
-  assert.match(db, /const registroCompleto = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
+  assert.match(db, /registro = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos\(db, registroLeido\)/);
   assert.match(db, /const informesCompletos = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
   assert.match(db, /informes: informesCompletos/);
   assert.match(dispositivos, /const registros = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
+  const inicioDrive = drive.indexOf('async function obtenerInstantaneaLocalDrive()');
+  const finDrive = drive.indexOf('function obtenerIdDispositivo()', inicioDrive);
+  assert.ok(inicioDrive >= 0 && finDrive > inicioDrive);
+  assert.match(drive.slice(inicioDrive, finDrive), /await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
 });
