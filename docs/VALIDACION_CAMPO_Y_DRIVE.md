@@ -8,7 +8,7 @@ Este documento registra las verificaciones que no pueden certificarse únicament
 
 ## Estado de las pruebas automatizadas
 
-- Contratos y pruebas dinámicas de aplicación: **39/39 aprobadas** en el workflow del commit `1d7d862` (incluye guardado Blob atómico, caché de autoguardado, hidratación, exportación, transferencia y controles de sincronización).
+- Contratos y pruebas dinámicas de aplicación: **40/40 aprobadas** en el workflow del commit `040d9d2` (incluye guardado Blob atómico con simulación de rollback, caché de autoguardado, hidratación, exportación, transferencia y controles de sincronización).
 - Reglas Firestore con emulador: **24/24 aprobadas** en el workflow del commit `7b8f01b`.
 - Auditoría de dependencias: **0 vulnerabilidades** detectadas en el mismo workflow.
 - Cobertura automatizada: integridad SHA-256, validación de cantidad de registros de estados Drive, caché por huella, hidratación de fotografías originales y croquis, conflictos, rollback, tombstones y recepción WebRTC.
