@@ -107,7 +107,7 @@
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [], userCursor = null, auditCursor = null, usersHasMore = false, auditHasMore = false;
+  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, authStateVersion = 0, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [], userCursor = null, auditCursor = null, usersHasMore = false, auditHasMore = false;
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -167,8 +167,8 @@
     if (Boolean(type) !== Boolean(value)) return message('Para el identificador adicional completá ambos campos o dejalos vacíos.', 'bad');
     const button = $('registerButton'); setBusy(button,true,'Creando cuenta…');
     try {
-      pendingProfileDraft = {name,username,type,value};
       const credential = await createUserWithEmailAndPassword(auth,email,password);
+      pendingProfileDraft = {name,username,type,value,uid:credential.user.uid};
       await sendEmailVerification(credential.user, { url: location.origin + location.pathname });
       message('Cuenta creada. Enviamos un enlace de verificación. Abrilo y luego volvé a esta pestaña y pulsá «Ya verifiqué mi correo». Conservamos los datos del perfil en esta sesión para evitar que tengas que cargarlos dos veces.', 'good');
       $('loginEmail').value = email;
@@ -216,6 +216,7 @@
       batch.set(doc(db,'users',currentUser.uid),profile);
       batch.set(doc(db,'usernames',username),{uid:currentUser.uid,createdAt:serverTimestamp()});
       await batch.commit();
+      pendingProfileDraft = null;
       message('Perfil enviado correctamente. Tu cuenta quedó pendiente de aprobación administrativa.', 'good');
       await handleAuthState(currentUser);
     } catch (error) {
@@ -226,11 +227,12 @@
     }
   });
 
-  async function loadAccountPlan(uid) {
+  async function loadAccountPlan(uid, stateVersion) {
     const target = $('accountPlanSummary');
     target.textContent = 'Consultando plan de cuenta…';
     try {
       const snapshot = await getDoc(doc(db,'accountPlans',uid));
+      if (stateVersion !== authStateVersion || currentUser?.uid !== uid) return;
       if (!snapshot.exists()) {
         target.textContent = 'Todavía no hay un plan asignado a esta cuenta.';
         return;
@@ -241,17 +243,37 @@
       const updated = data.updatedAt?.toDate ? ' · Actualizado: ' + data.updatedAt.toDate().toLocaleDateString('es-AR') : '';
       target.textContent = 'Plan asignado: ' + plan + ' · Estado: ' + status + updated;
     } catch (error) {
-      target.textContent = 'La información del plan no está disponible en este momento.';
+      if (stateVersion === authStateVersion && currentUser?.uid === uid) {
+        target.textContent = 'La información del plan no está disponible en este momento.';
+      }
     }
   }
 
   async function handleAuthState(user) {
+    const stateVersion = ++authStateVersion;
     currentUser = user;
+    currentProfile = null;
+    adminActive = false;
     hideAllPrivate();
     show('authArea',!user);
     show('checkVerification',false);
-    if (!user) return;
+    if (!user) {
+      pendingProfileDraft = null;
+      cachedUserDocs = [];
+      cachedAuditDocs = [];
+      userCursor = null;
+      auditCursor = null;
+      usersHasMore = false;
+      auditHasMore = false;
+      $('usersList').replaceChildren();
+      $('auditList').replaceChildren();
+      $('accountSummary').textContent = '';
+      $('accountState').textContent = '';
+      $('accountPlanSummary').textContent = '';
+      return;
+    }
     await reload(user);
+    if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     if (!user.emailVerified) {
       show('accountArea',true);
       $('accountSummary').textContent = user.email || '';
@@ -261,14 +283,17 @@
       return;
     }
     const profileSnap = await getDoc(doc(db,'users',user.uid));
+    if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     if (!profileSnap.exists()) {
       show('profileArea',true);
       $('profileEmail').textContent = user.email || '';
-      if (pendingProfileDraft) {
+      if (pendingProfileDraft?.uid === user.uid) {
         $('profileName').value = pendingProfileDraft.name;
         $('profileUsername').value = pendingProfileDraft.username;
         $('profileIdentifierType').value = pendingProfileDraft.type;
         $('profileIdentifierValue').value = pendingProfileDraft.value;
+      } else {
+        pendingProfileDraft = null;
       }
       return;
     }
@@ -279,8 +304,10 @@
     const status = currentProfile.status || 'pending';
     $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Tu cuenta está habilitada.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
     $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
-    await loadAccountPlan(user.uid);
+    await loadAccountPlan(user.uid,stateVersion);
+    if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     const roleSnap = await getDoc(doc(db,'roles',user.uid));
+    if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
     if (adminActive) { await loadUsers(); await loadAudit(); }
