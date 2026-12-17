@@ -61,6 +61,17 @@ test('la configuración del asistente IA permanece accesible y plegada fuera del
   assert.match(fs.readFileSync('css/styles.css', 'utf8'), /\.ai-settings-content \.api-bar/);
 });
 
+test('el portal de usuarios está enlazado desde el centro de trabajo y permite volver', () => {
+  const portal = fs.readFileSync('clientes.html', 'utf8');
+  assert.match(html, /window\.location\.href='\.\/clientes\.html'/);
+  assert.match(portal, /class="brand-home" href="\.\/index\.html"/);
+  assert.match(portal, /Crear una cuenta/);
+  assert.match(portal, /Correo electrónico o nombre de usuario/);
+  assert.match(portal, /Administración de cuentas/);
+  assert.match(portal, /COMPLETAR_API_KEY/);
+  assert.match(portal, /\.brand-home/);
+});
+
 test('los identificadores HTML no están duplicados', () => {
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
   const seen = new Set();
