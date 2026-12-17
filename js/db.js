@@ -384,19 +384,27 @@ async function sincronizarAhora(silencioso = false) {
       return;
     }
 
-    const tx = db.transaction(["informes"], "readonly");
-    const locales = await new Promise((resolve, reject) => {
-      let resultado = [];
-      const req = tx.objectStore("informes").getAll();
-      req.onsuccess = () => { resultado = req.result || []; };
-      req.onerror = () => {
+    const tx = db.transaction(["informes", "eliminaciones"], "readonly");
+    const estadoLocal = await new Promise((resolve, reject) => {
+      const resultado = { informes: [], eliminaciones: [] };
+      const reqInformes = tx.objectStore("informes").getAll();
+      const reqEliminaciones = tx.objectStore("eliminaciones").getAll();
+      reqInformes.onsuccess = () => { resultado.informes = reqInformes.result || []; };
+      reqEliminaciones.onsuccess = () => { resultado.eliminaciones = reqEliminaciones.result || []; };
+      const abortar = error => {
         try { tx.abort(); } catch (_) {}
-        reject(req.error || new Error('No se pudo leer la base local antes de sincronizar.'));
+        reject(error || new Error('No se pudo leer la base local antes de sincronizar.'));
       };
+      reqInformes.onerror = () => abortar(reqInformes.error);
+      reqEliminaciones.onerror = () => abortar(reqEliminaciones.error);
       tx.oncomplete = () => resolve(resultado);
       tx.onerror = () => reject(tx.error || new Error('Falló la lectura de la base local.'));
       tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la base local.'));
     });
+    if (estadoLocal.eliminaciones.length) {
+      throw new Error('La sincronización por endpoint propio no transporta marcas de eliminación y podría recuperar pericias borradas. Para sincronizar con eliminaciones protegidas, usá Google Drive o la transferencia directa.');
+    }
+    const locales = estadoLocal.informes;
 
     const getResp = await fetch(cfg.url + '?sala=' + encodeURIComponent(cfg.sala));
     if (!getResp.ok) {
