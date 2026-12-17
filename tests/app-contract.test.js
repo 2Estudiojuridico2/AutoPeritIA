@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -428,4 +429,80 @@ test('la recepción WebRTC real rechaza fragmentos incompletos y solo importa JS
   sandbox.__recibir({ data: 'END|10' });
   assert.equal(importaciones.length, 1, 'Un contenido no parseable nunca debe importarse.');
   assert.match(estados.at(-1).mensaje, /no se pudo procesar/i);
+});
+
+
+test('la restauración valida sellos SHA-256 y mantiene compatibilidad heredada', async () => {
+  const db = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = db.indexOf('function generarIdentificadorPericia()');
+  const fin = db.indexOf('function aplicarPreferenciasCaso(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo aislar el validador de integridad.');
+
+  const sandbox = {
+    window: { crypto: webcrypto },
+    localStorage: { getItem: () => '1' },
+    Date, Math, JSON, String, Array, Set, encodeURIComponent,
+    TextEncoder, Uint8Array
+  };
+  const api = [
+    'obtenerClaveNaturalPericia',
+    'calcularHuellaSHA256',
+    'validarEstructuraRegistroPericia',
+    'verificarSelloIntegridadPericia'
+  ];
+  vm.runInNewContext(
+    db.slice(inicio, fin) +
+      '\nglobalThis.__integridadTest = {' +
+      api.map(nombre => nombre + ': ' + nombre).join(',') + '};',
+    sandbox
+  );
+  const integridad = sandbox.__integridadTest;
+
+  const registro = {
+    id: 'fixture-restauracion-1',
+    identidadRegistro: 'peritia-fixture-1',
+    numInforme: 'COP 14',
+    sumario: 'SUM 22',
+    fechaInformeInput: '2026-05-19',
+    textoFinal: 'Informe sintético para prueba de integridad',
+    fotos: [{ dataUrl: 'data:image/jpeg;base64,QUJD' }],
+    vehiculosList: [],
+    croquisElementos: []
+  };
+  assert.equal(integridad.validarEstructuraRegistroPericia(registro), true);
+  assert.equal(integridad.validarEstructuraRegistroPericia({
+    ...registro, fotos: [{ dataUrl: 'contenido-no-valido' }]
+  }), false);
+
+  const huella = await integridad.calcularHuellaSHA256(JSON.stringify(registro));
+  const sello = {
+    version: 1,
+    algoritmo: 'SHA-256',
+    huella,
+    registroId: registro.id,
+    identidadRegistro: registro.identidadRegistro,
+    claveExpediente: integridad.obtenerClaveNaturalPericia(registro)
+  };
+  const verificado = await integridad.verificarSelloIntegridadPericia({
+    ...registro, _integridad: sello
+  });
+  assert.equal(verificado.verificado, true);
+  assert.equal(verificado.registro.textoFinal, registro.textoFinal);
+
+  await assert.rejects(
+    () => integridad.verificarSelloIntegridadPericia({
+      ...registro, textoFinal: 'Contenido alterado', _integridad: sello
+    }),
+    /huella SHA-256/
+  );
+  await assert.rejects(
+    () => integridad.verificarSelloIntegridadPericia({
+      ...registro, _integridad: { ...sello, registroId: 'otro-id' }
+    }),
+    /identificador/
+  );
+
+  const heredado = await integridad.verificarSelloIntegridadPericia(registro);
+  assert.equal(heredado.verificado, false,
+    'Los respaldos anteriores al sello deben seguir siendo reconocidos como heredados.');
 });
