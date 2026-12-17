@@ -660,4 +660,28 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   assert.equal(transaccionesIniciadas, transaccionesAntesDeErrores,
     'Un registro con estructura inválida debe rechazarse antes de escribir.');
   assert.match(alertas.at(-1), /estructura válida/i);
+
+  eliminaciones.push({
+    id: '71', identidadRegistro: 'identidad-remota', eliminadoEn: 100
+  });
+  sandbox.window.autoperitiaNormalizarEliminaciones = marcas => marcas;
+  await ejecutarImportacion();
+  assert.equal(registros.length, 2,
+    'Un respaldo manual no debe resucitar una identidad marcada como eliminada.');
+  assert.match(alertas.at(-1), /Omitidos por eliminación: 1/);
+
+  await ejecutarContenido(JSON.stringify({
+    aplicacion: 'AutoPeritIA',
+    tipo: 'transferencia-dispositivos',
+    version: 1,
+    cantidad: 0,
+    informes: [],
+    eliminadas: [{
+      id: '70', identidadRegistro: 'identidad-local', eliminadoEn: 200
+    }]
+  }));
+  assert.equal(registros.some(item => String(item.id) === '70'), false,
+    'Una marca remota debe eliminar la copia local correspondiente.');
+  assert.ok(eliminaciones.some(item => item.identidadRegistro === 'identidad-local'));
+  assert.match(alertas.at(-1), /Eliminados por sincronización: 1/);
 });
