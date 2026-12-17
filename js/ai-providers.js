@@ -16,6 +16,7 @@
       models: [
         { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra · razonamiento' },
         { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol · equilibrado' },
+        { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra · visual y preciso' },
         { value: 'gpt-6-luna', label: 'GPT-6 Luna · rápido' }
       ],
       placeholder: 'API Key de OpenAI'
