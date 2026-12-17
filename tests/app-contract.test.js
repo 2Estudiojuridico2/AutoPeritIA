@@ -155,7 +155,7 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
   const fin = source.indexOf('function notificarCambioBaseLocal(', inicio);
   assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la sincronización opcional por endpoint.');
   const sync = source.slice(inicio, fin);
-  assert.ok(sync.includes('req.onerror = () =>') && sync.includes('reject(req.error'),
+  assert.ok(sync.includes('reqInformes.onerror = () => abortar(reqInformes.error)') && sync.includes('reqEliminaciones.onerror = () => abortar(reqEliminaciones.error)'),
     'Un error al leer IndexedDB no debe convertirse en una base vacía.');
   assert.ok(sync.includes('db.transaction(["informes", "eliminaciones"], "readonly")'),
     'La sincronización opcional debe consultar también las marcas de eliminación.');
