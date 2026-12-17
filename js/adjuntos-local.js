@@ -97,8 +97,11 @@
     const idsFoto = new Set();
 
     if (Array.isArray(preparado.fotos)) {
-      preparado.fotos = await Promise.all(preparado.fotos.map(async (fotoOriginal, indice) => {
-        const foto = { ...(fotoOriginal || {}) };
+      const fotosPreparadas = [];
+      // Procesa una fotografía por vez para limitar memoria y trabajo simultáneo
+      // en teléfonos; el caché evita recalcular originales que no cambiaron.
+      for (let indice = 0; indice < preparado.fotos.length; indice++) {
+        const foto = { ...(preparado.fotos[indice] || {}) };
         let fotoId = String(foto.id ?? ('indice-' + indice));
         if (idsFoto.has(fotoId)) fotoId = fotoId + '-indice-' + indice;
         idsFoto.add(fotoId);
@@ -115,8 +118,9 @@
           delete foto[campo];
         }
         foto.referenciasAdjuntos = refsFoto;
-        return foto;
-      }));
+        fotosPreparadas.push(foto);
+      }
+      preparado.fotos = fotosPreparadas;
     }
 
     for (const [campo, rol, propiedad] of [
