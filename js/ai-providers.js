@@ -4,6 +4,7 @@
     google: {
       label: 'Google Gemini',
       models: [
+        { value: 'gemini-4-argon', label: 'Gemini 4 Argon · avanzado' },
         { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash · estable' },
         { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash · equilibrado' },
         { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite · económico' }
