@@ -232,3 +232,63 @@ test('las carpetas de exportacion y Drive usan el año de numeracion COP', () =>
   assert.ok(drive.includes('const anio = typeof obtenerAnioNumeracionCOP === \'function\''),
     'Las carpetas Drive deben usar el mismo año de numeración que la exportación individual.');
 });
+
+
+test('una transferencia interrumpida o truncada nunca inicia la importación', () => {
+  const source = fs.readFileSync('js/dispositivos.js', 'utf8');
+  const inicio = source.indexOf('function recibirMensaje(evento)');
+  const fin = source.indexOf('function copiarCodigo', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el receptor de transferencias.');
+  const receptor = source.slice(inicio, fin);
+  assert.ok(receptor.includes("if (transferencia.recibidos !== transferencia.total)"),
+    'La transferencia incompleta debe detectarse antes de reconstruir el archivo.');
+  assert.ok(receptor.includes('La transferencia llegó incompleta. No se importó ningún dato.'),
+    'La interrupción debe terminar sin importar datos parciales.');
+  assert.ok(receptor.indexOf("if (tipo === 'END'") < receptor.indexOf('importarBackupJSON('),
+    'La importación solo puede comenzar después del mensaje END.');
+  assert.ok(receptor.includes('JSON.parse(json)'),
+    'El contenido reconstruido debe ser JSON válido antes de crear el archivo de importación.');
+});
+
+test('un respaldo truncado o con cantidad declarada incorrecta se rechaza antes de escribir', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('function importarBackupJSON(event)');
+  const fin = source.indexOf('let registrosVerificados', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la validación previa a la importación.');
+  const validacion = source.slice(inicio, fin);
+  assert.ok(validacion.includes('JSON.parse(e.target.result)'),
+    'El archivo debe parsearse completamente antes de iniciar una transacción.');
+  assert.ok(validacion.includes('Number(datos.cantidad) !== datos.informes.length'),
+    'La cantidad declarada debe coincidir con los registros reales.');
+  assert.ok(validacion.includes('datos.every(validarEstructuraRegistroPericia)'),
+    'Cada registro debe superar la validación estructural.');
+  assert.ok(validacion.includes('if (!estructuraValida)'),
+    'Un archivo incompleto debe detenerse antes de escribir en IndexedDB.');
+});
+
+test('reimportar una copia de conflicto conserva su identidad y evita crear otra copia', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('function importarBackupJSON(event)');
+  const importar = source.slice(inicio);
+  assert.ok(importar.includes('registro.idConflictoOrigen === String(item.id)'),
+    'Debe reconocerse la copia de conflicto ya importada.');
+  assert.ok(importar.includes('registro.firmaConflictoOrigen === firma'),
+    'La firma del contenido debe formar parte de la deduplicación.');
+  assert.ok(importar.includes('if (copiaConflicto) return'),
+    'Una copia idéntica ya existente no debe volver a insertarse.');
+});
+
+test('identificadores heredados coincidentes se comparan antes de insertar una pericia nueva', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('function importarBackupJSON(event)');
+  const fin = source.indexOf('function ', inicio + 30);
+  const importar = source.slice(inicio, fin > inicio ? fin : undefined);
+  assert.ok(importar.includes('obtenerIdentidadLegadaPericia(registro)'),
+    'Debe obtenerse una identidad de respaldo para registros históricos.');
+  assert.ok(importar.includes('mismaIdentidadPericia(registro, item)'),
+    'La identidad heredada debe compararse con los registros locales.');
+  assert.ok(importar.includes('obtenerClaveIdentidadPericia(item)'),
+    'La clave natural debe detectar expedientes equivalentes con UUID distintos.');
+  assert.ok(importar.includes('crearCopiaConflictoPericia(item, item.id)'),
+    'El contenido diferente debe preservarse como conflicto y no sobrescribirse.');
+});
