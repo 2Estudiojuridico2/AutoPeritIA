@@ -25,8 +25,8 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261216-conflictos-identidad-v1'));
-  assert.ok(html.includes('./js/db.js?v=20261216-importacion-conflictos-v1'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261216-identidad-cop-year-v2'));
+  assert.ok(html.includes('./js/db.js?v=20261216-identidad-cop-year-v2'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -217,4 +217,14 @@ test('la sincronizacion Drive preserva como conflicto una identidad natural dupl
     'Drive debe detectar una colisión aunque los UUID sean distintos.');
   assert.ok(source.includes('const copia = crearCopiaConflictoPericia(remoto, remoto.id)'),
     'Drive debe conservar la versión recibida como conflicto separado.');
+});
+
+
+test('las carpetas de exportacion y Drive usan el año de numeracion COP', () => {
+  const db = fs.readFileSync('js/db.js', 'utf8');
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
+  assert.ok(db.includes('const anio = typeof obtenerAnioNumeracionCOP === \'function\''),
+    'La exportación individual debe priorizar el año de numeración guardado.');
+  assert.ok(drive.includes('const anio = typeof obtenerAnioNumeracionCOP === \'function\''),
+    'Las carpetas Drive deben usar el mismo año de numeración que la exportación individual.');
 });
