@@ -212,11 +212,7 @@ function obtenerFechaFormateadaInforme() {
 
 window.onload = () => {
   document.getElementById('origenDispositivo').textContent = detectarOrigenDispositivo();
-  const savedKey = localStorage.getItem('gemini_api_key_caba');
-  if (savedKey) {
-    document.getElementById('apiKeyInput').value = savedKey;
-    document.getElementById('apiStatus').textContent = '✓ Clave lista';
-  }
+  window.AutoPeritIAAI?.initialize();
   const syncCfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
   if (syncCfg.sala) document.getElementById('syncSalaInput').value = syncCfg.sala;
   if (syncCfg.url) document.getElementById('syncUrlInput').value = syncCfg.url;
@@ -230,10 +226,12 @@ window.onload = () => {
 };
 
 function guardarApiKey() {
-  const key = document.getElementById('apiKeyInput').value.trim();
-  if (!key) return alert('Ingresá una API Key válida.');
-  localStorage.setItem('gemini_api_key_caba', key);
-  document.getElementById('apiStatus').textContent = '✓ Clave guardada';
+  try {
+    const config = window.AutoPeritIAAI.saveConfig();
+    document.getElementById('apiStatus').textContent = `✓ ${config.providerLabel} · ${config.model} guardado en este dispositivo`;
+  } catch (error) {
+    document.getElementById('apiStatus').textContent = error.message;
+  }
 }
 
 function cambiarTab(tab, btnEl) {
@@ -525,53 +523,35 @@ function extraerCuerpoInformeGenerado(texto) {
   return cuerpo;
 }
 
-async function probarConexionGemini() {
-  const apiKey = document.getElementById('apiKeyInput')?.value?.trim() || localStorage.getItem('gemini_api_key_caba');
+async function probarConexionIA() {
   const estado = document.getElementById('apiStatus');
-  const boton = document.querySelector('button[onclick="probarConexionGemini()"]');
-  const modelo = obtenerModeloGeminiSeleccionado();
-
-  if (!apiKey) {
-    if (estado) estado.textContent = 'Ingresá primero la API Key.';
-    alert('Ingresá y guardá tu API Key de Google AI Studio.');
-    return;
-  }
-
-  if (boton) { boton.disabled = true; boton.textContent = 'Probando…'; }
-  if (estado) estado.textContent = `Probando ${modelo} mediante generateContent…`;
-
-  const controlador = new AbortController();
-  const temporizador = window.setTimeout(() => controlador.abort(), 45000);
+  const boton = document.querySelector('button[onclick="probarConexionIA()"]');
+  let config;
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controlador.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }]
-      })
-    });
-    const data = await leerRespuestaGemini(response);
-    const salida = extraerTextoGenerateContent(data);
-    if (!salida) {
-      const motivo = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'respuesta vacía';
-      throw new Error(`Google recibió la solicitud pero no devolvió texto (${motivo}).`);
+    config = window.AutoPeritIAAI.getConfig();
+    if (!config.apiKey) throw new Error('Ingresá la clave API del proveedor seleccionado.');
+    if (boton) { boton.disabled = true; boton.textContent = 'Probando…'; }
+    if (estado) estado.textContent = `Probando ${config.providerLabel} · ${config.model}…`;
+    const controlador = new AbortController();
+    const temporizador = window.setTimeout(() => controlador.abort(), 45000);
+    try {
+      await window.AutoPeritIAAI.generate({
+        ...config,
+        systemPrompt: 'Respondé de forma breve y directa.',
+        userPrompt: 'Respondé únicamente: CONEXIÓN OK.',
+        signal: controlador.signal
+      });
+      if (estado) estado.textContent = `✓ Conexión correcta · ${config.providerLabel} · ${config.model} · respuesta recibida`;
+    } finally {
+      window.clearTimeout(temporizador);
     }
-    if (estado) estado.textContent = `Conexión correcta · ${modelo} · respuesta recibida`;
   } catch (error) {
-    if (error.name === 'AbortError') {
-      if (estado) estado.textContent = 'La prueba superó 45 segundos. Revisá la conexión o el servicio de Google.';
-    } else if (error.name === 'TypeError') {
-      if (estado) estado.textContent = 'No se pudo alcanzar Google. Revisá Internet, VPN, firewall, bloqueadores y acceso a generativelanguage.googleapis.com.';
-    } else if (estado) {
-      estado.textContent = error.message;
-    }
+    if (estado) estado.textContent = error.name === 'AbortError' ? 'La prueba superó 45 segundos. Revisá la conexión.' : error.message;
   } finally {
-    window.clearTimeout(temporizador);
     if (boton) { boton.disabled = false; boton.textContent = '🔌 Probar conexión'; }
   }
 }
+async function probarConexionGemini() { return probarConexionIA(); }
 
 async function generarInforme() {
   if (textoEditadoManualmente) {
@@ -579,8 +559,9 @@ async function generarInforme() {
     if (!seguir) return;
   }
 
-  const apiKey = document.getElementById('apiKeyInput').value.trim() || localStorage.getItem('gemini_api_key_caba');
-  if (!apiKey) return alert('Pegá tu API Key de Google AI Studio arriba.');
+  const aiConfig = window.AutoPeritIAAI.getConfig();
+  const apiKey = aiConfig.apiKey;
+  if (!apiKey) return alert('Ingresá y guardá la clave API del proveedor seleccionado.');
 
   const tpls = getTemplates();
   const fechaEscrito = obtenerFechaFormateadaInforme();
@@ -692,45 +673,34 @@ NOTAS ADICIONALES / DICTADO EN CAMPO:
 ${document.getElementById('notasExtra').value || 'Ninguna.'}
   `.trim();
 
-  const modelo = obtenerModeloGeminiSeleccionado();
+  const modelo = aiConfig.model;
   const btn = document.getElementById('btnGenerar');
   const output = document.getElementById('resultadoInforme');
   btn.disabled = true;
   btn.textContent = '⏳ Redactando...';
-  output.textContent = `Procesando con ${modelo}...`;
+  output.textContent = `Procesando con ${aiConfig.providerLabel} · ${modelo}...`;
 
   try {
     const controlador = new AbortController();
     const temporizador = window.setTimeout(() => controlador.abort(), 150000);
-    let data;
+    let texto;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controlador.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ parts: [{ text: datosUsuario }] }]
-        })
+      texto = await window.AutoPeritIAAI.generate({
+        ...aiConfig,
+        systemPrompt: SYSTEM_PROMPT,
+        userPrompt: datosUsuario,
+        signal: controlador.signal
       });
-      data = await leerRespuestaGemini(response);
     } catch (error) {
       if (error.name === 'AbortError') {
         throw new Error('La solicitud superó los 150 segundos. Revisá tu conexión y volvé a intentar; no se modificaron los datos cargados.');
       }
       if (error.name === 'TypeError') {
-        throw new Error('No se pudo conectar con Google Gemini. Comprobá Internet, VPN, firewall, bloqueadores del navegador y que el sitio pueda acceder a generativelanguage.googleapis.com.');
+        throw new Error(`No se pudo conectar con ${aiConfig.providerLabel}. Revisá Internet, VPN, firewall y permisos de acceso del navegador.`);
       }
       throw error;
     } finally {
       window.clearTimeout(temporizador);
-    }
-
-    const texto = extraerTextoGenerateContent(data);
-    if (!texto) {
-      const motivo = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'respuesta vacía';
-      throw new Error(`Google respondió sin texto utilizable (${motivo}). Revisá el contenido de entrada o la política de generación.`);
     }
 
     const cuerpoExtraido = extraerCuerpoInformeGenerado(texto);
