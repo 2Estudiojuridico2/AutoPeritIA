@@ -1206,3 +1206,47 @@ test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o tra
   assert.ok(inicioDrive >= 0 && finDrive > inicioDrive);
   assert.match(drive.slice(inicioDrive, finDrive), /await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
 });
+
+
+test('la preparación Blob convierte imágenes, conserva huellas y no persiste Data URL', async () => {
+  const source = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  class FakeFileReader {
+    readAsArrayBuffer(blob) {
+      blob.arrayBuffer().then(value => { this.result = value; this.onload?.(); }, error => {
+        this.error = error; this.onerror?.();
+      });
+    }
+    readAsDataURL(blob) {
+      blob.arrayBuffer().then(value => {
+        this.result = 'data:' + blob.type + ';base64,' + Buffer.from(value).toString('base64');
+        this.onload?.();
+      }, error => { this.error = error; this.onerror?.(); });
+    }
+  }
+  const windowStub = { crypto: webcrypto };
+  const sandbox = {
+    window: windowStub, Blob, FileReader: FakeFileReader, Buffer, atob,
+    Uint8Array, Promise, Date, Error, String, Number, Array, Object, Map, Set,
+    Math, encodeURIComponent, structuredClone
+  };
+  vm.runInNewContext(source, sandbox);
+  const api = windowStub.AutoPeritIAAdjuntosLocales;
+  const imagen = 'data:image/png;base64,' + Buffer.from([137,80,78,71,13,10,26,10]).toString('base64');
+  const preparado = await api.prepararRegistroParaPersistencia({
+    id: 'pericia-blob-1',
+    fotos: [{ id: 'foto-1', dataUrl: imagen, dataUrlOriginal: imagen }],
+    croquisFijadoDataUrl: imagen
+  });
+  assert.equal(preparado.registro.versionAlmacenamientoAdjuntos, 1);
+  assert.equal(preparado.registro.fotos[0].dataUrl, undefined);
+  assert.equal(preparado.registro.fotos[0].dataUrlOriginal, undefined);
+  assert.equal(preparado.registro.croquisFijadoDataUrl, undefined);
+  assert.equal(preparado.adjuntos.length, 3);
+  assert.ok(preparado.adjuntos.every(item => item.blob instanceof Blob));
+  assert.ok(preparado.adjuntos.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
+  assert.equal(preparado.registro.fotos[0].referenciasAdjuntos['foto-preview'],
+    preparado.adjuntos.find(item => item.rol === 'foto-preview').clave);
+  await assert.rejects(api.prepararRegistroParaPersistencia({
+    id: 'pericia-invalida', fotos: [{ dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }]
+  }), /Data URL inválido|formato no admitido/);
+});
