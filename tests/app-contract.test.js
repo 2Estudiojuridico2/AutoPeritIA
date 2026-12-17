@@ -846,7 +846,10 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   }
 
   const sandbox = {
-    window: { crypto: { randomUUID: () => 'fixture-conflicto-' + (++secuencia) } },
+    window: {
+      crypto: { randomUUID: () => 'fixture-conflicto-' + (++secuencia) },
+      AutoPeritIAAdjuntosLocales: { eliminarAdjuntosEnTransaccion() { return null; } }
+    },
     localStorage: { getItem: () => '1' },
     db: baseDatos,
     informeActualId: null,
