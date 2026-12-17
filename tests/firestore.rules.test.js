@@ -686,3 +686,24 @@ test('la actualización del perfil valida tipos, longitudes y marcas temporales'
   }));
 });
 
+test('ni siquiera un administrador activo puede conceder o modificar roles desde el cliente', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'roles', 'admin-raiz'), {
+      role: 'admin', active: true
+    });
+  });
+
+  const adminDb = env.authenticatedContext('admin-raiz', {
+    email: 'admin@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(getDoc(doc(adminDb, 'roles', 'admin-raiz')));
+  await assertFails(setDoc(doc(adminDb, 'roles', 'admin-delegado'), {
+    role: 'admin', active: true
+  }));
+  await assertFails(updateDoc(doc(adminDb, 'roles', 'admin-raiz'), {
+    active: false
+  }));
+});
+\n
