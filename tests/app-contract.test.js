@@ -66,8 +66,8 @@ test('los manejadores inline apuntan a funciones disponibles', () => {
 test('el guardado protege la identidad y evita expedientes vacíos o duplicados', () => {
   const db = fs.readFileSync('js/db.js', 'utf8');
   assert.match(db, /if \(!tieneContenidoReal\)/);
-  assert.match(db, /obtenerClaveIdentidadPericia\(item\) === claveIdentidad/);
-  assert.match(db, /tx\.oncomplete = \(\) => resolve\(!duplicadoNatural\)/);
+  assert.match(db, /buscarDuplicadoCOP\(registro, existentes\)/);
+  assert.match(db, /tx\.oncomplete = \(\) => resolve\(!duplicadoCOP\)/);
   assert.match(db, /await guardarEnBD\(true\)/);
 });
 
@@ -423,6 +423,8 @@ test('las funciones reales de identidad y conflicto preservan registros heredado
     'normalizarIdentificadorPericia',
     'obtenerClaveNaturalPericia',
     'obtenerClaveIdentidadPericia',
+    'obtenerClaveUnicidadCOP',
+    'buscarDuplicadoCOP',
     'obtenerIdentidadLegadaPericia',
     'obtenerFirmaPericia',
     'mismaIdentidadPericia',
@@ -445,6 +447,27 @@ test('las funciones reales de identidad y conflicto preservan registros heredado
   };
   assert.equal(identidad.obtenerClaveIdentidadPericia(base), 'COP- 12|SUM-44|2026|2');
   assert.equal(identidad.obtenerClaveNaturalPericia(base), 'COP- 12|SUM-44|2026');
+  assert.equal(identidad.obtenerClaveUnicidadCOP(base), 'COP- 12|2026|2');
+
+  const mismoCOPOtroSumario = { ...base, id: 202, sumario: 'SUM-99' };
+  assert.equal(identidad.obtenerClaveUnicidadCOP(mismoCOPOtroSumario),
+    identidad.obtenerClaveUnicidadCOP(base),
+    'El sumario no habilita reutilizar un COP dentro del mismo año y período.');
+  assert.equal(identidad.buscarDuplicadoCOP(base, [mismoCOPOtroSumario]), mismoCOPOtroSumario,
+    'Un COP ya asignado debe bloquearse aunque el sumario sea diferente.');
+
+  const otroPeriodoCOP = { ...base, id: 203, periodoNumeracionCOP: '3' };
+  assert.equal(identidad.buscarDuplicadoCOP(base, [otroPeriodoCOP]), null,
+    'Un período de numeración distinto debe conservar su independencia.');
+  const copiaConflicto = {
+    ...mismoCOPOtroSumario,
+    id: 'copia-conflicto',
+    idConflictoOrigen: String(base.id)
+  };
+  assert.equal(identidad.buscarDuplicadoCOP(base, [copiaConflicto]), null,
+    'Una copia histórica de conflicto no debe impedir editar su registro de origen.');
+  assert.equal(identidad.buscarDuplicadoCOP(copiaConflicto, [base]), null,
+    'La revisión de una copia de conflicto no debe sobrescribir ni bloquear su origen.');
 
   const legadoA = { ...base, id: 201 };
   const legadoB = { ...base, id: 202 };
