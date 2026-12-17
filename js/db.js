@@ -370,28 +370,44 @@ function actualizarEstadoSyncUI() {
 }
 
 async function sincronizarAhora(silencioso = false) {
-  const cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
   if (!db) return;
 
-  const tx = db.transaction(["informes"], "readonly");
-  const locales = await new Promise(resolve => {
-    const req = tx.objectStore("informes").getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => resolve([]);
-  });
-
-  if (!cfg.url || !cfg.sala) {
-    if (!silencioso) alert('Configurá una Sala y URL de sincronización o usá Exportar/Importar Respaldo.');
-    return;
-  }
-
   try {
-    const getResp = await fetch(cfg.url + '?sala=' + encodeURIComponent(cfg.sala));
-    let remotos = [];
-    if (getResp.ok) {
-      const dataRemota = await getResp.json();
-      remotos = Array.isArray(dataRemota) ? dataRemota : (dataRemota.informes || []);
+    let cfg = {};
+    try {
+      cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+    } catch (_) {
+      throw new Error('La configuración de sincronización local está dañada. No se modificó ninguna base.');
     }
+    if (!cfg.url || !cfg.sala) {
+      if (!silencioso) alert('Configurá una Sala y URL de sincronización o usá Exportar/Importar Respaldo.');
+      return;
+    }
+
+    const tx = db.transaction(["informes"], "readonly");
+    const locales = await new Promise((resolve, reject) => {
+      let resultado = [];
+      const req = tx.objectStore("informes").getAll();
+      req.onsuccess = () => { resultado = req.result || []; };
+      req.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(req.error || new Error('No se pudo leer la base local antes de sincronizar.'));
+      };
+      tx.oncomplete = () => resolve(resultado);
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura de la base local.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la base local.'));
+    });
+
+    const getResp = await fetch(cfg.url + '?sala=' + encodeURIComponent(cfg.sala));
+    if (!getResp.ok) {
+      const detalle = await getResp.text().catch(() => '');
+      throw new Error('El servicio remoto no permitió leer la base (' + getResp.status + '). No se envió ni reemplazó ningún dato. ' + detalle.slice(0, 180));
+    }
+    const dataRemota = await getResp.json();
+    let remotos;
+    if (Array.isArray(dataRemota)) remotos = dataRemota;
+    else if (dataRemota && Array.isArray(dataRemota.informes)) remotos = dataRemota.informes;
+    else throw new Error('El servicio remoto devolvió un formato desconocido. No se modificó ninguna base.');
     if (!Array.isArray(remotos) || !remotos.every(validarEstructuraRegistroPericia)) {
       throw new Error('El servicio remoto devolvió un respaldo con estructura inválida. No se modificó la base local.');
     }
@@ -481,11 +497,15 @@ async function sincronizarAhora(silencioso = false) {
       fusionados.forEach(item => storeW.put(item));
     });
 
-    await fetch(cfg.url, {
+    const postResp = await fetch(cfg.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sala: cfg.sala, informes: fusionados })
     });
+    if (!postResp.ok) {
+      const detalle = await postResp.text().catch(() => '');
+      throw new Error('El servicio remoto rechazó la actualización (' + postResp.status + '). La base local quedó conservada para reintentar. ' + detalle.slice(0, 180));
+    }
 
     actualizarContadorBD();
     renderizarBD();
