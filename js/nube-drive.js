@@ -1260,12 +1260,17 @@
         };
         registrosSellados.push(registro);
       }
+      const eliminadas = await medirEtapaDrive(
+        'Leer marcas de eliminación para el respaldo integral',
+        leerEliminacionesLocales
+      );
       const contenido = JSON.stringify({
         aplicacion: 'AutoPeritIA',
         versionRespaldo: 1,
         creadoEn: new Date().toISOString(),
         cantidad: registrosSellados.length,
-        informes: registrosSellados
+        informes: registrosSellados,
+        eliminadas
       });
       const bytes = new TextEncoder().encode(contenido).length;
       const marca = new Date().toISOString().replace(/[:.]/g, '-');
@@ -1414,6 +1419,7 @@
       if (!Array.isArray(registros)) {
         throw new Error('El archivo no contiene una lista válida de pericias AutoPeritIA.');
       }
+      let eliminadasRespaldo = [];
       if (!esListaLegada) {
         if (datos.aplicacion && datos.aplicacion !== 'AutoPeritIA') {
           throw new Error('El archivo seleccionado pertenece a otra aplicación. No se importó ningún dato.');
@@ -1425,10 +1431,18 @@
         if (datos.cantidad != null && Number(datos.cantidad) !== registros.length) {
           throw new Error('La cantidad declarada en el respaldo no coincide con los registros contenidos. El archivo podría estar incompleto.');
         }
+        // Los respaldos nuevos incluyen tombstones; los históricos sin este campo
+        // siguen siendo compatibles. Si el campo existe pero está dañado, abortar.
+        eliminadasRespaldo = Object.prototype.hasOwnProperty.call(datos, 'eliminadas')
+          ? normalizarEliminaciones(datos.eliminadas)
+          : [];
       }
-      // La restauración consulta también las eliminaciones compartidas antes de importar.
-      // Así un respaldo histórico no puede reintroducir una identidad borrada en otro equipo.
+      // Combinar eliminaciones locales, de otros dispositivos y del propio respaldo
+      // antes de importar cualquier registro, para impedir resurrecciones históricas.
       await incorporarEliminacionesRemotasParaRestauracion();
+      if (eliminadasRespaldo.length) {
+        await window.autoperitiaIncorporarEliminacionesRemotas(eliminadasRespaldo);
+      }
       const archivoLocal = new File([JSON.stringify(registros)], archivo.name, { type: 'application/json' });
       importarBackupJSON({ target: { files: [archivoLocal], value: '' } });
       mostrarEstado('Respaldo descargado. Se inició la importación con las validaciones habituales de AutoPeritIA.');
