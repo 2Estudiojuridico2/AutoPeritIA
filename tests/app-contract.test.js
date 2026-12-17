@@ -181,3 +181,22 @@ test('el cálculo SHA-256 admite Blob sin arrayBuffer mediante FileReader', () =
   assert.ok(source.includes('lector.readAsArrayBuffer(contenido)'),
     'Debe existir una alternativa compatible con FileReader.');
 });
+
+
+test('toda importacion consulta y respeta tombstones dentro de la transaccion IndexedDB', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('function importarBackupJSON(event)');
+  const fin = source.indexOf('function ', inicio + 20);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el importador.');
+  const importar = source.slice(inicio, fin);
+  assert.ok(importar.includes('db.transaction(["informes", "eliminaciones"], "readwrite")'),
+    'Toda importación debe consultar ambas tablas dentro de una única transacción.');
+  assert.ok(importar.includes('const reqEliminaciones = tx.objectStore("eliminaciones").getAll()'),
+    'La lectura de eliminaciones no debe depender de que sea una transferencia entre dispositivos.');
+  assert.ok(importar.includes('eliminacionesLocales === null'),
+    'La importación debe esperar a completar la lectura de tombstones.');
+  assert.ok(importar.includes('datosAImportar = datos.filter(registro =>'),
+    'Los respaldos manuales también deben filtrarse contra identidades eliminadas.');
+  assert.ok(importar.includes('identidadesEliminadas.has(identidadDe(registro))'),
+    'Una identidad eliminada no debe reincorporarse desde un respaldo histórico.');
+});
