@@ -716,3 +716,141 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+
+/* Centro de trabajo: acceso operativo a los módulos principales. */
+.workspace-dashboard {
+  margin: 0 0 16px;
+  padding: 19px;
+  border: 1px solid rgba(56,189,248,.24);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(37,99,235,.18), transparent 30rem),
+    linear-gradient(125deg, rgba(20,39,64,.98), rgba(12,26,44,.98));
+  box-shadow: 0 12px 30px rgba(0,0,0,.15);
+}
+.workspace-dashboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 17px;
+}
+.workspace-eyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: #7dd3fc;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.workspace-dashboard-head h2 {
+  margin: 0 0 5px;
+  color: #f4f9ff;
+  font-size: clamp(1.15rem, 2vw, 1.55rem);
+  letter-spacing: -.035em;
+}
+.workspace-dashboard-head p {
+  max-width: 760px;
+  margin: 0;
+  color: #a9bdd4;
+  font-size: .88rem;
+  line-height: 1.55;
+}
+.workspace-dashboard-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.workspace-dashboard-actions button { min-height: 43px; padding: 10px 15px; }
+.workspace-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.workspace-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 12px;
+  text-align: left;
+  color: #e8f2ff;
+  border: 1px solid rgba(125,160,199,.22);
+  border-radius: 11px;
+  background: rgba(7,20,36,.58);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.workspace-shortcut:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56,189,248,.65);
+  background: rgba(14,55,85,.65);
+}
+.workspace-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 10px;
+  background: rgba(56,189,248,.12);
+  font-size: 1.25rem;
+}
+.workspace-shortcut > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.workspace-shortcut strong { font-size: .86rem; }
+.workspace-shortcut small {
+  color: #9fb2c9;
+  font-size: .73rem;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.workspace-shortcut-arrow {
+  margin-left: auto;
+  color: #7dd3fc;
+  font-size: 1.2rem;
+}
+.workspace-local-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 13px;
+  padding: 10px 12px;
+  border: 1px solid rgba(52,211,153,.2);
+  border-radius: 9px;
+  background: rgba(16,185,129,.07);
+  color: #b8d9d2;
+  font-size: .78rem;
+  line-height: 1.45;
+}
+.workspace-local-note strong { color: #6ee7b7; }
+.workspace-local-indicator {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgba(52,211,153,.12);
+}
+@media (max-width: 900px) {
+  .workspace-dashboard-head { align-items: flex-start; flex-direction: column; }
+  .workspace-shortcuts { grid-template-columns: 1fr; }
+  .workspace-shortcut { min-height: 66px; }
+}
+@media (max-width: 520px) {
+  .workspace-dashboard { padding: 14px; border-radius: 12px; }
+  .workspace-dashboard-actions { width: 100%; }
+  .workspace-dashboard-actions button { flex: 1 1 100%; }
+  .workspace-shortcut { padding: 10px; }
+  .workspace-shortcut small { font-size: .7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shortcut { transition: none; }
+  .workspace-shortcut:hover { transform: none; }
+}
