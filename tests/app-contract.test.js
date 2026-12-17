@@ -156,6 +156,49 @@ test('la transferencia directa limita memoria y valida cada fragmento recibido',
 });
 
 
+test('la transferencia WebRTC no queda bloqueada si el búfer se vacía antes del evento', async () => {
+  const source = fs.readFileSync('js/dispositivos.js', 'utf8');
+  const inicio = source.indexOf('  async function esperarBufferDisponible(conexion) {');
+  const fin = source.indexOf('  async function enviarPericias()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la espera del búfer WebRTC.');
+  const sandbox = { Promise, queueMicrotask, setTimeout, clearTimeout };
+  vm.runInNewContext(source.slice(inicio, fin) +
+    '\\nglobalThis.__esperarBuffer = esperarBufferDisponible;', sandbox);
+
+  let buffer = 600 * 1024;
+  const carrera = {
+    onbufferedamountlow: null,
+    get bufferedAmount() { return buffer; },
+    set bufferedAmountLowThreshold(valor) {
+      this.umbral = valor;
+      // Simula que el transporte vacía el búfer justo al registrar el umbral,
+      // antes de que pueda emitirse el evento esperado.
+      buffer = 200 * 1024;
+    }
+  };
+  await Promise.race([
+    sandbox.__esperarBuffer(carrera),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('La espera quedó bloqueada.')), 100))
+  ]);
+  assert.equal(carrera.umbral, 256 * 1024);
+  assert.equal(buffer, 200 * 1024);
+
+  let bufferNormal = 600 * 1024;
+  const normal = {
+    onbufferedamountlow: null,
+    get bufferedAmount() { return bufferNormal; },
+    set bufferedAmountLowThreshold(valor) {
+      this.umbral = valor;
+      queueMicrotask(() => {
+        bufferNormal = 100 * 1024;
+        this.onbufferedamountlow?.();
+      });
+    }
+  };
+  await sandbox.__esperarBuffer(normal);
+  assert.equal(bufferNormal, 100 * 1024);
+});
+
 test('la sincronización por endpoint falla de forma segura ante errores de lectura o escritura remota', () => {
   const source = fs.readFileSync('js/db.js', 'utf8');
   const inicio = source.indexOf('async function sincronizarAhora(');
