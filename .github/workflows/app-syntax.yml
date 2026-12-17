@@ -7,12 +7,18 @@ on:
     paths:
       - 'js/**'
       - 'index.html'
+      - 'clientes.html'
+      - 'functions/**'
+      - 'firebase.json'
       - 'tests/**'
       - '.github/workflows/app-syntax.yml'
   pull_request:
     paths:
       - 'js/**'
       - 'index.html'
+      - 'clientes.html'
+      - 'functions/**'
+      - 'firebase.json'
       - '.github/workflows/app-syntax.yml'
   workflow_dispatch:
 
@@ -32,7 +38,7 @@ jobs:
       - name: Verificar sintaxis de todos los módulos JavaScript
         run: |
           set -e
-          for file in js/*.js; do
+          for file in js/*.js functions/*.js; do
             echo "Verificando $file"
             node --check "$file"
           done
