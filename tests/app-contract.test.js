@@ -1251,6 +1251,12 @@ test('la preparación Blob convierte imágenes, conserva huellas y no persiste D
   assert.ok(preparado.adjuntos.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
   assert.equal(preparado.registro.fotos[0].referenciasAdjuntos['foto-preview'],
     preparado.adjuntos.find(item => item.rol === 'foto-preview').clave);
+  const reubicado = api.reubicarRegistroPreparado(preparado, 'pericia-blob-2');
+  assert.equal(reubicado.registro.id, 'pericia-blob-2');
+  assert.ok(reubicado.adjuntos.every(item => item.periciaId === 'pericia-blob-2'));
+  assert.equal(reubicado.registro.fotos[0].referenciasAdjuntos['foto-preview'],
+    reubicado.adjuntos.find(item => item.rol === 'foto-preview').clave);
+  assert.notEqual(reubicado.adjuntos[0].clave, preparado.adjuntos[0].clave);
   await assert.rejects(api.prepararRegistroParaPersistencia({
     id: 'pericia-invalida', fotos: [{ dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }]
   }), /Data URL inválido|formato no admitido/);
