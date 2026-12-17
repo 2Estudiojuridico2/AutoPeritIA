@@ -672,7 +672,7 @@ test('la hidratación documental reconstruye fotos originales y croquis con SHA-
     calcularHuellaSHA256: hash
   };
   vm.runInNewContext(source.slice(inicio, fin) +
-    '\\nglobalThis.__hidratar = hidratarRegistroCompactoDrive;', sandbox);
+    '\nglobalThis.__hidratar = hidratarRegistroCompactoDrive;', sandbox);
   const recuperado = await sandbox.__hidratar({
     id: original.id,
     identidadRegistro: original.identidadRegistro,
