@@ -82,3 +82,26 @@ test('la restauración desde Drive valida el respaldo antes de importarlo', () =
   assert.match(source, /incorporarEliminacionesRemotasParaRestauracion\(\)/);
   assert.match(source, /importarBackupJSON\(/);
 });
+
+
+test('la sincronización prepara documentos una sola vez antes de publicar referencias compactas', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicioSync = source.indexOf('async function sincronizarConDrive(');
+  const finSync = source.indexOf('async function conectarDrive(', inicioSync);
+  assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
+  const sincronizacion = source.slice(inicioSync, finSync);
+  assert.doesNotMatch(sincronizacion, /await archivarPericiasEnDrive\\(/,
+    'La sincronización no debe archivar por separado antes de publicar.');
+
+  const inicioCompactos = source.indexOf('async function crearRegistrosCompactosDrive(');
+  const finCompactos = source.indexOf('async function publicarEstadoDispositivo(', inicioCompactos);
+  assert.ok(inicioCompactos >= 0 && finCompactos > inicioCompactos,
+    'No se pudo localizar la preparación de estados compactos.');
+  const compactos = source.slice(inicioCompactos, finCompactos);
+  assert.match(compactos, /if \\(faltantes\\.length\\) \\{\\s*await archivarPericiasEnDrive\\(/,
+    'Los documentos faltantes deben archivarse antes de crear referencias compactas.');
+
+  const publicacion = source.slice(finCompactos, source.indexOf('function programarSincronizacionAutomatica(', finCompactos));
+  assert.match(publicacion, /await crearRegistrosCompactosDrive\\(registros, carpetaId\\)/,
+    'La publicación debe preparar y verificar los documentos antes de subir el estado.');
+});
