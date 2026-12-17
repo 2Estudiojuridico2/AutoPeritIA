@@ -529,6 +529,7 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   }];
   const eliminaciones = [];
   const alertas = [];
+  let transaccionesIniciadas = 0;
 
   let txActual = null;
   let solicitudesPendientes = 0;
@@ -565,6 +566,7 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   };
   const baseDatos = {
     transaction() {
+      transaccionesIniciadas++;
       solicitudesPendientes = 0;
       const tx = {
         abortada: false,
@@ -617,15 +619,13 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
     actualizadoEn: 30,
     textoFinal: 'Versión recibida'
   };
-  const ejecutarImportacion = async () => {
+  const ejecutarContenido = async contenido => {
     sandbox.__importar({
-      target: {
-        files: [{ contenido: JSON.stringify([recibido]) }],
-        value: 'respaldo.json'
-      }
+      target: { files: [{ contenido }], value: 'respaldo.json' }
     });
     await new Promise(resolve => setTimeout(resolve, 0));
   };
+  const ejecutarImportacion = () => ejecutarContenido(JSON.stringify([recibido]));
 
   await ejecutarImportacion();
   assert.equal(registros.length, 2,
@@ -639,4 +639,25 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   assert.equal(registros.length, 2,
     'Reimportar el mismo contenido no debe crear una segunda copia de conflicto.');
   assert.match(alertas.at(-1), /0 conflictos conservados/);
+
+  const transaccionesAntesDeErrores = transaccionesIniciadas;
+  await ejecutarContenido('{JSON truncado');
+  assert.equal(transaccionesIniciadas, transaccionesAntesDeErrores,
+    'Un JSON truncado debe rechazarse antes de abrir una transacción.');
+  assert.match(alertas.at(-1), /Archivo de respaldo inválido/i);
+
+  await ejecutarContenido(JSON.stringify({
+    aplicacion: 'AutoPeritIA', tipo: 'transferencia-dispositivos', version: 1,
+    cantidad: 2, informes: [recibido], eliminadas: []
+  }));
+  assert.equal(transaccionesIniciadas, transaccionesAntesDeErrores,
+    'Una cantidad declarada inconsistente debe rechazarse antes de escribir.');
+  assert.match(alertas.at(-1), /cantidad declarada/i);
+
+  await ejecutarContenido(JSON.stringify([{
+    ...recibido, fotos: [{ dataUrl: 'imagen incompleta' }]
+  }]));
+  assert.equal(transaccionesIniciadas, transaccionesAntesDeErrores,
+    'Un registro con estructura inválida debe rechazarse antes de escribir.');
+  assert.match(alertas.at(-1), /estructura válida/i);
 });
