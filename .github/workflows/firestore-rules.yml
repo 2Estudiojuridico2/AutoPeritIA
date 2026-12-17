@@ -11,7 +11,7 @@ on:
       - 'package.json'
       - 'firebase.json'
       - '.github/workflows/firestore-rules.yml'
-      - '.github/workflows/firestore-rules.yml'
+      - 'package-lock.json'
   pull_request:
     paths:
       - 'firebase/**'
@@ -20,10 +20,11 @@ on:
       - 'package.json'
       - 'firebase.json'
       - '.github/workflows/firestore-rules.yml'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rules-tests:
@@ -40,28 +41,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Instalar dependencias
-        run: npm install
-      - name: Auditar dependencias instaladas
+      - name: Generar lockfile reproducible
+        run: npm install --package-lock-only
+      - name: Guardar lockfile en la rama de desarrollo
+        if: github.event_name == 'push'
         run: |
-          npm audit --json > /tmp/autoperitia-npm-audit.json || true
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const report = JSON.parse(fs.readFileSync('/tmp/autoperitia-npm-audit.json', 'utf8'));
-          const entries = Object.entries(report.vulnerabilities || {});
-          console.log('Resumen de npm audit:', JSON.stringify(report.metadata?.vulnerabilities || {}));
-          for (const [name, item] of entries) {
-            console.log(JSON.stringify({
-              package: name,
-              severity: item.severity,
-              direct: item.isDirect,
-              range: item.range,
-              fixAvailable: item.fixAvailable,
-              via: item.via.map(v => typeof v === 'string' ? v : {
-                title: v.title, url: v.url, range: v.range, severity: v.severity
-              })
-            }));
-          }
-          NODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "build: fijar dependencias de seguridad"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Instalar dependencias bloqueadas
+        run: npm ci
+      - name: Auditar dependencias instaladas
+        run: npm audit --audit-level=high
       - name: Ejecutar pruebas con Firestore Emulator
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project autoperitia-security-tests "npm run test:rules"
