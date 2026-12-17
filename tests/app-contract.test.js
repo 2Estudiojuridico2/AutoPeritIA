@@ -1445,3 +1445,20 @@ test('la sincronización Drive fusiona registros Blob con hidratación y persist
   assert.match(rutina, /adjuntos existentes permanecen intactos/);
   assert.match(rutina, /publicarEstadoDispositivo\(fusionadosActivos, carpetaId, eliminacionesActivas\)/);
 });
+
+test('el laboratorio IA ofrece OpenAI, Claude y Gemini con claves y modelos independientes', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const adapter = fs.readFileSync('js/ai-providers.js', 'utf8');
+  const core = fs.readFileSync('js/core.js', 'utf8');
+  assert.match(html, /aiProviderSelect/);
+  assert.match(html, /value="openai">OpenAI · ChatGPT/);
+  assert.match(html, /value="anthropic">Anthropic · Claude/);
+  assert.match(html, /value="google">Google · Gemini/);
+  assert.match(html, /probarConexionIA\(\)/);
+  assert.match(adapter, /api\.openai\.com\/v1\/chat\/completions/);
+  assert.match(adapter, /api\.anthropic\.com\/v1\/messages/);
+  assert.match(adapter, /generativelanguage\.googleapis\.com/);
+  assert.match(adapter, /autoperitia_ai_key_/);
+  assert.match(core, /AutoPeritIAAI\.generate/);
+  assert.match(html, /No se envían datos del informe al probar conexión/);
+});
