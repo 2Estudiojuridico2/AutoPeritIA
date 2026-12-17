@@ -1658,7 +1658,7 @@ function importarBackupJSON(event) {
       // Todas las importaciones consultan las marcas de eliminación dentro de
       // la misma transacción que incorpora registros. Esto cierra la ventana
       // entre la preparación del respaldo y la escritura efectiva en IndexedDB.
-      const tx = db.transaction(["informes", "eliminaciones"], "readwrite");
+      const tx = db.transaction(["informes", "eliminaciones", "adjuntos"], "readwrite");
       const store = tx.objectStore("informes");
       const reqExistentes = store.getAll();
       let existentes = null;
@@ -1709,6 +1709,7 @@ function importarBackupJSON(event) {
             existentes = existentes.filter(registro => {
               if (!identidadesEliminadas.has(identidadDe(registro))) return true;
               store.delete(registro.id);
+              window.AutoPeritIAAdjuntosLocales.eliminarAdjuntosEnTransaccion(tx, registro.id);
               eliminadosPorSincronizacion++;
               return false;
             });
@@ -1752,6 +1753,7 @@ function importarBackupJSON(event) {
                   existentes.push(copia);
                   conflictos++;
                 } else {
+                  window.AutoPeritIAAdjuntosLocales.eliminarAdjuntosEnTransaccion(tx, mismoRegistro.id);
                   store.put({ ...item, id: mismoRegistro.id, identidadRegistro: identidad || undefined });
                   actualizados++;
                 }
