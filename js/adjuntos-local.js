@@ -154,7 +154,7 @@
     return { registro, adjuntos };
   }
 
-  async function guardarRegistroAtomico(db, registro) {
+  async function guardarRegistroAtomico(db, registro, validarExistentes) {
     if (!db || !db.objectStoreNames.contains(STORE)) {
       throw new Error('El almacén local de anexos no está inicializado. No se modificó la pericia.');
     }
@@ -165,18 +165,52 @@
     const storeInformes = tx.objectStore('informes');
     const storeAdjuntos = tx.objectStore(STORE);
     const anteriores = storeAdjuntos.index('periciaId').getAll(IDBKeyRange.only(String(registro.id)));
-    anteriores.onsuccess = () => {
-      (anteriores.result || []).forEach(adjunto => storeAdjuntos.delete(adjunto.clave));
-      preparado.adjuntos.forEach(adjunto => storeAdjuntos.put(adjunto));
-      storeInformes.put(preparado.registro);
+    const existentes = storeInformes.getAll();
+    let anterioresListos = false;
+    let existentesListos = false;
+    let aplicacionIniciada = false;
+    let rechazoValidacion = false;
+    let errorOperacion = null;
+
+    const aplicar = () => {
+      if (aplicacionIniciada || !anterioresListos || !existentesListos) return;
+      aplicacionIniciada = true;
+      try {
+        if (typeof validarExistentes === 'function' && validarExistentes(existentes.result || []) === false) {
+          rechazoValidacion = true;
+          try { tx.abort(); } catch (_) {}
+          return;
+        }
+        (anteriores.result || []).forEach(adjunto => storeAdjuntos.delete(adjunto.clave));
+        preparado.adjuntos.forEach(adjunto => storeAdjuntos.put(adjunto));
+        storeInformes.put(preparado.registro);
+      } catch (error) {
+        errorOperacion = error;
+        try { tx.abort(); } catch (_) {}
+      }
     };
+
+    anteriores.onsuccess = () => { anterioresListos = true; aplicar(); };
+    existentes.onsuccess = () => { existentesListos = true; aplicar(); };
     anteriores.onerror = () => {
+      errorOperacion = anteriores.error || new Error('No se pudieron consultar los anexos anteriores.');
       try { tx.abort(); } catch (_) {}
     };
+    existentes.onerror = () => {
+      errorOperacion = existentes.error || new Error('No se pudieron comprobar las pericias existentes.');
+      try { tx.abort(); } catch (_) {}
+    };
+
     return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(preparado.registro);
-      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar la pericia y sus anexos.'));
-      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado atómico de la pericia.'));
+      tx.oncomplete = () => resolve({ guardado: true, registro: preparado.registro });
+      tx.onerror = () => reject(errorOperacion || tx.error || new Error('No se pudo guardar la pericia y sus anexos.'));
+      tx.onabort = () => {
+        if (rechazoValidacion) {
+          resolve({ guardado: false, registro: preparado.registro });
+          return;
+        }
+        reject(errorOperacion || tx.error || new Error('Se canceló el guardado atómico de la pericia.'));
+      };
     });
   }
 
