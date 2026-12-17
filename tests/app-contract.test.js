@@ -506,3 +506,127 @@ test('la restauración valida sellos SHA-256 y mantiene compatibilidad heredada'
   assert.equal(heredado.verificado, false,
     'Los respaldos anteriores al sello deben seguir siendo reconocidos como heredados.');
 });
+
+
+test('la importación real crea un conflicto una sola vez y no duplica la copia al reimportar', async () => {
+  const dbSource = fs.readFileSync('js/db.js', 'utf8');
+  const helperStart = dbSource.indexOf('function generarIdentificadorPericia()');
+  const helperEnd = dbSource.indexOf('function aplicarPreferenciasCaso(', helperStart);
+  const importStart = dbSource.indexOf('function importarBackupJSON(event)');
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && importStart > helperEnd,
+    'No se pudieron aislar los helpers y el importador reales.');
+
+  let secuencia = 0;
+  let registros = [{
+    id: 70,
+    identidadRegistro: 'identidad-local',
+    numInforme: 'COP 31',
+    sumario: 'SUM 8',
+    fechaInformeInput: '2026-06-11',
+    periodoNumeracionCOP: '1',
+    actualizadoEn: 20,
+    textoFinal: 'Versión local'
+  }];
+  const eliminaciones = [];
+  const alertas = [];
+
+  const solicitud = resultado => {
+    const req = { result: resultado };
+    Object.defineProperty(req, 'onsuccess', {
+      set(callback) {
+        queueMicrotask(() => callback({ target: { result: resultado } }));
+      }
+    });
+    return req;
+  };
+  const storeInformes = {
+    getAll: () => solicitud(registros.map(item => ({ ...item }))),
+    put(item) {
+      const indice = registros.findIndex(actual => String(actual.id) === String(item.id));
+      if (indice >= 0) registros[indice] = item;
+      else registros.push(item);
+    },
+    delete(id) {
+      registros = registros.filter(item => String(item.id) !== String(id));
+    }
+  };
+  const storeEliminaciones = {
+    getAll: () => solicitud(eliminaciones.map(item => ({ ...item }))),
+    put(item) { eliminaciones.push(item); }
+  };
+  const baseDatos = {
+    transaction() {
+      const tx = {
+        objectStore(nombre) {
+          return nombre === 'informes' ? storeInformes : storeEliminaciones;
+        },
+        abort() {
+          queueMicrotask(() => tx.onabort && tx.onabort());
+        }
+      };
+      queueMicrotask(() => {
+        if (!tx._aborto && tx.oncomplete) tx.oncomplete();
+      });
+      return tx;
+    }
+  };
+  class FakeFileReader {
+    readAsText(archivo) {
+      this.onload({ target: { result: archivo.contenido } });
+    }
+  }
+
+  const sandbox = {
+    window: { crypto: { randomUUID: () => 'fixture-conflicto-' + (++secuencia) } },
+    localStorage: { getItem: () => '1' },
+    db: baseDatos,
+    informeActualId: null,
+    identidadPericiaActual: null,
+    fotosPendientesProcesamiento: 0,
+    FileReader: FakeFileReader,
+    actualizarContadorBD() {},
+    renderizarBD() {},
+    notificarCambioBaseLocal() {},
+    alert: mensaje => alertas.push(String(mensaje)),
+    console: { error() {}, warn() {}, log() {} },
+    Date, Math, JSON, String, Number, Array, Set, Object, encodeURIComponent,
+    queueMicrotask
+  };
+  const codigo = dbSource.slice(helperStart, helperEnd) +
+    dbSource.slice(importStart) +
+    '\nglobalThis.__importar = importarBackupJSON;';
+  vm.runInNewContext(codigo, sandbox);
+
+  const recibido = {
+    id: 71,
+    identidadRegistro: 'identidad-remota',
+    numInforme: 'COP 31',
+    sumario: 'SUM 8',
+    fechaInformeInput: '2026-06-11',
+    periodoNumeracionCOP: '1',
+    actualizadoEn: 30,
+    textoFinal: 'Versión recibida'
+  };
+  const ejecutarImportacion = async () => {
+    sandbox.__importar({
+      target: {
+        files: [{ contenido: JSON.stringify([recibido]) }],
+        value: 'respaldo.json'
+      }
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+
+  await ejecutarImportacion();
+  assert.equal(registros.length, 2,
+    'La versión recibida debe preservarse como una copia separada de conflicto.');
+  const copia = registros.find(item => item.idConflictoOrigen === String(recibido.id));
+  assert.ok(copia, 'Debe conservarse el identificador de origen del conflicto.');
+  assert.equal(copia.firmaConflictoOrigen, sandbox.obtenerFirmaPericia(recibido));
+  assert.match(alertas.at(-1), /1 conflictos conservados/);
+
+  await ejecutarImportacion();
+  assert.equal(registros.length, 2,
+    'Reimportar el mismo contenido no debe crear una segunda copia de conflicto.');
+  assert.match(alertas.at(-1), /0 conflictos conservados/);
+});
