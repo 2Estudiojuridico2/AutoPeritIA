@@ -952,8 +952,15 @@ async function cargarDesdeBD(id, mantenerTab = false) {
   const tx = db.transaction(["informes"], "readonly");
   const req = tx.objectStore("informes").get(id);
 
-  req.onsuccess = () => {
-    const r = req.result;
+  req.onsuccess = async () => {
+    let r;
+    try {
+      r = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, req.result);
+    } catch (error) {
+      console.error('No se pudo verificar o recuperar los anexos de la pericia:', error);
+      alert('No se abrió la pericia porque no se pudieron recuperar íntegramente sus fotografías o croquis. Los datos locales no fueron modificados.');
+      return;
+    }
     if (!r) {
       alert('No se encontró el informe solicitado en la base local.');
       return;
@@ -1268,7 +1275,8 @@ async function exportarPericiaIndividual(id) {
 
     // La huella se calcula sobre el contenido completo de una sola pericia.
     // No se incorpora a IndexedDB: pertenece únicamente al archivo exportado.
-    const registroExportado = { ...registro };
+    const registroCompleto = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, registro);
+    const registroExportado = { ...registroCompleto };
     delete registroExportado._integridad;
     registroExportado.identidadRegistro = registroExportado.identidadRegistro ||
       obtenerIdentidadLegadaPericia(registroExportado) || '';
@@ -1519,6 +1527,7 @@ async function compartirBackupMovil() {
       tx.onerror = () => reject(tx.error || new Error("No se pudo completar la lectura del respaldo móvil."));
       tx.onabort = () => reject(tx.error || new Error("Se canceló la lectura del respaldo móvil."));
     });
+    const informesCompletos = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(db, datosLocales.informes);
     if (typeof window.autoperitiaNormalizarEliminaciones !== "function") {
       throw new Error("No está disponible el validador de eliminaciones. Actualizá AutoPeritIA y volvé a intentar.");
     }
@@ -1526,8 +1535,8 @@ async function compartirBackupMovil() {
       aplicacion: "AutoPeritIA",
       tipo: "transferencia-dispositivos",
       version: 1,
-      cantidad: datosLocales.informes.length,
-      informes: datosLocales.informes,
+      cantidad: informesCompletos.length,
+      informes: informesCompletos,
       eliminadas: window.autoperitiaNormalizarEliminaciones(datosLocales.eliminaciones)
     };
     const jsonStr = JSON.stringify(sobreRespaldo);
