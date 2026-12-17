@@ -167,3 +167,13 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
     sync.indexOf('const postResp = await fetch'),
     'La fusión local debe confirmarse antes de enviar el estado al servidor.');
 });
+
+
+test('el cálculo SHA-256 admite Blob sin arrayBuffer mediante FileReader', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  assert.ok(source.includes('contenido instanceof Blob'));
+  assert.ok(source.includes("typeof contenido.arrayBuffer === 'function'"),
+    'No debe invocarse arrayBuffer sin comprobar que existe.');
+  assert.ok(source.includes('lector.readAsArrayBuffer(contenido)'),
+    'Debe existir una alternativa compatible con FileReader.');
+});
