@@ -809,7 +809,7 @@
       encontrados = indiceCarpeta.filter(archivo => archivo.name === nombre && !archivo.trashed);
     } else {
       const respuestaConsulta = await driveFetch('https://www.googleapis.com/drive/v3/files?q=' +
-        encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name,appProperties)');
+        encodeURIComponent(consulta) + '&pageSize=10&fields=files(id,name,appProperties,size)');
       encontrados = (await respuestaConsulta.json()).files || [];
     }
     let archivoExistente = encontrados.find(archivo =>
