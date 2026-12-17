@@ -200,9 +200,10 @@ test('toda importacion consulta y respeta tombstones dentro de la transaccion In
     'Una identidad eliminada no debe reincorporarse desde un respaldo histórico.');
   assert.ok(importar.includes('const claveNatural = obtenerClaveIdentidadPericia(item)'),
     'La importación debe detectar colisiones COP/sumario/año/período aun con identidad técnica distinta.');
-  assert.ok(importar.includes('estadoSync: \'Conflicto de identidad: copia preservada para revisión\'') ||
-    source.includes('function crearCopiaConflictoPericia'),
-    'Una colisión debe conservarse como conflicto explícito y no como alta normal.');
+  assert.ok(importar.includes('const mismaClaveNatural = claveNatural && existentes.find'),
+    'Debe detectar una clave natural repetida con identidad técnica distinta.');
+  assert.ok(importar.includes('const copia = crearCopiaConflictoPericia(item, item.id)'),
+    'La colisión debe conservarse como copia de conflicto y no como alta normal.');
 });
 
 test('la sincronizacion Drive preserva como conflicto una identidad natural duplicada', () => {
