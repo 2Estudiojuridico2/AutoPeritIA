@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 
 const html = fs.readFileSync('index.html', 'utf8');
-const scriptTags = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 const inlineScripts = scriptTags
-  .filter(match => !/\\bsrc\\s*=/.test(match[1]))
+  .filter(match => !/\bsrc\s*=/.test(match[1]))
   .map(match => match[2])
   .filter(source => source.trim());
 const localModules = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
@@ -17,10 +16,10 @@ const activeSources = [
   ...inlineScripts,
   ...localModules.map(file => fs.readFileSync(file, 'utf8'))
 ];
-const activeCode = activeSources.join('\\n');
+const activeCode = activeSources.join('\n');
 const declaredFunctions = new Set([
-  ...[...activeCode.matchAll(/(?:async\\s+)?function\\s+([\\w$]+)\\s*\\(/g)].map(match => match[1]),
-  ...[...activeCode.matchAll(/\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>|[\\w$]+\\s*=>)/g)].map(match => match[1])
+  ...[...activeCode.matchAll(/(?:async\s+)?function\s+([\w$]+)\s*\(/g)].map(match => match[1]),
+  ...[...activeCode.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/g)].map(match => match[1])
 ]);
 
 test('todos los módulos locales cargados por index.html existen', () => {
@@ -31,7 +30,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
 });
 
 test('los identificadores HTML no están duplicados', () => {
-  const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
   const seen = new Set();
   const duplicates = new Set();
   for (const id of ids) {
@@ -42,11 +41,11 @@ test('los identificadores HTML no están duplicados', () => {
 });
 
 test('los manejadores inline apuntan a funciones disponibles', () => {
-  const handlers = [...html.matchAll(/\\bon(?:click|change|input|submit|load|error)\\s*=\\s*["']([^"']+)["']/gi)]
+  const handlers = [...html.matchAll(/\bon(?:click|change|input|submit|load|error)\s*=\s*["']([^"']+)["']/gi)]
     .map(match => match[1]);
   const called = new Set();
   for (const handler of handlers) {
-    for (const match of handler.matchAll(/(?:^|[;{}\\s])([A-Za-z_$][\\w$]*)\\s*\\(/g)) {
+    for (const match of handler.matchAll(/(?:^|[;{}\s])([A-Za-z_$][\w$]*)\s*\(/g)) {
       called.add(match[1]);
     }
   }
@@ -61,25 +60,25 @@ test('los manejadores inline apuntan a funciones disponibles', () => {
 
 test('el guardado protege la identidad y evita expedientes vacíos o duplicados', () => {
   const db = fs.readFileSync('js/db.js', 'utf8');
-  assert.match(db, /if \\(!tieneContenidoReal\\)/);
-  assert.match(db, /obtenerClaveIdentidadPericia\\(item\\) === claveIdentidad/);
-  assert.match(db, /tx\\.oncomplete = \\(\\) => resolve\\(!duplicadoNatural\\)/);
-  assert.match(db, /await guardarEnBD\\(true\\)/);
+  assert.match(db, /if \(!tieneContenidoReal\)/);
+  assert.match(db, /obtenerClaveIdentidadPericia\(item\) === claveIdentidad/);
+  assert.match(db, /tx\.oncomplete = \(\) => resolve\(!duplicadoNatural\)/);
+  assert.match(db, /await guardarEnBD\(true\)/);
 });
 
 test('el procesamiento fotográfico conserva originales y bloquea acciones durante la cola', () => {
   const source = fs.readFileSync('js/export.js', 'utf8');
-  assert.match(source, /dataUrlOriginal:\\s*originalDataUrl/);
-  assert.match(source, /fotosPendientesProcesamiento\\s*\\+=\\s*files\\.length/);
+  assert.match(source, /dataUrlOriginal:\s*originalDataUrl/);
+  assert.match(source, /fotosPendientesProcesamiento\s*\+=\s*files\.length/);
   assert.match(source, /bloqueadoPorColaFotos/);
-  assert.match(source, /reader\\.onerror/);
-  assert.match(source, /img\\.onerror/);
+  assert.match(source, /reader\.onerror/);
+  assert.match(source, /img\.onerror/);
 });
 
 test('la restauración desde Drive valida el respaldo antes de importarlo', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
-  assert.match(source, /Number\\(datos\\.versionRespaldo\\) !== 1/);
-  assert.match(source, /Number\\(datos\\.cantidad\\) !== registros\\.length/);
-  assert.match(source, /incorporarEliminacionesRemotasParaRestauracion\\(\\)/);
-  assert.match(source, /importarBackupJSON\\(/);
+  assert.match(source, /Number\(datos\.versionRespaldo\) !== 1/);
+  assert.match(source, /Number\(datos\.cantidad\) !== registros\.length/);
+  assert.match(source, /incorporarEliminacionesRemotasParaRestauracion\(\)/);
+  assert.match(source, /importarBackupJSON\(/);
 });
