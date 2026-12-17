@@ -132,6 +132,7 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   const finSync = source.indexOf('async function conectarDrive(', inicioSync);
   assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
   const sincronizacion = source.slice(inicioSync, finSync);
+  assert.match(sincronizacion, /registrosLocales\.some\(registro => Number\(registro\?\.versionAlmacenamientoAdjuntos\) === 1\)/, 'La fusión Drive debe bloquearse hasta coordinar la escritura de adjuntos Blob.');
   assert.equal(sincronizacion.includes('await archivarPericiasEnDrive('), false,
     'La sincronización no debe archivar por separado antes de publicar.');
 
@@ -313,6 +314,7 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
     'La sincronización opcional debe consultar también las marcas de eliminación.');
   assert.ok(sync.includes('if (estadoLocal.eliminaciones.length)'),
     'El endpoint legado debe detenerse cuando no puede propagar eliminaciones.');
+  assert.match(sync, /locales\.some\(registro => Number\(registro\?\.versionAlmacenamientoAdjuntos\) === 1\)/, 'El endpoint debe bloquearse mientras no soporte registros Blob.');
   assert.ok(sync.includes('if (!getResp.ok)'),
     'Un fallo HTTP de lectura remota debe detener la sincronización antes de fusionar.');
   assert.ok(sync.includes('else throw new Error(\'El servicio remoto devolvió un formato desconocido.'),
