@@ -38,12 +38,12 @@ El panel ya incluye estas acciones, filtros por estado, ficha de usuario, activi
 
 1. En Firebase Console, abrir el proyecto **AutoPeritIA-Clientes** y registrar una aplicación web si todavía no existe.
 2. Copiar la configuración WEB pública de esa aplicación (apiKey, authDomain, projectId y appId) en el objeto `firebaseConfig` de `clientes.html`. No incorporar claves privadas, credenciales de servicio ni contraseñas.
-3. Para el acceso por nombre de usuario, registrar la aplicación web en Firebase App Check con reCAPTCHA v3 e incorporar la site key pública en `recaptchaSiteKey` de `clientes.html`.
-4. Configurar el parámetro `FIREBASE_WEB_API_KEY` al desplegar la función `loginWithUsername`. Es la API key WEB pública del proyecto, no una clave privada. El backend no la devuelve al navegador ni devuelve el correo asociado al nombre de usuario.
-5. El despliegue de Cloud Functions requiere un proyecto con plan Blaze. No habilitar facturación ni desplegar la función sin autorización expresa del titular.
 3. En Authentication, mantener habilitado el proveedor Correo electrónico/Contraseña y agregar el dominio GitHub Pages a los dominios autorizados.
-6. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
-7. Para el primer administrador, registrar y verificar la cuenta; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Nunca inferir ni adivinar ese UID.
+4. Para el acceso por nombre de usuario, registrar la aplicación web en Firebase App Check con reCAPTCHA v3 e incorporar la site key pública en `recaptchaSiteKey` de `clientes.html`.
+5. Configurar el parámetro `FIREBASE_WEB_API_KEY` al desplegar la función `loginWithUsername`. Es la API key WEB pública del proyecto, no una clave privada. El backend no la devuelve al navegador ni devuelve el correo asociado al nombre de usuario.
+6. El despliegue de Cloud Functions requiere un proyecto con plan Blaze. No habilitar facturación ni desplegar la función sin autorización expresa del titular.
+7. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
+8. Para el primer administrador, registrar y verificar la cuenta; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Nunca inferir ni adivinar ese UID.
 
 ## Limitaciones deliberadas
 
@@ -52,7 +52,7 @@ El panel ya incluye estas acciones, filtros por estado, ficha de usuario, activi
 - No existe todavía una cuenta administradora efectiva en Firebase por el solo hecho de ser titular del proyecto o repositorio. El rol debe aprovisionarse por un procedimiento administrativo fuera del cliente.
 - **La Cloud Function de acceso por usuario está preparada en `functions/index.js`, pero no fue desplegada.** Su despliegue requiere habilitar el plan Blaze/facturación de Firebase y configurar App Check. No se activó facturación ni se desplegó ningún servicio. El ingreso por correo sigue siendo la alternativa disponible cuando Firebase esté configurado.
 - La UI administrativa no sustituye controles de servidor. Las reglas de Firestore siguen siendo la autoridad de permisos.
-- La interfaz aún no está integrada a la aplicación pericial principal y no altera el entorno privado del administrador. La aprobación de una cuenta habilita su espacio de datos aislado; no comparte automáticamente las pericias locales del administrador ni habilita acceso a ellas.
+- La interfaz aún no está integrada a la aplicación pericial principal. Aprobar una cuenta habilita su espacio Firestore aislado, pero todavía no le concede una sesión ni un espacio separado dentro de la app de pericias. Antes de usar el portal como mecanismo de acceso a la aplicación principal, debe implementarse el aislamiento local por UID para evitar que dos cuentas del mismo navegador compartan la misma base IndexedDB. La aprobación no comparte automáticamente las pericias locales del administrador.
 - La cuenta creada permanece sin acceso a datos de trabajo hasta ser aprobada por el administrador.
 
 ## Pruebas requeridas antes de habilitarlo
