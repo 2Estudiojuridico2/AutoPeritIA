@@ -613,6 +613,19 @@ test('el portal presenta el plan de cuenta en modo de solo lectura', async () =>
   assert.doesNotMatch(html, /updateDoc\(doc\(db,'accountPlans'/);
 });
 
+
+test('las consultas administrativas descartan respuestas tardías tras cambiar la sesión', async () => {
+  const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
+  assert.match(html, /async function loadUsers\(reset=true\) \{\s*if \(!adminActive \|\| !currentUser\) return;\s*const stateVersion = authStateVersion;\s*const adminUid = currentUser\.uid/);
+  assert.match(html, /async function loadAudit\(reset=true\) \{\s*if \(!adminActive \|\| !currentUser\) return;\s*const stateVersion = authStateVersion;\s*const adminUid = currentUser\.uid/);
+  assert.match(html, /if \(stateVersion !== authStateVersion \|\| !adminActive \|\| currentUser\?\.uid !== adminUid\) return;\s*cachedUserDocs = cachedUserDocs\.concat/);
+  assert.match(html, /if \(stateVersion !== authStateVersion \|\| !adminActive \|\| currentUser\?\.uid !== adminUid\) return;\s*cachedAuditDocs = cachedAuditDocs\.concat/);
+  assert.match(html, /const actorUid = currentUser\.uid/);
+  assert.match(html, /actorUid,\s*targetUid:uid/);
+  assert.match(html, /await batch\.commit\(\);\s*if \(stateVersion !== authStateVersion \|\| !adminActive \|\| currentUser\?\.uid !== actorUid\) return/);
+  assert.match(html, /async function loadUserActivity\(uid,target,lastLoginTarget\) \{\s*const stateVersion = authStateVersion;\s*const adminUid = currentUser\?\.uid/);
+});
+
 test('el portal aísla sesiones consecutivas y descarta respuestas asíncronas obsoletas', async () => {
   const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
   assert.match(html, /authStateVersion = 0/);
