@@ -206,6 +206,25 @@ test('la eliminación local y su marca de sincronización se confirman atómicam
 });
 
 
+test('el respaldo móvil conserva en una instantánea las pericias y sus eliminaciones', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('async function compartirBackupMovil() {');
+  const fin = source.indexOf('function importarBackupJSON(event) {', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el generador del respaldo móvil.');
+  const respaldo = source.slice(inicio, fin);
+  assert.match(respaldo, /db\.transaction\(\["informes", "eliminaciones"\], "readonly"\)/,
+    'El respaldo debe leer pericias y tombstones en una sola transacción.');
+  assert.match(respaldo, /objectStore\("informes"\)\.getAll\(\)/);
+  assert.match(respaldo, /objectStore\("eliminaciones"\)\.getAll\(\)/);
+  assert.match(respaldo, /tipo:\s*"transferencia-dispositivos"/,
+    'El archivo exportado debe poder ser reconocido por el importador con su protocolo de eliminaciones.');
+  assert.match(respaldo, /informes:\s*datosLocales\.informes/);
+  assert.match(respaldo, /eliminadas:\s*window\.autoperitiaNormalizarEliminaciones\(datosLocales\.eliminaciones\)/);
+  assert.match(respaldo, /cantidad:\s*datosLocales\.informes\.length/);
+  assert.match(source, /datos\.tipo === 'transferencia-dispositivos'[\s\S]*?Array\.isArray\(datos\.eliminadas\)/,
+    'El importador debe reconocer el sobre y aplicar sus marcas de eliminación.');
+});
+
 test('la transferencia directa limita memoria y valida cada fragmento recibido', () => {
   const source = fs.readFileSync('js/dispositivos.js', 'utf8');
   assert.ok(source.includes('const MAX_FRAGMENTOS_TRANSFERENCIA = 8192'));
