@@ -1142,7 +1142,7 @@ test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar dat
   assert.match(capa, /function eliminarAdjuntosEnTransaccion/);
   assert.match(capa, /calcularHuellaBlob/);
   assert.match(capa, /no se abrió parcialmente/i);
-  assert.match(capa, /tx\.objectStore\('adjuntos'\)\.index\('periciaId'\)/);
+  assert.match(capa, /storeAdjuntos\.index\('periciaId'\)/, 'La consulta de adjuntos debe usar el índice por pericia.');
 });
 
 test('la capa binaria rechaza formatos no admitidos y exige referencias e integridad SHA-256', () => {
