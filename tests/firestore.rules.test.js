@@ -608,7 +608,7 @@ test('el portal presenta el plan de cuenta en modo de solo lectura', async () =>
   assert.match(html, /getDoc\(doc\(db,'accountPlans',uid\)\)/);
   assert.match(html, /Plan asignado:/);
   assert.match(html, /Todavía no hay un plan asignado a esta cuenta/);
-  assert.match(html, /await loadAccountPlan\(user\.uid\)/);
+  assert.match(html, /await loadAccountPlan\(user\.uid,stateVersion\)/);
   assert.doesNotMatch(html, /setDoc\(doc\(db,'accountPlans'/);
   assert.doesNotMatch(html, /updateDoc\(doc\(db,'accountPlans'/);
 });
