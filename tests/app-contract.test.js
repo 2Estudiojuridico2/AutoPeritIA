@@ -784,6 +784,6 @@ test('sincronización y respaldos comparten un bloqueo exclusivo entre pestañas
     source.indexOf('  async function subirRespaldo('),
     source.indexOf('  async function listarRespaldos(')
   );
-  assert.match(syncWrapper, /ejecutarOperacionDriveExclusiva\\(\\(\\) => ejecutarSincronizacionDrive/);
-  assert.match(backupWrapper, /ejecutarOperacionDriveExclusiva\\(\\(\\) => ejecutarRespaldoDrive/);
+  assert.ok(syncWrapper.includes('ejecutarOperacionDriveExclusiva(() => ejecutarSincronizacionDrive'));
+  assert.ok(backupWrapper.includes('ejecutarOperacionDriveExclusiva(() => ejecutarRespaldoDrive'));
 });
