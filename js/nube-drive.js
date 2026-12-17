@@ -522,7 +522,13 @@
 
   async function hidratarRegistroCompactoDrive(registroCompacto) {
     const referencia = registroCompacto?.referenciaDocumental;
-    if (!referencia?.archivoDatosId) return registroCompacto;
+    if (!referencia || referencia.version !== 1 ||
+        typeof referencia.archivoDatosId !== 'string' || !referencia.archivoDatosId.trim() ||
+        !/^[a-f0-9]{64}$/i.test(String(referencia.huellaCompleta || ''))) {
+      throw new Error('La referencia documental de la pericia ' +
+        String(registroCompacto?.id ?? 'sin identificar') +
+        ' está ausente o incompleta. No se incorporó el registro compacto.');
+    }
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
