@@ -433,6 +433,18 @@
     );
   }
 
+  function validarCantidadEstadoDispositivo(datos, archivo) {
+    const cantidadDeclarada = datos?.cantidad;
+    // Los estados v2 siempre publican cantidad. En v1 se valida cuando el
+    // campo existe, pero se mantiene compatibilidad con estados históricos.
+    if (cantidadDeclarada == null && Number(datos?.version) === 1) return;
+    const cantidad = Number(cantidadDeclarada);
+    if (!Number.isSafeInteger(cantidad) || cantidad !== datos.informes.length) {
+      throw new Error('El estado compartido de ' + (archivo?.name || 'un dispositivo') +
+        ' declara una cantidad de pericias que no coincide con los registros recibidos. No se modificó la base local.');
+    }
+  }
+
   async function descargarEstadoDispositivo(archivo) {
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivo.id) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
@@ -440,6 +452,7 @@
         ![1, 2].includes(Number(datos.version))) {
       throw new Error('El estado compartido de ' + (archivo.name || 'un dispositivo') + ' no tiene un formato válido.');
     }
+    validarCantidadEstadoDispositivo(datos, archivo);
     const esCompacto = Number(datos.version) >= 2;
     if (typeof validarEstructuraRegistroPericia !== 'function' ||
         !datos.informes.every(registro => esCompacto
@@ -1361,6 +1374,7 @@
         ![1, 2].includes(Number(datos.version))) {
       throw new Error('El estado compartido de ' + (archivo.name || 'un dispositivo') + ' no tiene un formato válido.');
     }
+    validarCantidadEstadoDispositivo(datos, archivo);
     // En esta ruta solo interesan los tombstones. No se recalcula SHA-256 de cada pericia
     // porque la restauración descargará y verificará el respaldo documental por separado.
     const eliminadas = datos.eliminadas == null && Number(datos.version) === 1
