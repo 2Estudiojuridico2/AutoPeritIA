@@ -2019,7 +2019,7 @@
     panel.style.cssText = 'margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:9px;background:#172033;';
     panel.innerHTML = `
       <h3 style="margin:0 0 8px;">Respaldo en Google Drive institucional</h3>
-      <p style="font-size:.88rem;color:var(--muted);">La conexión activa la sincronización entre dispositivos. Los respaldos integrales se crean por separado desde la opción 2, cuando lo necesites.</p>
+      <p style="font-size:.88rem;color:var(--muted);">La base local funciona de forma independiente. Google Drive es opcional: elegí si querés sincronizar manualmente, solo con Wi-Fi cuando el navegador pueda identificarlo o con cualquier conexión.</p>
 
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>1. Conectar o configurar Google Drive</summary>
@@ -2052,7 +2052,7 @@
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>3. Sincronizar la base local con Google Drive</summary>
         <div class="sync-accordion-content">
-          <p style="font-size:.86rem;color:var(--muted);">Vincula esta instalación con la base compartida de Drive. Los cambios se consultan automáticamente mientras la aplicación esté abierta y conectada. Cada pericia conserva sus datos, fotografías y croquis en carpetas propias; los conflictos se preservan.</p>
+          <p style="font-size:.86rem;color:var(--muted);">Vincula esta instalación con la base compartida de Drive. La frecuencia de intercambio respeta la modalidad elegida arriba. Cada pericia conserva sus datos, fotografías y croquis en carpetas propias; los conflictos se preservan.</p>
           <button type="button" class="btn-primary" id="btnSincronizarDrivePeritIA">Sincronizar con la nube</button>
         </div>
       </details>
