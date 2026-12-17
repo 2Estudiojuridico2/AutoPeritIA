@@ -385,8 +385,8 @@
         orderBy('createdAt','desc'),
         limit(5)
       ));
-      target.replaceChildren();
       if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
+      target.replaceChildren();
       const latestLogin = snapshot.docs.find(item => item.data().action === 'sign_in');
       if (lastLoginTarget) {
         const date = latestLogin?.data().createdAt?.toDate ? latestLogin.data().createdAt.toDate().toLocaleString('es-AR') : 'Sin ingresos registrados';
@@ -648,7 +648,8 @@
       if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== actorUid) return;
       await Promise.all([loadUsers(true),loadAudit(true)]);
       message('Estado de cuenta actualizado y asentado en el registro administrativo.', 'good');
-    } catch (error) { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === actorUid) message(errorText(error),'bad'); button.disabled = false; }
+    } catch (error) { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === actorUid) message(errorText(error),'bad'); }
+    finally { button.disabled = false; }
   }
 </script>
 </body>
