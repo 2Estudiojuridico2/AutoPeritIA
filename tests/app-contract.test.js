@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -291,4 +292,73 @@ test('identificadores heredados coincidentes se comparan antes de insertar una p
     'La clave natural debe detectar expedientes equivalentes con UUID distintos.');
   assert.ok(importar.includes('crearCopiaConflictoPericia(item, item.id)'),
     'El contenido diferente debe preservarse como conflicto y no sobrescribirse.');
+});
+
+
+test('las funciones reales de identidad y conflicto preservan registros heredados', () => {
+  const db = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = db.indexOf('function generarIdentificadorPericia()');
+  const fin = db.indexOf('function obtenerPreferenciasCasoActual()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo aislar el conjunto de funciones de identidad.');
+
+  let secuencia = 0;
+  const sandbox = {
+    window: { crypto: { randomUUID: () => 'fixture-' + (++secuencia) } },
+    localStorage: { getItem: () => '1' },
+    Date, Math, JSON, String, Array, Set, encodeURIComponent
+  };
+  const api = [
+    'normalizarIdentificadorPericia',
+    'obtenerClaveNaturalPericia',
+    'obtenerClaveIdentidadPericia',
+    'obtenerIdentidadLegadaPericia',
+    'obtenerFirmaPericia',
+    'mismaIdentidadPericia',
+    'crearCopiaConflictoPericia'
+  ];
+  vm.runInNewContext(
+    db.slice(inicio, fin) + '\\nglobalThis.__autoperitiaTest = {' +
+      api.map(nombre => nombre + ': ' + nombre).join(',') + '};',
+    sandbox
+  );
+  const identidad = sandbox.__autoperitiaTest;
+
+  const base = {
+    id: 101,
+    numInforme: ' cop- 12 ',
+    sumario: ' sum-44 ',
+    fechaInformeInput: '2026-04-18',
+    periodoNumeracionCOP: '2',
+    textoFinal: 'Informe de prueba sintético'
+  };
+  assert.equal(identidad.obtenerClaveIdentidadPericia(base), 'COP- 12|SUM-44|2026|2');
+  assert.equal(identidad.obtenerClaveNaturalPericia(base), 'COP- 12|SUM-44|2026');
+
+  const legadoA = { ...base, id: 201 };
+  const legadoB = { ...base, id: 202 };
+  legadoA.identidadRegistro = identidad.obtenerIdentidadLegadaPericia(legadoA);
+  legadoB.identidadRegistro = identidad.obtenerIdentidadLegadaPericia(legadoB);
+  assert.ok(legadoA.identidadRegistro.startsWith('legado:'));
+  assert.equal(identidad.mismaIdentidadPericia(legadoA, legadoB), true,
+    'Dos identificadores heredados con la misma clave natural deben reconocerse.');
+
+  const explicitaA = { ...base, identidadRegistro: 'registro-a' };
+  const explicitaB = { ...base, identidadRegistro: 'registro-b' };
+  assert.equal(identidad.mismaIdentidadPericia(explicitaA, explicitaB), false,
+    'Dos identidades explícitas distintas no deben fusionarse por compartir COP.');
+
+  const otroPeriodo = { ...base, periodoNumeracionCOP: '3' };
+  assert.equal(identidad.mismaIdentidadPericia(base, otroPeriodo), false,
+    'Dos períodos de numeración distintos deben permanecer separados.');
+
+  const firmaOriginal = identidad.obtenerFirmaPericia(base);
+  assert.equal(identidad.obtenerFirmaPericia({ ...base }), firmaOriginal);
+  assert.notEqual(identidad.obtenerFirmaPericia({ ...base, textoFinal: 'Contenido distinto' }), firmaOriginal);
+
+  const copia = identidad.crearCopiaConflictoPericia(base, base.id);
+  assert.notEqual(copia.id, base.id);
+  assert.equal(copia.identidadRegistro, copia.id);
+  assert.equal(copia.idConflictoOrigen, String(base.id));
+  assert.equal(copia.firmaConflictoOrigen, firmaOriginal);
+  assert.equal(copia.textoFinal, base.textoFinal);
 });
