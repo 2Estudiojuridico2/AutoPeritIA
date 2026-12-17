@@ -96,7 +96,7 @@ test('los estados Drive rechazan cantidades incompletas y preservan compatibilid
   assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el validador de cantidad.');
   const sandbox = { Number, String, Error };
   vm.runInNewContext(source.slice(inicio, fin) +
-    '\\nglobalThis.__validarCantidad = validarCantidadEstadoDispositivo;', sandbox);
+    '\nglobalThis.__validarCantidad = validarCantidadEstadoDispositivo;', sandbox);
   const validar = sandbox.__validarCantidad;
   assert.equal(validar({ version: 2, cantidad: 2, informes: [{}, {}] }, { name: 'estado-v2' }), undefined);
   assert.throws(() => validar({ version: 2, cantidad: 3, informes: [{}, {}] }, { name: 'estado-v2' }),
