@@ -36,6 +36,7 @@
   }
 
   function puedeSincronizarAutomaticamente() {
+    if (navigator.onLine === false) return false;
     const modo = obtenerModoSincronizacion();
     if (modo === 'automatic') return true;
     if (modo !== 'wifi') return false;
@@ -2172,6 +2173,14 @@
       programarSincronizacionAutomatica();
     }
   });
+  window.addEventListener('online', () => {
+    if (puedeSincronizarAutomaticamente()) programarSincronizacionAutomatica();
+  });
+  if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
+    navigator.connection.addEventListener('change', () => {
+      if (puedeSincronizarAutomaticamente()) programarSincronizacionAutomatica();
+    });
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', instalarPanel);
   else instalarPanel();
