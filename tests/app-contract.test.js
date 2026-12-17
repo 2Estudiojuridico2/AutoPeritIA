@@ -90,7 +90,7 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   const finSync = source.indexOf('async function conectarDrive(', inicioSync);
   assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
   const sincronizacion = source.slice(inicioSync, finSync);
-  assert.doesNotMatch(sincronizacion, /await archivarPericiasEnDrive\\(/,
+  assert.equal(sincronizacion.includes('await archivarPericiasEnDrive('), false,
     'La sincronización no debe archivar por separado antes de publicar.');
 
   const inicioCompactos = source.indexOf('async function crearRegistrosCompactosDrive(');
@@ -98,10 +98,11 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   assert.ok(inicioCompactos >= 0 && finCompactos > inicioCompactos,
     'No se pudo localizar la preparación de estados compactos.');
   const compactos = source.slice(inicioCompactos, finCompactos);
-  assert.match(compactos, /if \\(faltantes\\.length\\) \\{\\s*await archivarPericiasEnDrive\\(/,
+  assert.ok(compactos.includes('await archivarPericiasEnDrive(faltantes, carpetaId)'),
     'Los documentos faltantes deben archivarse antes de crear referencias compactas.');
 
-  const publicacion = source.slice(finCompactos, source.indexOf('function programarSincronizacionAutomatica(', finCompactos));
-  assert.match(publicacion, /await crearRegistrosCompactosDrive\\(registros, carpetaId\\)/,
+  const finPublicacion = source.indexOf('function programarSincronizacionAutomatica(', finCompactos);
+  const publicacion = source.slice(finCompactos, finPublicacion);
+  assert.ok(publicacion.includes('await crearRegistrosCompactosDrive(registros, carpetaId)'),
     'La publicación debe preparar y verificar los documentos antes de subir el estado.');
 });
