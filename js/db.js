@@ -475,6 +475,15 @@ async function sincronizarAhora(silencioso = false) {
           }
           return;
         }
+        const claveNatural = obtenerClaveIdentidadPericia(rem);
+        const mismaClaveNatural = claveNatural && Array.from(mapaFusion.values()).find(item =>
+          obtenerClaveIdentidadPericia(item) === claveNatural
+        );
+        if (mismaClaveNatural) {
+          const copia = crearCopiaConflictoPericia(rem, rem.id);
+          mapaFusion.set(String(copia.id), copia);
+          return;
+        }
         const identidadRemota = rem.identidadRegistro || obtenerIdentidadLegadaPericia(rem);
         mapaFusion.set(key, identidadRemota ? { ...rem, identidadRegistro: identidadRemota } : rem);
         return;
