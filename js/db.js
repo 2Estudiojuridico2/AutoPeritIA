@@ -1550,7 +1550,9 @@ function importarBackupJSON(event) {
               // COP/sumario/año/período coincidentes con identidad distinta:
               // conservar el contenido recibido como conflicto explícito, no como
               // una segunda pericia aparentemente normal.
-              const copia = crearCopiaConflictoPericia(item, item.id);
+              const copia = item.idConflictoOrigen != null && item.firmaConflictoOrigen
+                ? item
+                : crearCopiaConflictoPericia(item, item.id);
               store.put(copia);
               existentes.push(copia);
               conflictos++;
