@@ -697,7 +697,14 @@ function imprimirAnexoFotosSolo() {
   const estadoUI = document.createElement('span');
   estadoUI.id = 'estadoAutoguardado';
   estadoUI.style.cssText = 'font-size:0.78rem;color:var(--muted);';
-  if (contador?.parentNode) contador.parentNode.insertBefore(estadoUI, contador.nextSibling);
+  const destinoEstado = document.getElementById('estadoGuardadoTrabajo');
+  if (destinoEstado) {
+    destinoEstado.textContent = '';
+    estadoUI.textContent = ' · listo para guardar cambios';
+    destinoEstado.appendChild(estadoUI);
+  } else if (contador?.parentNode) {
+    contador.parentNode.insertBefore(estadoUI, contador.nextSibling);
+  }
 
   function mostrarEstado(texto) {
     if (estadoTimer) {
@@ -707,6 +714,13 @@ function imprimirAnexoFotosSolo() {
     estado = texto;
     estadoUI.textContent = texto ? ' · ' + texto : '';
     estadoUI.style.color = texto.includes('error') ? 'var(--danger)' : 'var(--muted)';
+    const puntoGuardado = document.getElementById('estadoGuardadoDot');
+    if (puntoGuardado) {
+      puntoGuardado.className = 'estado-trabajo-dot ' +
+        (texto.includes('error') ? 'is-error' :
+          (/confirmado|guardado/i.test(texto) ? 'is-ok' :
+            (/guardando|pendiente/i.test(texto) ? 'is-warn' : ''));
+    }
 
     if (texto === 'autoguardado confirmado ✓') {
       estadoTimer = setTimeout(() => {
