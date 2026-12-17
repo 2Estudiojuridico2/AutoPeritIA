@@ -25,8 +25,8 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261216-identidad-cop-year-v2'));
-  assert.ok(html.includes('./js/db.js?v=20261216-identidad-cop-year-v2'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261216-conflictos-preservados-v3'));
+  assert.ok(html.includes('./js/db.js?v=20261216-conflictos-preservados-v3'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -205,8 +205,10 @@ test('toda importacion consulta y respeta tombstones dentro de la transaccion In
     'La importación debe detectar colisiones COP/sumario/año/período aun con identidad técnica distinta.');
   assert.ok(importar.includes('const mismaClaveNatural = claveNatural && existentes.find'),
     'Debe detectar una clave natural repetida con identidad técnica distinta.');
+  assert.ok(importar.includes('const copia = item.idConflictoOrigen != null && item.firmaConflictoOrigen'),
+    'Una copia de conflicto ya identificada debe conservar su identidad original al restaurarse.');
   assert.ok(importar.includes('const copia = crearCopiaConflictoPericia(item, item.id)'),
-    'La colisión debe conservarse como copia de conflicto y no como alta normal.');
+    'Una colisión nueva debe conservarse como copia de conflicto y no como alta normal.');
 });
 
 test('la sincronizacion Drive preserva como conflicto una identidad natural duplicada', () => {
@@ -215,8 +217,10 @@ test('la sincronizacion Drive preserva como conflicto una identidad natural dupl
     'Drive debe comparar la clave COP/sumario/año/período.');
   assert.ok(source.includes('const mismaClaveNatural = claveNatural && Array.from(mapa.values()).find'),
     'Drive debe detectar una colisión aunque los UUID sean distintos.');
+  assert.ok(source.includes('const copia = remoto.idConflictoOrigen != null && remoto.firmaConflictoOrigen'),
+    'Drive debe preservar la identidad de una copia de conflicto que ya existía.');
   assert.ok(source.includes('const copia = crearCopiaConflictoPericia(remoto, remoto.id)'),
-    'Drive debe conservar la versión recibida como conflicto separado.');
+    'Drive debe conservar una nueva colisión como conflicto separado.');
 });
 
 
