@@ -28,7 +28,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
   assert.ok(html.includes('./js/nube-drive.js?v=20261217-modos-sync-local-first-v1'));
-  assert.ok(html.includes('./js/db.js?v=20261216-conflictos-preservados-v3'));
+  assert.ok(html.includes('./js/db.js?v=20261217-local-storage-protection-v1'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -1093,4 +1093,21 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
   assert.match(html, /nube-drive\.js\?v=20261217-modos-sync-local-first-v1/);
+});
+
+
+test('el indicador local advierte al aproximarse a la cuota de almacenamiento', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('async function actualizarEstadoAlmacenamientoLocal()');
+  const fin = source.indexOf('function guardarConfigSync()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio);
+  const rutina = source.slice(inicio, fin);
+  assert.match(rutina, /porcentajeUso >= 90/,
+    'Debe advertir cuando la ocupación estimada es crítica.');
+  assert.match(rutina, /porcentajeUso >= 75/,
+    'Debe advertir antes de alcanzar una ocupación crítica.');
+  assert.match(rutina, /indicador\.dataset\.nivel = nivelAlmacenamiento/,
+    'Debe exponer el nivel de ocupación para diagnóstico accesible.');
+  assert.match(rutina, /Uso aproximado:/,
+    'Debe mostrar el uso estimado cuando el navegador lo informa.');
 });
