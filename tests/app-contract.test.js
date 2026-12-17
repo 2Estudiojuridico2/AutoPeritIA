@@ -149,6 +149,35 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
 });
 
 
+test('Drive solo declara confirmada la huella después de completar la carga del archivo', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicioHuella = source.indexOf('async function guardarHuellaArchivoDrive(');
+  const finHuella = source.indexOf('async function guardarArchivoDrive(', inicioHuella);
+  const huella = source.slice(inicioHuella, finHuella);
+  const inicioArchivo = finHuella;
+  const finArchivo = source.indexOf('async function ', inicioArchivo + 20);
+  const archivo = source.slice(inicioArchivo, finArchivo);
+  assert.ok(inicioHuella >= 0 && finHuella > inicioHuella && finArchivo > finHuella,
+    'No se pudieron aislar las rutinas de carga y confirmación de huella.');
+
+  assert.match(huella, /sha256Confirmada:\s*'true'/,
+    'La huella debe distinguirse como confirmada después de la carga.');
+  assert.match(archivo, /sha256Confirmada === 'true'/,
+    'Un metadato heredado o incompleto no debe habilitar la omisión de carga.');
+  assert.match(archivo, /Number\(archivoExistente\.size\) === Number\(blob\.size\)/,
+    'La reutilización también debe comprobar el tamaño del contenido.');
+
+  const inicioCargaNueva = archivo.indexOf('const propiedadesNuevas = { ...propiedades };');
+  const envio = archivo.indexOf('const carga = await fetch(urlCarga', inicioCargaNueva);
+  const confirmacion = archivo.indexOf('await guardarHuellaArchivoDrive(archivoSubido, huella)', envio);
+  assert.ok(inicioCargaNueva >= 0 && envio > inicioCargaNueva && confirmacion > envio,
+    'La huella se debe registrar después de completar el PUT resumable.');
+  assert.equal(archivo.slice(inicioCargaNueva, envio).includes('sha256: huella'), false,
+    'La metadata inicial nunca debe declarar como íntegra una carga todavía pendiente.');
+  assert.match(archivo.slice(envio), /if \(!carga\.ok\)[\s\S]*?if \(huella\)[\s\S]*?carga\.clone\(\)\.json\(\)/,
+    'La respuesta exitosa debe aportar el identificador del archivo antes de confirmar su huella.');
+});
+
 test('la caché de estados Drive se invalida cuando cambia la huella SHA-256', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
   assert.match(source, /const versionRemota = String\(archivoEstado\.modifiedTime \|\| ''\) \+ '\\|' \+ String\(archivoEstado\.size \|\| ''\) \+ '\\|' \+ String\(archivoEstado\.appProperties\?\.sha256 \|\| ''\);/);
