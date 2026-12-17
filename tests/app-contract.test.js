@@ -362,3 +362,70 @@ test('las funciones reales de identidad y conflicto preservan registros heredado
   assert.equal(copia.firmaConflictoOrigen, firmaOriginal);
   assert.equal(copia.textoFinal, base.textoFinal);
 });
+
+
+test('la recepción WebRTC real rechaza fragmentos incompletos y solo importa JSON completo', () => {
+  const source = fs.readFileSync('js/dispositivos.js', 'utf8');
+  const inicio = source.indexOf('  function recibirMensaje(evento) {');
+  const fin = source.indexOf('  function copiarCodigo()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo aislar el receptor WebRTC.');
+
+  const estados = [];
+  const importaciones = [];
+  class MockFile {
+    constructor(partes, nombre, opciones) {
+      this.partes = partes;
+      this.name = nombre;
+      this.type = opciones.type;
+    }
+  }
+  const sandbox = {
+    transferenciaEntrante: null,
+    TAMANO_FRAGMENTO_TRANSFERENCIA: 12 * 1024,
+    MAX_FRAGMENTOS_TRANSFERENCIA: 8192,
+    estado: (mensaje, error) => estados.push({ mensaje, error: Boolean(error) }),
+    importarBackupJSON: evento => importaciones.push(evento),
+    File: MockFile, ArrayBuffer, Uint8Array, DataView, TextDecoder, JSON, String, Number
+  };
+  vm.runInNewContext(
+    source.slice(inicio, fin) +
+      '\nglobalThis.__recibir = recibirMensaje; globalThis.__transferencia = () => transferenciaEntrante;',
+    sandbox
+  );
+
+  const paquete = (id, indice, contenido) => {
+    const datos = new TextEncoder().encode(contenido);
+    const bloque = new Uint8Array(8 + datos.length);
+    const vista = new DataView(bloque.buffer);
+    vista.setUint32(0, id);
+    vista.setUint32(4, indice);
+    bloque.set(datos, 8);
+    return bloque.buffer;
+  };
+
+  sandbox.__recibir({ data: 'BEGIN|7|2' });
+  sandbox.__recibir({ data: paquete(7, 0, '[1,') });
+  sandbox.__recibir({ data: 'END|7' });
+  assert.equal(importaciones.length, 0, 'Una transferencia incompleta nunca debe importarse.');
+  assert.match(estados.at(-1).mensaje, /incompleta/i);
+
+  sandbox.__recibir({ data: 'BEGIN|8|2' });
+  sandbox.__recibir({ data: paquete(8, 0, '{"ok":') });
+  sandbox.__recibir({ data: paquete(8, 1, 'true}') });
+  sandbox.__recibir({ data: 'END|8' });
+  assert.equal(importaciones.length, 1, 'El JSON completo debe iniciar una sola importación.');
+  assert.equal(importaciones[0].target.files[0].name, 'Transferencia_AutoPeritIA.json');
+
+  sandbox.__recibir({ data: 'BEGIN|9|2' });
+  sandbox.__recibir({ data: paquete(9, 0, '[]') });
+  sandbox.__recibir({ data: paquete(9, 0, '[]') });
+  sandbox.__recibir({ data: 'END|9' });
+  assert.equal(importaciones.length, 1, 'Un fragmento duplicado no debe completar la transferencia.');
+  assert.match(estados.at(-1).mensaje, /incompleta/i);
+
+  sandbox.__recibir({ data: 'BEGIN|10|1' });
+  sandbox.__recibir({ data: paquete(10, 0, 'esto no es JSON') });
+  sandbox.__recibir({ data: 'END|10' });
+  assert.equal(importaciones.length, 1, 'Un contenido no parseable nunca debe importarse.');
+  assert.match(estados.at(-1).mensaje, /no se pudo procesar/i);
+});
