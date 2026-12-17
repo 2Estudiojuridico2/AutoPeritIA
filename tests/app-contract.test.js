@@ -350,6 +350,13 @@ test('la sincronizacion Drive preserva como conflicto una identidad natural dupl
     'Drive debe detectar una colisión aunque los UUID sean distintos.');
   assert.ok(source.includes('buscarDuplicadoCOP(remoto, Array.from(mapa.values()))'),
     'Drive debe detectar un COP repetido aunque el sumario sea distinto.');
+  const inicioFallback = source.indexOf('if (!estados.length)');
+  const finFallback = source.indexOf('if (typeof validarEstructuraRegistroPericia', inicioFallback);
+  assert.ok(inicioFallback >= 0 && finFallback > inicioFallback,
+    'No se pudo localizar la sincronización inicial desde respaldo.');
+  const fallback = source.slice(inicioFallback, finFallback);
+  assert.ok(fallback.includes('normalizarEliminaciones(contenido.eliminadas)'),
+    'La sincronización inicial debe incorporar los tombstones del respaldo integral.');
   assert.ok(source.includes('const copia = remoto.idConflictoOrigen != null && remoto.firmaConflictoOrigen'),
     'Drive debe preservar la identidad de una copia de conflicto que ya existía.');
   assert.ok(source.includes('const copia = crearCopiaConflictoPericia(remoto, remoto.id)'),
