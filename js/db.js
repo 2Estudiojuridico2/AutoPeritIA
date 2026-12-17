@@ -1406,15 +1406,47 @@ async function exportarPericiaIndividual(id) {
 
 async function compartirBackupMovil() {
   if (!db) return;
-  const tx = db.transaction(["informes"], "readonly");
-  const req = tx.objectStore("informes").getAll();
-  req.onsuccess = async () => {
-    const jsonStr = JSON.stringify(req.result);
+  try {
+    // El respaldo móvil debe representar una instantánea coherente de pericias
+    // y eliminaciones: exportar solo informes puede hacer reaparecer registros
+    // borrados al importar el archivo en otro dispositivo.
+    const tx = db.transaction(["informes", "eliminaciones"], "readonly");
+    const datosLocales = await new Promise((resolve, reject) => {
+      let informes = [];
+      let eliminaciones = [];
+      const reqInformes = tx.objectStore("informes").getAll();
+      const reqEliminaciones = tx.objectStore("eliminaciones").getAll();
+      reqInformes.onsuccess = () => { informes = reqInformes.result || []; };
+      reqEliminaciones.onsuccess = () => { eliminaciones = reqEliminaciones.result || []; };
+      reqInformes.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(reqInformes.error || new Error("No se pudieron leer las pericias para el respaldo móvil."));
+      };
+      reqEliminaciones.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(reqEliminaciones.error || new Error("No se pudieron leer las eliminaciones para el respaldo móvil."));
+      };
+      tx.oncomplete = () => resolve({ informes, eliminaciones });
+      tx.onerror = () => reject(tx.error || new Error("No se pudo completar la lectura del respaldo móvil."));
+      tx.onabort = () => reject(tx.error || new Error("Se canceló la lectura del respaldo móvil."));
+    });
+    if (typeof window.autoperitiaNormalizarEliminaciones !== "function") {
+      throw new Error("No está disponible el validador de eliminaciones. Actualizá AutoPeritIA y volvé a intentar.");
+    }
+    const sobreRespaldo = {
+      aplicacion: "AutoPeritIA",
+      tipo: "transferencia-dispositivos",
+      version: 1,
+      cantidad: datosLocales.informes.length,
+      informes: datosLocales.informes,
+      eliminadas: window.autoperitiaNormalizarEliminaciones(datosLocales.eliminaciones)
+    };
+    const jsonStr = JSON.stringify(sobreRespaldo);
     const fileName = `Backup_Pericias_CABA_${new Date().toISOString().slice(0,10)}.json`;
     const file = new File([jsonStr], fileName, { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: 'Backup Pericias CABA', text: 'Respaldo de informes periciales para importar en PC.' });
+        await navigator.share({ files: [file], title: 'Backup Pericias CABA', text: 'Respaldo de informes y eliminaciones de AutoPeritIA para importar en PC.' });
         return;
       } catch (e) {}
     }
@@ -1423,7 +1455,11 @@ async function compartirBackupMovil() {
     link.href = URL.createObjectURL(blob);
     link.download = fileName;
     link.click();
-  };
+  } catch (error) {
+    console.error('Error al crear el respaldo móvil:', error);
+    alert('No se pudo crear el respaldo móvil. Los datos originales permanecen en la base local. ' +
+      (error?.message || 'Error desconocido.'));
+  }
 }
 
 function importarBackupJSON(event) {
