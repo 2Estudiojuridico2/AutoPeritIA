@@ -716,3 +716,74 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
     'La marca de eliminación también debe revertirse si la transacción se aborta.');
   assert.match(alertas.at(-1), /No se confirmó la importación/i);
 });
+
+
+test('sincronización y respaldos comparten un bloqueo exclusivo entre pestañas', async () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicio = source.indexOf('  async function ejecutarOperacionDriveExclusiva(operacion) {');
+  const fin = source.indexOf('  async function sincronizarConDrive(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo aislar el bloqueo compartido de Drive.');
+
+  const colas = new Map();
+  const solicitudes = [];
+  const sandbox = {
+    navigator: {
+      locks: {
+        request(nombre, opciones, operacion) {
+          solicitudes.push({ nombre, modo: opciones.mode });
+          const anterior = colas.get(nombre) || Promise.resolve();
+          const actual = anterior.then(operacion);
+          colas.set(nombre, actual.catch(() => {}));
+          return actual;
+        }
+      }
+    },
+    obtenerIdDispositivo: () => 'dispositivo-fixture',
+    Promise
+  };
+  vm.runInNewContext(
+    source.slice(inicio, fin) +
+      '\\nglobalThis.__bloquear = ejecutarOperacionDriveExclusiva;',
+    sandbox
+  );
+
+  let liberarPrimera;
+  const puerta = new Promise(resolve => { liberarPrimera = resolve; });
+  const eventos = [];
+  const primera = sandbox.__bloquear(async () => {
+    eventos.push('inicio-primera');
+    await puerta;
+    eventos.push('fin-primera');
+  });
+  const segunda = sandbox.__bloquear(async () => {
+    eventos.push('inicio-segunda');
+    eventos.push('fin-segunda');
+  });
+
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(eventos, ['inicio-primera'],
+    'La segunda operación no debe entrar mientras la primera conserva el bloqueo.');
+  liberarPrimera();
+  await Promise.all([primera, segunda]);
+
+  assert.deepEqual(eventos, [
+    'inicio-primera', 'fin-primera', 'inicio-segunda', 'fin-segunda'
+  ]);
+  assert.equal(solicitudes.length, 2);
+  assert.ok(solicitudes.every(item =>
+    item.nombre === 'autoperitia-drive-operacion-dispositivo-fixture' &&
+    item.modo === 'exclusive'
+  ));
+
+  const syncWrapper = source.slice(
+    source.indexOf('  async function sincronizarConDrive('),
+    source.indexOf('  async function conectarDrive(')
+  );
+  const backupWrapper = source.slice(
+    source.indexOf('  async function subirRespaldo('),
+    source.indexOf('  async function listarRespaldos(')
+  );
+  assert.match(syncWrapper, /ejecutarOperacionDriveExclusiva\\(\\(\\) => ejecutarSincronizacionDrive/);
+  assert.match(backupWrapper, /ejecutarOperacionDriveExclusiva\\(\\(\\) => ejecutarRespaldoDrive/);
+});
