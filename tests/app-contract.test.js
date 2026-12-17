@@ -1141,13 +1141,13 @@ test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar dat
   assert.match(capa, /async function hidratarRegistroDesdeAdjuntos/);
   assert.match(capa, /function eliminarAdjuntosEnTransaccion/);
   assert.match(capa, /calcularHuellaBlob/);
-  assert.match(capa, /No se abrió parcialmente/);
+  assert.match(capa, /no se abrió parcialmente/i);
   assert.match(capa, /tx\.objectStore\('adjuntos'\)\.index\('periciaId'\)/);
 });
 
 test('la capa binaria rechaza formatos no admitidos y exige referencias e integridad SHA-256', () => {
   const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
-  assert.match(capa, /image\\\/(?:jpeg\|png\|webp)/);
+  assert.ok(capa.includes('const MIME_PERMITIDOS = /^image\\/(?:jpeg|png|webp)$/i;'));
   assert.match(capa, /No se puede verificar el anexo/);
   assert.match(capa, /adjunto\.blob\.size !== Number\(adjunto\.tamano\)/);
   assert.match(capa, /huella\.toLowerCase\(\) !== String\(adjunto\.sha256/);
