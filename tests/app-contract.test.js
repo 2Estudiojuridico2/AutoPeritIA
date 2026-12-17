@@ -67,8 +67,13 @@ test('los manejadores inline apuntan a funciones disponibles', () => {
 test('el guardado protege la identidad y evita expedientes vacíos o duplicados', () => {
   const db = fs.readFileSync('js/db.js', 'utf8');
   assert.match(db, /if \(!tieneContenidoReal\)/);
+  assert.match(db, /guardarRegistroAtomico\(/);
   assert.match(db, /buscarDuplicadoCOP\(registro, existentes\)/);
-  assert.match(db, /tx\.oncomplete = \(\) => resolve\(!duplicadoCOP\)/);
+  const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  assert.match(capa, /validarExistentes\(existentes\.result \|\| \[\]\)/);
+  assert.match(capa, /storeInformes\.put\(preparado\.registro\)/);
+  assert.match(capa, /preparado\.adjuntos\.forEach\(adjunto => storeAdjuntos\.put\(adjunto\)\)/);
+  assert.match(capa, /tx\.oncomplete = \(\) => resolve\(\{ guardado: true/);
   assert.match(db, /await guardarEnBD\(true\)/);
 });
 
@@ -1237,11 +1242,15 @@ test('la preparación Blob convierte imágenes, conserva huellas y no persiste D
   vm.runInNewContext(source, sandbox);
   const api = windowStub.AutoPeritIAAdjuntosLocales;
   const imagen = 'data:image/png;base64,' + Buffer.from([137,80,78,71,13,10,26,10]).toString('base64');
-  const preparado = await api.prepararRegistroParaPersistencia({
+  const registroOriginal = {
     id: 'pericia-blob-1',
     fotos: [{ id: 'foto-1', dataUrl: imagen, dataUrlOriginal: imagen }],
     croquisFijadoDataUrl: imagen
-  });
+  };
+  const preparado = await api.prepararRegistroParaPersistencia(registroOriginal);
+  const preparadoRepetido = await api.prepararRegistroParaPersistencia(registroOriginal);
+  assert.strictEqual(preparadoRepetido.adjuntos[0].blob, preparado.adjuntos[0].blob,
+    'El autoguardado debe reutilizar el Blob y su huella cuando la imagen no cambió.');
   assert.equal(preparado.registro.versionAlmacenamientoAdjuntos, 1);
   assert.equal(preparado.registro.fotos[0].dataUrl, undefined);
   assert.equal(preparado.registro.fotos[0].dataUrlOriginal, undefined);
