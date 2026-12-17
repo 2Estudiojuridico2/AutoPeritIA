@@ -4,13 +4,13 @@
 
 Estado al 17/12/2026, rama `evolucion-integral-multiusuario`.
 
-**La infraestructura Blob está incorporada y comenzó la integración de lectura, pero la migración y la escritura Blob siguen desactivadas.** Se creó el almacén `adjuntos` en IndexedDB v3. `js/adjuntos-local.js` implementa conversión, referencias, SHA-256, escritura atómica, hidratación individual y por lotes. La hidratación ya está conectada a la apertura de pericias, exportación individual, respaldo móvil, respaldo integral Drive y envío WebRTC. Las lecturas por lotes consultan adjuntos en una transacción readonly y limitan a tres pericias la reconstrucción simultánea. La eliminación de una pericia ya incluye `adjuntos`, informe y tombstone en una única transacción. `guardarEnBD` continúa guardando el formato Data URL actual: todavía no se migraron registros ni se demostró ahorro de espacio.
+**La escritura Blob local ya está activa para los nuevos guardados y las pericias que se vuelven a guardar; la migración masiva de históricos y la integración completa de sincronización siguen pendientes.** IndexedDB v3 dispone del almacén `adjuntos`. `guardarEnBD` convierte imágenes y croquis a Blob, calcula SHA-256 y escribe informe más adjuntos en una transacción; la validación de COP duplicado ocurre dentro de esa misma transacción. Un caché acotado reutiliza Blob/huellas en autoguardados cuando la imagen no cambió. La hidratación está conectada a apertura, exportación individual, respaldo móvil, respaldo integral Drive y envío WebRTC. La eliminación y la sustitución durante importación limpian adjuntos en la transacción correspondiente. Los registros históricos permanecen en Data URL hasta que se guarden nuevamente. No se ha medido todavía el ahorro real en dispositivos.
 
 **Principio rector:** el almacenamiento local (IndexedDB) es primario y predeterminado. Google Drive es opcional y comienza en modo manual; ninguna pericia debe depender de Drive para crearse, editarse, consultarse o exportarse. La migración Blob se hará sin destruir ni sustituir los datos locales existentes.
 
 ## Hallazgos de la implementación activa
 
-La página principal `index.html` carga, en este orden, `js/core.js`, `js/croquis.js`, `js/export.js`, `js/adjuntos-local.js`, `js/db.js`, `js/dispositivos.js` y `js/nube-drive.js`. La capa Blob está disponible antes de inicializar la base y ya se usa en rutas de lectura, exportación, transferencia y eliminación; la persistencia Blob de nuevas pericias sigue desactivada.
+La página principal `index.html` carga, en este orden, `js/core.js`, `js/croquis.js`, `js/export.js`, `js/adjuntos-local.js`, `js/db.js`, `js/dispositivos.js` y `js/nube-drive.js`. La capa Blob se carga antes de inicializar la base y participa en escritura local, lectura, exportación, transferencia y eliminación. La fusión de sincronización Drive y la sincronización por endpoint siguen bloqueadas ante registros Blob hasta completar su escritura coordinada.
 
 Los archivos `js/app-core.js`, `js/basedatos-sync.js`, `js/croquis-mapa.js` y `js/anexos-exportacion` no son cargados por la página principal actual. No deben confundirse con los módulos activos ni modificarse como parte de esta migración sin una comprobación adicional de referencias.
 
@@ -77,11 +77,11 @@ Las claves deberán evitar colisiones entre pericias, fotos y roles. Los registr
 1. **Completado:** incrementar IndexedDB a versión 3 y crear el almacén e índices sin alterar los registros existentes durante `onupgradeneeded`.
 2. **Completado como infraestructura:** implementar conversión Data URL → Blob, referencias, cálculo SHA-256, escritura atómica, hidratación validada y borrado de adjuntos.
 3. **Completada parcialmente la compatibilidad:** apertura local, exportación individual, respaldo móvil, respaldo integral Drive y envío WebRTC hidratan los registros Blob antes de consumirlos; el borrado local elimina adjuntos junto con informe y tombstone en la misma transacción; importaciones/restauraciones eliminan adjuntos antiguos cuando sustituyen una pericia por su versión Data URL o cuando aplican un tombstone. Los registros entrantes aún se importan en formato Data URL.
-4. **Pendiente:** integrar el guardado local con comprobación de COP y reemplazo de adjuntos en una única transacción; conservar el formato Data URL en memoria para los consumidores existentes.
-5. **Completado parcialmente:** el borrado local y la limpieza de adjuntos al reemplazar/eliminar durante importación ya comparten la transacción. **Pendiente:** convertir registros entrantes a Blob en la misma transacción, adaptar sincronización por endpoint y fusión Drive/conflictos, y verificar Word/MHTML e impresión PDF con registros hidratados.
+4. **Completado:** integrar el guardado local con comprobación de COP y reemplazo de adjuntos en una única transacción; mantener Data URL solo en memoria para los consumidores existentes.
+5. **Completado parcialmente:** el borrado local y la limpieza de adjuntos al reemplazar/eliminar durante importación comparten transacción. Los respaldos y transferencias hidratan antes de exportar. **Pendiente:** convertir importaciones entrantes a Blob, adaptar la fusión Drive para preservar claves y adjuntos, y completar pruebas Word/MHTML e impresión PDF.
 6. **Pendiente:** migrar registros heredados de forma incremental e idempotente, una pericia por transacción, verificando tamaño y SHA-256 antes de retirar Data URL.
-7. **Pendiente:** probar recuperación ante interrupciones, errores de cuota y rollback sin pérdida.
-8. **Condición de activación:** habilitar escrituras Blob únicamente cuando todas las rutas locales y externas estén adaptadas y el round-trip integral esté aprobado. Hasta entonces, el guardado actual Data URL permanece activo.
+7. **Pendiente:** adaptar o retirar con seguridad el endpoint de sincronización heredado; hoy está protegido con bloqueo explícito para registros Blob.
+8. **Pendiente:** probar recuperación ante interrupciones, errores de cuota y rollback sin pérdida en IndexedDB real y dispositivos físicos.
 
 ## Integraciones que requieren hidratación o persistencia coordinada
 
