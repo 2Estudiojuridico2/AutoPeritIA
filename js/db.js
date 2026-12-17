@@ -517,6 +517,9 @@ async function sincronizarAhora(silencioso = false) {
       throw new Error('La sincronización por endpoint propio no transporta marcas de eliminación y podría recuperar pericias borradas. Para sincronizar con eliminaciones protegidas, usá Google Drive o la transferencia directa.');
     }
     const locales = estadoLocal.informes;
+    if (locales.some(registro => Number(registro?.versionAlmacenamientoAdjuntos) === 1)) {
+      throw new Error('La sincronización por endpoint todavía no admite registros con adjuntos Blob. No se modificó la base local; usá la transferencia directa o el respaldo Drive mientras se completa esta integración.');
+    }
 
     const getResp = await fetch(cfg.url + '?sala=' + encodeURIComponent(cfg.sala));
     if (!getResp.ok) {
