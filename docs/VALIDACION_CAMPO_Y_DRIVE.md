@@ -8,13 +8,29 @@ Este documento registra las verificaciones que no pueden certificarse únicament
 
 ## Estado de las pruebas automatizadas
 
-- Contratos y pruebas dinámicas de aplicación: 27/27 aprobadas en el workflow del commit `62cc560`.
+- Contratos y pruebas dinámicas de aplicación: 34/34 aprobadas en el workflow del commit `77c5e4e` (incluye persistencia local, alertas de cuota, modos de sincronización Drive y control de conectividad).
 - Reglas Firestore con emulador: 20/20 aprobadas en el último workflow completado; el workflow del commit `62cc560` vuelve a ejecutarlas.
 - Auditoría de dependencias: sin vulnerabilidades altas o críticas en el último workflow completado; la ejecución más reciente vuelve a verificarla.
 - Cobertura automatizada: integridad SHA-256, validación de cantidad de registros de estados Drive, caché por huella, hidratación de fotografías originales y croquis, conflictos, rollback, tombstones y recepción WebRTC.
 - La transferencia WebRTC incluye una prueba de carrera de drenaje del búfer; la restauración documental verifica manifiesto, tamaño y huella de cada anexo.
 - Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
-- Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
+
+## Nueva etapa: Local First, Cloud Optional
+
+La base de datos IndexedDB del dispositivo es la fuente primaria de trabajo. Google Drive es complementario y su sincronización puede quedar en modo manual, automática solo con Wi-Fi cuando el navegador informa ese tipo de conexión, o automática con cualquier conexión. La protección de almacenamiento persistente depende de la decisión del navegador y no debe confundirse con un respaldo externo.
+
+### Pruebas manuales adicionales
+
+- [ ] Abrir la aplicación en un perfil limpio y comprobar que la modalidad de Drive queda en «Manual» por defecto.
+- [ ] Crear y guardar una pericia ficticia sin conectar Google Drive; comprobar que se conserva al cerrar y reabrir la aplicación.
+- [ ] Verificar el indicador de almacenamiento local: estado de persistencia y estimación de uso/cuota cuando el navegador los expone.
+- [ ] Conectar Drive manteniendo el modo manual; confirmar que la conexión no inicia por sí sola una sincronización de pericias.
+- [ ] Ejecutar «Sincronizar con la nube» manualmente y comprobar que funciona aunque la modalidad permanezca en manual.
+- [ ] Crear un respaldo integral manual y verificar que no se eliminan ni alteran los datos locales.
+- [ ] Elegir «Automática solo con Wi-Fi» en un navegador que informe el tipo de conexión. Confirmar que no sincroniza por red celular y que espera cuando el tipo de red no está disponible.
+- [ ] Elegir «Automática con cualquier conexión» y comprobar sincronización con conectividad disponible.
+- [ ] Desconectar la red y comprobar que no se programan sincronizaciones automáticas; reconectarla y verificar que el proceso se reanuda según la modalidad elegida.
+- [ ] Cambiar la modalidad, recargar la aplicación y comprobar que la preferencia se conserva.
 
 ## Pruebas manuales obligatorias antes de considerar estable la sincronización
 
