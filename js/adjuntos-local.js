@@ -1,0 +1,212 @@
+/* Almacenamiento binario local de AutoPeritIA.
+ * Capa preparada para una migración incremental: no altera registros existentes
+ * hasta que una operación de negocio la invoque explícitamente.
+ */
+(function instalarAdjuntosLocales(global) {
+  'use strict';
+
+  const STORE = 'adjuntos';
+  const MIME_PERMITIDOS = /^image\/(?:jpeg|png|webp)$/i;
+
+  function clonarRegistro(registro) {
+    if (typeof structuredClone === 'function') return structuredClone(registro);
+    return JSON.parse(JSON.stringify(registro));
+  }
+
+  function claveAdjunto(idPericia, rol, idElemento) {
+    return [String(idPericia), String(rol), String(idElemento ?? 'principal')]
+      .map(valor => encodeURIComponent(valor))
+      .join('|');
+  }
+
+  function dataUrlABlob(dataUrl) {
+    if (typeof dataUrl !== 'string') throw new Error('El anexo no contiene una imagen válida.');
+    const coincidencia = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([a-z0-9+/=]+)$/i);
+    if (!coincidencia || !MIME_PERMITIDOS.test(coincidencia[1])) {
+      throw new Error('El anexo contiene un Data URL inválido o un formato no admitido.');
+    }
+    const binario = atob(coincidencia[2]);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+    return new Blob([bytes], { type: coincidencia[1].toLowerCase() });
+  }
+
+  function leerBlobComo(blob, tipo) {
+    return new Promise((resolve, reject) => {
+      if (!(blob instanceof Blob)) {
+        reject(new Error('El anexo binario no está disponible o está dañado.'));
+        return;
+      }
+      const lector = new FileReader();
+      lector.onload = () => resolve(lector.result);
+      lector.onerror = () => reject(lector.error || new Error('No se pudo leer el anexo binario.'));
+      if (tipo === 'arraybuffer') lector.readAsArrayBuffer(blob);
+      else lector.readAsDataURL(blob);
+    });
+  }
+
+  async function calcularHuellaBlob(blob) {
+    if (!global.crypto?.subtle) {
+      throw new Error('No se puede verificar el anexo: se requiere un contexto HTTPS con SHA-256.');
+    }
+    const bytes = await leerBlobComo(blob, 'arraybuffer');
+    const digest = await global.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function crearAdjunto(idPericia, rol, idElemento, dataUrl) {
+    const blob = dataUrlABlob(dataUrl);
+    const sha256 = await calcularHuellaBlob(blob);
+    return {
+      clave: claveAdjunto(idPericia, rol, idElemento),
+      periciaId: String(idPericia),
+      rol,
+      elementoId: String(idElemento ?? 'principal'),
+      mimeType: blob.type,
+      tamano: blob.size,
+      sha256,
+      actualizadoEn: Date.now(),
+      blob
+    };
+  }
+
+  async function prepararRegistroParaPersistencia(registro) {
+    if (!registro || registro.id == null) throw new Error('No se puede preparar un registro sin identificador.');
+    const preparado = clonarRegistro(registro);
+    const adjuntos = [];
+    const referencias = { version: 1 };
+
+    if (Array.isArray(preparado.fotos)) {
+      preparado.fotos = await Promise.all(preparado.fotos.map(async (fotoOriginal, indice) => {
+        const foto = { ...(fotoOriginal || {}) };
+        const fotoId = String(foto.id ?? ('indice-' + indice));
+        const refsFoto = {};
+        for (const [campo, rol] of [['dataUrl', 'foto-preview'], ['dataUrlOriginal', 'foto-original']]) {
+          const valor = foto[campo];
+          if (valor == null || valor === '') {
+            if (campo === 'dataUrl') throw new Error('La fotografía ' + (indice + 1) + ' no contiene su vista optimizada.');
+            continue;
+          }
+          const adjunto = await crearAdjunto(registro.id, rol, fotoId, valor);
+          adjuntos.push(adjunto);
+          refsFoto[rol] = adjunto.clave;
+          delete foto[campo];
+        }
+        foto.referenciasAdjuntos = refsFoto;
+        return foto;
+      }));
+    }
+
+    for (const [campo, rol, propiedad] of [
+      ['croquisFijadoDataUrl', 'croquis-fijado', 'croquisFijado'],
+      ['fondoPlanoDataUrl', 'fondo-plano', 'fondoPlano']
+    ]) {
+      const valor = preparado[campo];
+      if (valor) {
+        const adjunto = await crearAdjunto(registro.id, rol, 'principal', valor);
+        adjuntos.push(adjunto);
+        referencias[propiedad] = adjunto.clave;
+      }
+      delete preparado[campo];
+    }
+
+    preparado.referenciasAdjuntos = referencias;
+    preparado.versionAlmacenamientoAdjuntos = 1;
+    return { registro: preparado, adjuntos };
+  }
+
+  async function guardarRegistroAtomico(db, registro) {
+    if (!db || !db.objectStoreNames.contains(STORE)) {
+      throw new Error('El almacén local de anexos no está inicializado. No se modificó la pericia.');
+    }
+    // Conversión y SHA se realizan antes de abrir la transacción: IndexedDB no
+    // debe quedar inactiva mientras se esperan operaciones asíncronas.
+    const preparado = await prepararRegistroParaPersistencia(registro);
+    const tx = db.transaction(['informes', STORE], 'readwrite');
+    const storeInformes = tx.objectStore('informes');
+    const storeAdjuntos = tx.objectStore(STORE);
+    const anteriores = storeAdjuntos.index('periciaId').getAll(IDBKeyRange.only(String(registro.id)));
+    anteriores.onsuccess = () => {
+      (anteriores.result || []).forEach(adjunto => storeAdjuntos.delete(adjunto.clave));
+      preparado.adjuntos.forEach(adjunto => storeAdjuntos.put(adjunto));
+      storeInformes.put(preparado.registro);
+    };
+    anteriores.onerror = () => {
+      try { tx.abort(); } catch (_) {}
+    };
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(preparado.registro);
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar la pericia y sus anexos.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado atómico de la pericia.'));
+    });
+  }
+
+  async function hidratarRegistroDesdeAdjuntos(db, registro) {
+    if (!registro) return null;
+    if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
+    if (!db || !db.objectStoreNames.contains(STORE)) {
+      throw new Error('No está disponible el almacén de anexos para recuperar esta pericia.');
+    }
+    const tx = db.transaction([STORE], 'readonly');
+    const req = tx.objectStore(STORE).index('periciaId').getAll(IDBKeyRange.only(String(registro.id)));
+    const adjuntos = await new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error || new Error('No se pudieron leer los anexos de la pericia.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de anexos.'));
+    });
+    const mapa = new Map(adjuntos.map(adjunto => [adjunto.clave, adjunto]));
+    const recuperar = async clave => {
+      if (!clave) return null;
+      const adjunto = mapa.get(clave);
+      if (!adjunto || !(adjunto.blob instanceof Blob) ||
+          adjunto.blob.size !== Number(adjunto.tamano) ||
+          !MIME_PERMITIDOS.test(String(adjunto.mimeType || '')) ||
+          adjunto.blob.type !== adjunto.mimeType) {
+        throw new Error('Falta un anexo o su metadata no coincide. La pericia no se abrió parcialmente.');
+      }
+      const huella = await calcularHuellaBlob(adjunto.blob);
+      if (huella.toLowerCase() !== String(adjunto.sha256 || '').toLowerCase()) {
+        throw new Error('La verificación SHA-256 de un anexo falló. La pericia no se abrió parcialmente.');
+      }
+      return leerBlobComo(adjunto.blob, 'dataurl');
+    };
+
+    const resultado = clonarRegistro(registro);
+    if (!resultado.referenciasAdjuntos || resultado.referenciasAdjuntos.version !== 1) {
+      throw new Error('Las referencias de anexos de la pericia están incompletas.');
+    }
+    if (Array.isArray(resultado.fotos)) {
+      for (const foto of resultado.fotos) {
+        const refs = foto.referenciasAdjuntos || {};
+        foto.dataUrl = await recuperar(refs['foto-preview']);
+        if (!foto.dataUrl) throw new Error('Una fotografía no tiene vista optimizada asociada.');
+        if (refs['foto-original']) foto.dataUrlOriginal = await recuperar(refs['foto-original']);
+        delete foto.referenciasAdjuntos;
+      }
+    }
+    const refs = resultado.referenciasAdjuntos;
+    resultado.croquisFijadoDataUrl = await recuperar(refs.croquisFijado);
+    resultado.fondoPlanoDataUrl = await recuperar(refs.fondoPlano);
+    delete resultado.referenciasAdjuntos;
+    delete resultado.versionAlmacenamientoAdjuntos;
+    return resultado;
+  }
+
+  function eliminarAdjuntosEnTransaccion(tx, idPericia) {
+    const store = tx.objectStore(STORE);
+    const req = store.index('periciaId').getAllKeys(IDBKeyRange.only(String(idPericia)));
+    req.onsuccess = () => (req.result || []).forEach(clave => store.delete(clave));
+    return req;
+  }
+
+  global.AutoPeritIAAdjuntosLocales = Object.freeze({
+    STORE,
+    claveAdjunto,
+    dataUrlABlob,
+    calcularHuellaBlob,
+    prepararRegistroParaPersistencia,
+    guardarRegistroAtomico,
+    hidratarRegistroDesdeAdjuntos,
+    eliminarAdjuntosEnTransaccion
+  });
+})(window);
