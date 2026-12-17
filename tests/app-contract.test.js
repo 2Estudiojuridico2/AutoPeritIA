@@ -113,6 +113,11 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
 });
 
 
+test('la caché de estados Drive se invalida cuando cambia la huella SHA-256', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  assert.match(source, /const versionRemota = String\(archivoEstado\.modifiedTime \|\| ''\) \+ '\\|' \+ String\(archivoEstado\.size \|\| ''\) \+ '\\|' \+ String\(archivoEstado\.appProperties\?\.sha256 \|\| ''\);/);
+});
+
 test('la eliminación local y su marca de sincronización se confirman atómicamente', () => {
   const source = fs.readFileSync('js/db.js', 'utf8');
   const inicio = source.indexOf('function eliminarDeBD(');
