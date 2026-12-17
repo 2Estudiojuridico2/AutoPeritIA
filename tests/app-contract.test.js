@@ -89,6 +89,26 @@ test('la restauración desde Drive valida el respaldo antes de importarlo', () =
 });
 
 
+test('los estados Drive rechazan cantidades incompletas y preservan compatibilidad v1', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicio = source.indexOf('function validarCantidadEstadoDispositivo(');
+  const fin = source.indexOf('async function descargarEstadoDispositivo(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el validador de cantidad.');
+  const sandbox = { Number, String, Error };
+  vm.runInNewContext(source.slice(inicio, fin) +
+    '\\nglobalThis.__validarCantidad = validarCantidadEstadoDispositivo;', sandbox);
+  const validar = sandbox.__validarCantidad;
+  assert.equal(validar({ version: 2, cantidad: 2, informes: [{}, {}] }, { name: 'estado-v2' }), undefined);
+  assert.throws(() => validar({ version: 2, cantidad: 3, informes: [{}, {}] }, { name: 'estado-v2' }),
+    /cantidad de pericias/);
+  assert.equal(validar({ version: 1, informes: [{}] }, { name: 'estado-v1' }), undefined,
+    'Los estados v1 históricos sin cantidad declarada deben seguir siendo compatibles.');
+  assert.throws(() => validar({ version: 1, cantidad: 2, informes: [{}] }, { name: 'estado-v1' }),
+    /cantidad de pericias/);
+  assert.match(source, /validarCantidadEstadoDispositivo\(datos, archivo\);/,
+    'La sincronización y la restauración de eliminaciones deben validar el mismo estado remoto.');
+});
+
 test('la sincronización prepara documentos una sola vez antes de publicar referencias compactas', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
   const inicioSync = source.indexOf('async function sincronizarConDrive(');
