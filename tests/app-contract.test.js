@@ -1153,3 +1153,29 @@ test('la capa binaria rechaza formatos no admitidos y exige referencias e integr
   assert.match(capa, /huella\.toLowerCase\(\) !== String\(adjunto\.sha256/);
   assert.match(capa, /Falta un anexo o su metadata no coincide/);
 });
+
+
+test('el acceso por nombre de usuario usa un backend verificado y no expone el correo', () => {
+  const portal = fs.readFileSync('clientes.html', 'utf8');
+  const backend = fs.readFileSync('functions/index.js', 'utf8');
+  const firebase = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+  const functionsPackage = JSON.parse(fs.readFileSync('functions/package.json', 'utf8'));
+
+  assert.match(portal, /initializeAppCheck/);
+  assert.match(portal, /ReCaptchaV3Provider/);
+  assert.match(portal, /httpsCallable\(getFunctions\(app\), 'loginWithUsername'\)/);
+  assert.match(portal, /signInWithCustomToken\(auth,resultado\.data\.customToken\)/);
+  assert.match(portal, /Para recuperar la contraseña ingresá el correo electrónico registrado/);
+  assert.match(backend, /enforceAppCheck:\s*true/);
+  assert.match(backend, /accounts:signInWithPassword/);
+  assert.match(backend, /accounts:lookup/);
+  assert.match(backend, /authenticatedUser\?\.emailVerified !== true/);
+  assert.match(backend, /profile\.status !== 'approved'/);
+  assert.match(backend, /createCustomToken\(uid\)/);
+  assert.match(backend, /No se pudo validar el acceso o la cuenta no está habilitada/);
+  assert.doesNotMatch(backend, /return\s*\{\s*email\s*[,}]/);
+  assert.equal(firebase.functions.source, 'functions');
+  assert.equal(functionsPackage.engines.node, '22');
+  assert.ok(functionsPackage.dependencies['firebase-admin']);
+  assert.ok(functionsPackage.dependencies['firebase-functions']);
+});
