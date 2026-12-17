@@ -728,6 +728,11 @@ test('la hidratación documental verifica y reconstruye fotos originales y croqu
   assert.ok(inicio >= 0 && fin > inicio && inicioArchivo >= 0 && finArchivo > inicioArchivo);
   assert.ok(hidratacion.includes('calcularHuellaSHA256(textoManifiesto)'),
     'Debe verificarse la huella del manifiesto antes de leer sus anexos.');
+  assert.ok(hidratacion.includes('referencia.version !== 1') &&
+    hidratacion.includes("typeof referencia.archivoDatosId !== 'string'") &&
+    hidratacion.includes("referencia.huellaCompleta || ''") &&
+    !hidratacion.includes('return registroCompacto;'),
+    'Una referencia documental ausente o incompleta debe detener la hidratación, nunca aceptar el registro compacto.');
   assert.ok(hidratacion.includes('calcularHuellaSHA256(blob)') &&
     hidratacion.includes('blob.size !== Number(adjunto.tamano)'),
     'Cada anexo debe validarse por SHA-256 y tamaño antes de reconstruirse.');
