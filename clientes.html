@@ -199,7 +199,8 @@
 
   $('profileForm').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!currentUser || !currentUser.emailVerified) return message('Verificá tu correo antes de completar el perfil.', 'warn');
+    const profileUser = currentUser;
+    if (!profileUser || !profileUser.emailVerified) return message('Verificá tu correo antes de completar el perfil.', 'warn');
     const username = cleanUsername($('profileUsername').value);
     const displayName = $('profileName').value.trim();
     const type = $('profileIdentifierType').value;
@@ -209,16 +210,17 @@
     try {
       const batch = writeBatch(db);
       const profile = {
-        uid: currentUser.uid, username, displayName, email: currentUser.email,
+        uid: profileUser.uid, username, displayName, email: profileUser.email,
         status: 'pending', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       };
       if (type && value) { profile.identifierType = type; profile.identifierValue = value; }
-      batch.set(doc(db,'users',currentUser.uid),profile);
-      batch.set(doc(db,'usernames',username),{uid:currentUser.uid,createdAt:serverTimestamp()});
+      batch.set(doc(db,'users',profileUser.uid),profile);
+      batch.set(doc(db,'usernames',username),{uid:profileUser.uid,createdAt:serverTimestamp()});
       await batch.commit();
+      if (auth.currentUser?.uid !== profileUser.uid) return;
       pendingProfileDraft = null;
       message('Perfil enviado correctamente. Tu cuenta quedó pendiente de aprobación administrativa.', 'good');
-      await handleAuthState(currentUser);
+      await handleAuthState(profileUser);
     } catch (error) {
       // No se revela si un nombre está registrado; el registro de usernames es privado.
       message(error?.code === 'permission-denied'
@@ -251,6 +253,15 @@
 
   async function handleAuthState(user) {
     const stateVersion = ++authStateVersion;
+    const previousUid = currentUser?.uid || null;
+    if (previousUid && previousUid !== (user?.uid || null)) {
+      pendingProfileDraft = null;
+      $('profileName').value = '';
+      $('profileUsername').value = '';
+      $('profileIdentifierType').value = '';
+      $('profileIdentifierValue').value = '';
+      $('profileEmail').textContent = '';
+    }
     currentUser = user;
     currentProfile = null;
     adminActive = false;
