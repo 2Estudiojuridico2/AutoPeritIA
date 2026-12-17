@@ -1213,7 +1213,7 @@
     }, 60000);
   }
 
-  async function subirRespaldo(desdeSincronizacion = false) {
+  async function ejecutarRespaldoDrive(desdeSincronizacion = false) {
     if (respaldoEnCurso) {
       mostrarEstado('Ya hay un respaldo en curso. Esperá a que finalice antes de iniciar otro.', true);
       return false;
@@ -1304,6 +1304,10 @@
       respaldoEnCurso = false;
       if (diagnosticoPropio) finalizarDiagnosticoDrive();
     }
+  }
+
+  async function subirRespaldo(desdeSincronizacion = false) {
+    return ejecutarOperacionDriveExclusiva(() => ejecutarRespaldoDrive(desdeSincronizacion));
   }
 
   async function listarRespaldos(idCarpeta, opciones) {
@@ -1419,7 +1423,7 @@
     }
   }
 
-  async function sincronizarConDrive(silencioso = false) {
+  async function ejecutarSincronizacionDrive(silencioso = false) {
     if (respaldoEnCurso) return;
     if (sincronizacionEnCurso) {
       sincronizacionPendiente = true;
@@ -1798,6 +1802,23 @@
         }
       }
     }
+  }
+
+  // Web Locks serializa sincronizaciones y respaldos entre pestañas del mismo navegador.
+  // Todas las pestañas comparten el identificador guardado en localStorage.
+  async function ejecutarOperacionDriveExclusiva(operacion) {
+    if (typeof navigator !== 'undefined' && navigator.locks &&
+        typeof navigator.locks.request === 'function') {
+      const nombreBloqueo = 'autoperitia-drive-operacion-' + obtenerIdDispositivo();
+      return navigator.locks.request(nombreBloqueo, { mode: 'exclusive' }, operacion);
+    }
+    // Compatibilidad con navegadores sin Web Locks: se conserva el control interno
+    // por pestaña, aunque no puede garantizar exclusión entre pestañas distintas.
+    return operacion();
+  }
+
+  async function sincronizarConDrive(silencioso = false) {
+    return ejecutarOperacionDriveExclusiva(() => ejecutarSincronizacionDrive(silencioso));
   }
 
   async function conectarDrive() {
