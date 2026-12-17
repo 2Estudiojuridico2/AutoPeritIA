@@ -121,6 +121,39 @@
     return { registro: preparado, adjuntos };
   }
 
+  function reubicarRegistroPreparado(preparado, nuevoId) {
+    if (!preparado?.registro || !Array.isArray(preparado.adjuntos)) {
+      throw new Error('No se puede reubicar un paquete de adjuntos incompleto.');
+    }
+    const idAnterior = String(preparado.registro.id);
+    const idNuevo = String(nuevoId);
+    if (!idNuevo) throw new Error('El nuevo identificador de pericia está vacío.');
+    if (idAnterior === idNuevo) return preparado;
+
+    const claves = new Map();
+    const adjuntos = preparado.adjuntos.map(adjunto => {
+      const claveNueva = claveAdjunto(idNuevo, adjunto.rol, adjunto.elementoId);
+      claves.set(adjunto.clave, claveNueva);
+      return { ...adjunto, clave: claveNueva, periciaId: idNuevo };
+    });
+    const registro = clonarRegistro(preparado.registro);
+    registro.id = nuevoId;
+    if (Array.isArray(registro.fotos)) {
+      registro.fotos.forEach(foto => {
+        const referencias = foto?.referenciasAdjuntos || {};
+        Object.keys(referencias).forEach(rol => {
+          referencias[rol] = claves.get(referencias[rol]) || referencias[rol];
+        });
+      });
+    }
+    const referenciasRegistro = registro.referenciasAdjuntos || {};
+    ['croquisFijado', 'fondoPlano'].forEach(propiedad => {
+      const clave = referenciasRegistro[propiedad];
+      if (clave) referenciasRegistro[propiedad] = claves.get(clave) || clave;
+    });
+    return { registro, adjuntos };
+  }
+
   async function guardarRegistroAtomico(db, registro) {
     if (!db || !db.objectStoreNames.contains(STORE)) {
       throw new Error('El almacén local de anexos no está inicializado. No se modificó la pericia.');
@@ -257,6 +290,7 @@
     calcularHuellaBlob,
     prepararRegistroParaPersistencia,
     guardarRegistroAtomico,
+    reubicarRegistroPreparado,
     hidratarRegistroDesdeAdjuntos,
     hidratarRegistrosDesdeAdjuntos,
     eliminarAdjuntosEnTransaccion
