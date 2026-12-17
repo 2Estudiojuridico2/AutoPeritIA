@@ -1604,6 +1604,17 @@
             }
             continue;
           }
+          const claveNatural = obtenerClaveIdentidadPericia(remoto);
+          const mismaClaveNatural = claveNatural && Array.from(mapa.values()).find(item =>
+            obtenerClaveIdentidadPericia(item) === claveNatural
+          );
+          if (mismaClaveNatural) {
+            await hidratar();
+            const copia = crearCopiaConflictoPericia(remoto, remoto.id);
+            mapa.set(String(copia.id), copia);
+            conflictos++;
+            continue;
+          }
           await hidratar();
           remoto.identidadRegistro = remoto.identidadRegistro || obtenerIdentidadLegadaPericia(remoto) || undefined;
           mapa.set(clave, remoto);
