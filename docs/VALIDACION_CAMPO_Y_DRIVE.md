@@ -1,0 +1,96 @@
+# Validación de campo, dispositivos y Google Drive
+
+## Alcance
+
+Este documento registra las verificaciones que no pueden certificarse únicamente con Node.js, pruebas simuladas o el emulador de Firestore. Deben ejecutarse sobre una copia de prueba de la rama `evolucion-integral-multiusuario`, sin publicar a `main` ni modificar la instalación de producción.
+
+**Regla de seguridad:** usar pericias ficticias, fotografías de prueba y perfiles de navegador separados. No utilizar expedientes reales para provocar fallos. No borrar, renombrar ni reorganizar respaldos históricos de Drive.
+
+## Estado de las pruebas automatizadas
+
+- Contratos y pruebas dinámicas de aplicación: 22/22 aprobadas en el último workflow registrado.
+- Reglas Firestore con emulador: 20/20 aprobadas.
+- Auditoría de dependencias: completada sin vulnerabilidades altas o críticas en el workflow verificado.
+- Integridad SHA-256, validación de importación, conflictos, rollback y recepción WebRTC: cubiertos con fixtures y dependencias simuladas.
+- Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
+
+## Pruebas manuales obligatorias antes de considerar estable la sincronización
+
+### 1. Dos dispositivos y sincronización cruzada
+
+- [ ] Abrir la misma versión de prueba en PC y teléfono, con perfiles independientes.
+- [ ] Crear en PC una pericia ficticia con COP, sumario y año de prueba; sincronizar.
+- [ ] Confirmar que aparece en el teléfono con los mismos datos.
+- [ ] Modificar un campo en el teléfono, sincronizar y confirmar el cambio en PC.
+- [ ] Modificar la misma pericia en ambos dispositivos antes de sincronizar. Confirmar que la versión no elegida no desaparece y queda preservada como conflicto.
+- [ ] Repetir con una pericia abierta y con cambios pendientes en el editor. Confirmar que la sincronización no pisa lo que se está editando.
+- [ ] Mantener un dispositivo desconectado, modificar la pericia en el otro y volver a conectar el primero. Confirmar que se fusiona sin perder la versión más reciente ni duplicar el expediente.
+
+### 2. Eliminación y prevención de resurrección
+
+- [ ] Crear una pericia ficticia y sincronizarla en ambos dispositivos.
+- [ ] Eliminarla en uno de ellos y sincronizar.
+- [ ] Mantener el segundo dispositivo desconectado; intentar que vuelva a sincronizar su copia antigua.
+- [ ] Confirmar que la marca de eliminación prevalece y la pericia no reaparece.
+- [ ] Verificar que la eliminación queda propagada al otro dispositivo.
+- [ ] Confirmar que una pericia nueva con identidad propia no queda bloqueada por la marca de la pericia eliminada.
+
+### 3. Google Drive: integridad documental
+
+- [ ] Conectar una cuenta de prueba y confirmar que la aplicación identifica una única raíz `autoperitia`.
+- [ ] Crear una pericia ficticia con varias fotografías, incluyendo originales, y un croquis fijado.
+- [ ] Sincronizar y comprobar que el estado compacto solo referencia documentos ya subidos.
+- [ ] Verificar que cada pericia tiene su carpeta propia, con anexos y JSON/documentos correspondientes.
+- [ ] Descargar/restaurar la pericia de prueba y comprobar que las fotografías originales, vistas, croquis y metadatos se reconstruyen.
+- [ ] Comparar la cantidad de fotos y abrir los originales recuperados; no basta con comprobar que existen miniaturas.
+- [ ] Repetir una sincronización sin cambios y comprobar que no vuelve a subir los mismos binarios.
+- [ ] Modificar una fotografía de prueba y confirmar que se conserva la versión anterior y se publica la nueva sin mezclar identidades.
+- [ ] Simular falta de conexión durante una carga. Confirmar que el error se informa y que no se publica una referencia a un documento incompleto.
+
+### 4. Recuperación y restauración
+
+- [ ] Exportar un respaldo integral de prueba.
+- [ ] Importarlo en un perfil de navegador limpio y verificar cantidad, identidad y contenido.
+- [ ] Interrumpir una transferencia directa entre dispositivos antes del mensaje de finalización. Confirmar que el receptor no importa datos parciales.
+- [ ] Repetir con transferencia completa y comprobar que se importa una sola vez.
+- [ ] Reimportar el mismo respaldo y confirmar que no duplica registros ni copias de conflicto.
+- [ ] Probar un JSON truncado o alterado y confirmar que se rechaza sin modificar la base existente.
+
+### 5. Uso móvil y trabajo de campo
+
+- [ ] Usar el teléfono con conectividad intermitente y luego sin conexión.
+- [ ] Crear una pericia, completar campos y tomar varias fotografías consecutivas.
+- [ ] Desplazarse por el formulario mientras se procesan fotos; comprobar que no se recarga la página ni se pierden datos.
+- [ ] Bloquear y reabrir el teléfono o cerrar y reabrir el navegador; comprobar la recuperación del borrador.
+- [ ] Volver a tener Wi-Fi y confirmar que las fotos originales se suben a Drive y que el estado se sincroniza.
+- [ ] Repetir con una cantidad de fotos representativa del uso real, observando memoria, tiempos y consumo de datos.
+
+## Criterios para aprobar
+
+La etapa se considera aprobada solo si:
+
+1. No se pierde ni se sobrescribe silenciosamente ninguna versión.
+2. Los conflictos quedan preservados y no se multiplican en sincronizaciones repetidas.
+3. Una eliminación no puede resucitar por un dispositivo atrasado.
+4. Ningún estado compartido referencia documentos o anexos incompletos.
+5. La restauración recupera originales, croquis y metadatos, no solo las miniaturas.
+6. Una interrupción no deja una importación parcial ni informa éxito falso.
+7. Una sincronización sin cambios evita transferir nuevamente los mismos archivos.
+8. Los resultados se verifican en ambos sentidos: PC a teléfono y teléfono a PC.
+
+## Registro de ejecución
+
+Completar por cada ronda:
+
+- Fecha y hora:
+- Versión/commit probado:
+- Navegadores y versiones:
+- Dispositivos:
+- Cuenta de Drive de prueba:
+- Casos ejecutados:
+- Resultado por caso:
+- Errores y diagnóstico:
+- Evidencia (capturas o logs sin datos personales):
+- Aprobado / Requiere corrección:
+
+**Limitación actual:** hasta completar estas pruebas con dispositivos físicos y una cuenta de Drive de prueba, la sincronización real entre dispositivos y la recuperación documental en nube deben considerarse pendientes de validación práctica, aunque las pruebas automatizadas estén aprobadas.
