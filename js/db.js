@@ -480,7 +480,9 @@ async function sincronizarAhora(silencioso = false) {
           obtenerClaveIdentidadPericia(item) === claveNatural
         );
         if (mismaClaveNatural) {
-          const copia = crearCopiaConflictoPericia(rem, rem.id);
+          const copia = rem.idConflictoOrigen != null && rem.firmaConflictoOrigen
+            ? rem
+            : crearCopiaConflictoPericia(rem, rem.id);
           mapaFusion.set(String(copia.id), copia);
           return;
         }
