@@ -60,11 +60,12 @@ service cloud.firestore {
           && data.identifierValue.size() <= 80);
     }
 
-    // Roles are never self-assigned. Bootstrap the first admin manually
-    // in the Firebase Console after verifying the owner's authenticated UID.
+    // Role assignments are provisioned only out-of-band by the owner.
+    // No browser session, including an active administrator, may grant,
+    // modify, or revoke global privileges.
     match /roles/{uid} {
       allow read: if owns(uid) || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     // Username reservations are private. Registration validates uniqueness
