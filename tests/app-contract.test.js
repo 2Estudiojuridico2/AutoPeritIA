@@ -95,7 +95,10 @@ test('la restauración desde Drive valida el respaldo y aplica sus eliminaciones
   assert.ok(inicioRespaldo >= 0 && finRespaldo > inicioRespaldo,
     'No se pudo localizar la creación del respaldo integral.');
   const respaldo = source.slice(inicioRespaldo, finRespaldo);
-  assert.match(respaldo, /leerEliminacionesLocales/);
+  assert.match(respaldo, /obtenerInstantaneaLocalDrive/);
+  assert.match(respaldo, /instantaneaLocal\.eliminadas/);
+  assert.match(source, /db\.transaction\(\['informes', 'eliminaciones'\], 'readonly'\)/,
+    'Las pericias y sus tombstones deben leerse en una única instantánea transaccional.');
   assert.match(respaldo, /eliminadas/);
 });
 
