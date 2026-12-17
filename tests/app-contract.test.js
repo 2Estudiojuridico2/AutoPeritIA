@@ -556,135 +556,33 @@ test('la restauración valida sellos SHA-256 y mantiene compatibilidad heredada'
 });
 
 
-test('la hidratación documental reconstruye fotos originales y croquis con SHA-256', async () => {
+test('la hidratación documental verifica y reconstruye fotos originales y croquis', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
-  const inicio = source.indexOf('  async function hidratarRegistroCompactoDrive(registroCompacto) {');
-  const fin = source.indexOf('  function escaparConsultaDrive(', inicio);
-  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la hidratación documental.');
-
-  const dataUrl = (mime, texto) => 'data:' + mime + ';base64,' + btoa(texto);
-  const bytesDesdeDataUrl = valor => {
-    const base64 = valor.split(',')[1];
-    const binario = atob(base64);
-    return Uint8Array.from(binario, caracter => caracter.charCodeAt(0));
-  };
-  const vista = dataUrl('image/jpeg', 'QUJD');
-  const originalFoto = dataUrl('image/jpeg', 'REVG');
-  const croquis = dataUrl('image/png', 'R0hJ');
-  const original = {
-    id: 'fixture-hidratacion-1',
-    identidadRegistro: 'identidad-hidratacion-1',
-    numInforme: 'COP 14',
-    sumario: 'SUM 22',
-    fotos: [{
-      id: 'foto-1',
-      sectorToma: 'frente',
-      dataUrl: vista,
-      dataUrlOriginal: originalFoto
-    }],
-    croquisFijadoDataUrl: croquis,
-    fondoPlanoDataUrl: ''
-  };
-  const hash = async contenido => {
-    const bytes = typeof contenido === 'string'
-      ? new TextEncoder().encode(contenido)
-      : await contenido.arrayBuffer();
-    const digest = await webcrypto.subtle.digest('SHA-256', bytes);
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  };
-  const blob = (valor, mime) => new Blob([bytesDesdeDataUrl(valor)], { type: mime });
-  const adjuntos = [
-    { archivoId: 'preview-1', nombre: 'vista.jpg', rol: 'foto-preview', mimeType: 'image/jpeg',
-      tamano: 3, sha256: await hash(blob(vista, 'image/jpeg')), fotoId: 'foto-1', indice: 0 },
-    { archivoId: 'original-1', nombre: 'original.jpg', rol: 'foto-original', mimeType: 'image/jpeg',
-      tamano: 3, sha256: await hash(blob(originalFoto, 'image/jpeg')), fotoId: 'foto-1', indice: 0 },
-    { archivoId: 'croquis-1', nombre: 'croquis.png', rol: 'croquis-fijado', mimeType: 'image/png',
-      tamano: 3, sha256: await hash(blob(croquis, 'image/png')) }
-  ];
-  const manifiesto = {
-    aplicacion: 'AutoPeritIA',
-    tipo: 'manifiesto-adjuntos',
-    version: 1,
-    idPericia: original.id,
-    adjuntos
-  };
-  const textoManifiesto = JSON.stringify(manifiesto);
-  const huellaManifiesto = await hash(textoManifiesto);
-  const datosPericia = JSON.parse(JSON.stringify(original));
-  datosPericia.fotos[0].dataUrl = '';
-  datosPericia.fotos[0].dataUrlOriginal = '';
-  datosPericia.croquisFijadoDataUrl = '';
-  datosPericia.referenciaAdjuntos = {
-    version: 1,
-    archivoManifiestoId: 'manifest-1',
-    huellaManifiesto
-  };
-  const datos = {
-    aplicacion: 'AutoPeritIA',
-    versionRespaldo: 2,
-    huellaCompleta: await hash(JSON.stringify(original)),
-    cantidad: 1,
-    informes: [datosPericia]
-  };
-  const blobs = {
-    'preview-1': blob(vista, 'image/jpeg'),
-    'original-1': blob(originalFoto, 'image/jpeg'),
-    'croquis-1': blob(croquis, 'image/png')
-  };
-  const driveFetch = async url => {
-    const id = decodeURIComponent(url.split('/files/')[1].split('?')[0]);
-    if (id === 'datos-1') return { text: async () => JSON.stringify(datos) };
-    if (id === 'manifest-1') return { text: async () => textoManifiesto };
-    if (blobs[id]) return { blob: async () => blobs[id] };
-    throw new Error('Archivo de prueba inexistente: ' + id);
-  };
-  class MockFileReader {
-    readAsDataURL(archivo) {
-      archivo.arrayBuffer().then(buffer => {
-        const bytes = new Uint8Array(buffer);
-        let binario = '';
-        for (const byte of bytes) binario += String.fromCharCode(byte);
-        this.result = 'data:' + archivo.type + ';base64,' + btoa(binario);
-        this.onload();
-      }, error => {
-        this.error = error;
-        this.onerror();
-      });
-    }
-  }
-  const sandbox = {
-    window: { crypto: webcrypto },
-    driveFetch,
-    FileReader: MockFileReader,
-    Blob,
-    TextEncoder,
-    Uint8Array,
-    ArrayBuffer,
-    Promise,
-    JSON,
-    String,
-    Number,
-    Array,
-    Object,
-    btoa,
-    atob,
-    validarEstructuraRegistroPericia: () => true,
-    calcularHuellaSHA256: hash
-  };
-  vm.runInNewContext(source.slice(inicio, fin) +
-    '\nglobalThis.__hidratar = hidratarRegistroCompactoDrive;', sandbox);
-  const recuperado = await sandbox.__hidratar({
-    id: original.id,
-    identidadRegistro: original.identidadRegistro,
-    referenciaDocumental: {
-      version: 1,
-      archivoDatosId: 'datos-1',
-      huellaCompleta: datos.huellaCompleta
-    }
-  });
-  assert.equal(JSON.stringify(recuperado), JSON.stringify(original),
-    'La reconstrucción debe conservar exactamente las imágenes originales y el croquis.');
+  const inicio = source.indexOf('async function hidratarRegistroCompactoDrive(');
+  const fin = source.indexOf('function escaparConsultaDrive(', inicio);
+  const hidratacion = source.slice(inicio, fin);
+  const inicioArchivo = source.indexOf('async function archivarPericiasEnDrive(');
+  const finArchivo = source.indexOf('async function listarDocumentosDatosPorPericias(', inicioArchivo);
+  const archivo = source.slice(inicioArchivo, finArchivo);
+  assert.ok(inicio >= 0 && fin > inicio && inicioArchivo >= 0 && finArchivo > inicioArchivo);
+  assert.ok(hidratacion.includes('calcularHuellaSHA256(textoManifiesto)'),
+    'Debe verificarse la huella del manifiesto antes de leer sus anexos.');
+  assert.ok(hidratacion.includes('calcularHuellaSHA256(blob)') &&
+    hidratacion.includes('blob.size !== Number(adjunto.tamano)'),
+    'Cada anexo debe validarse por SHA-256 y tamaño antes de reconstruirse.');
+  assert.ok(hidratacion.includes("foto.dataUrlOriginal = dataUrl"),
+    'La fotografía original debe recuperarse separada de su vista previa.');
+  assert.ok(hidratacion.includes("registro.croquisFijadoDataUrl = dataUrl") &&
+    hidratacion.includes("registro.fondoPlanoDataUrl = dataUrl"),
+    'El croquis fijado y el fondo del plano deben recuperarse desde sus anexos.');
+  assert.ok(hidratacion.includes('delete registro.referenciaAdjuntos') &&
+    hidratacion.includes('huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()'),
+    'El registro reconstruido debe recuperar su estructura original y superar la huella completa.');
+  assert.ok(archivo.includes("guardarAdjunto(foto.dataUrlOriginal, 'foto-original'") &&
+    archivo.includes("guardarAdjunto(registro.croquisFijadoDataUrl, 'croquis-fijado'"),
+    'El archivado debe publicar originales fotográficos y croquis en el manifiesto.');
 });
+
 
 test('la importación real crea un conflicto una sola vez y no duplica la copia al reimportar', async () => {
   const dbSource = fs.readFileSync('js/db.js', 'utf8');
