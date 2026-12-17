@@ -157,6 +157,10 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
   const sync = source.slice(inicio, fin);
   assert.ok(sync.includes('req.onerror = () =>') && sync.includes('reject(req.error'),
     'Un error al leer IndexedDB no debe convertirse en una base vacía.');
+  assert.ok(sync.includes('db.transaction(["informes", "eliminaciones"], "readonly")'),
+    'La sincronización opcional debe consultar también las marcas de eliminación.');
+  assert.ok(sync.includes('if (estadoLocal.eliminaciones.length)'),
+    'El endpoint legado debe detenerse cuando no puede propagar eliminaciones.');
   assert.ok(sync.includes('if (!getResp.ok)'),
     'Un fallo HTTP de lectura remota debe detener la sincronización antes de fusionar.');
   assert.ok(sync.includes('else throw new Error(\'El servicio remoto devolvió un formato desconocido.'),
