@@ -246,6 +246,17 @@ function actualizarEstadoColaFotos() {
       ? `${fotosPendientesProcesamiento} foto(s) en procesamiento; ${fotosAnexo.length} lista(s) en el Anexo I. Podés seguir tomando fotografías.`
       : `${fotosAnexo.length} fotografía(s) listas. Cámara disponible para la siguiente toma.`;
   }
+  const resumenFotos = document.getElementById('estadoFotosTrabajo');
+  const puntoFotos = document.getElementById('estadoFotosDot');
+  if (resumenFotos) {
+    resumenFotos.textContent = fotosPendientesProcesamiento > 0
+      ? `Procesando ${fotosPendientesProcesamiento} · ${fotosAnexo.length} listas`
+      : `${fotosAnexo.length} listas · sin pendientes`;
+  }
+  if (puntoFotos) {
+    puntoFotos.className = 'estado-trabajo-dot ' +
+      (fotosPendientesProcesamiento > 0 ? 'is-warn' : 'is-ok');
+  }
 
   // Evita guardar o exportar mientras existan capturas todavía no incorporadas.
   const accionesDependientesDeFotos = /guardarEnBD|descargarWordSoloAnexo|imprimirPDFCompleto|imprimirAnexoFotosSolo/;
