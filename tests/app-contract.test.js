@@ -1270,3 +1270,118 @@ test('la preparación Blob convierte imágenes, conserva huellas y no persiste D
     id: 'pericia-invalida', fotos: [{ dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }]
   }), /Data URL inválido|formato no admitido/);
 });
+
+
+test('guardarRegistroAtomico confirma o revierte informe y adjuntos como una sola unidad', async () => {
+  const source = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  class FakeFileReader {
+    readAsArrayBuffer(blob) {
+      blob.arrayBuffer().then(value => { this.result = value; this.onload?.(); }, error => {
+        this.error = error; this.onerror?.();
+      });
+    }
+    readAsDataURL(blob) {
+      blob.arrayBuffer().then(value => {
+        this.result = 'data:' + blob.type + ';base64,' + Buffer.from(value).toString('base64');
+        this.onload?.();
+      }, error => { this.error = error; this.onerror?.(); });
+    }
+  }
+  const windowStub = { crypto: webcrypto };
+  const sandbox = {
+    window: windowStub, Blob, FileReader: FakeFileReader, Buffer, atob,
+    Uint8Array, Promise, Date, Error, String, Number, Array, Object, Map, Set,
+    Math, encodeURIComponent, structuredClone,
+    IDBKeyRange: { only: value => ({ value }) }, queueMicrotask
+  };
+  vm.runInNewContext(source, sandbox);
+  const api = windowStub.AutoPeritIAAdjuntosLocales;
+  const imagen = 'data:image/png;base64,' + Buffer.from([137,80,78,71,13,10,26,10]).toString('base64');
+  const registro = { id: 'atomico-1', fotos: [{ id: 'foto-1', dataUrl: imagen }] };
+  const state = {
+    informes: [{ id: 'otra-pericia', textoFinal: 'No tocar' }],
+    adjuntos: [{ clave: 'adjunto-anterior', periciaId: 'atomico-1', rol: 'foto-preview' }]
+  };
+  let fallaEscritura = false;
+
+  const db = {
+    objectStoreNames: { contains: name => name === 'adjuntos' },
+    transaction() {
+      const snapshot = {
+        informes: state.informes.map(item => ({ ...item })),
+        adjuntos: state.adjuntos.slice()
+      };
+      let pendientes = 0;
+      const tx = {
+        abortada: false,
+        objectStore(nombre) {
+          if (nombre === 'informes') return {
+            getAll: () => crearSolicitud(state.informes.map(item => ({ ...item }))),
+            put(item) {
+              const indice = state.informes.findIndex(actual => String(actual.id) === String(item.id));
+              if (indice >= 0) state.informes[indice] = item;
+              else state.informes.push(item);
+            }
+          };
+          return {
+            index: () => ({
+              getAll: rango => crearSolicitud(state.adjuntos.filter(item => item.periciaId === rango.value))
+            }),
+            delete(clave) { state.adjuntos = state.adjuntos.filter(item => item.clave !== clave); },
+            put(item) {
+              if (fallaEscritura) throw new Error('fallo simulado de almacenamiento');
+              const indice = state.adjuntos.findIndex(actual => actual.clave === item.clave);
+              if (indice >= 0) state.adjuntos[indice] = item;
+              else state.adjuntos.push(item);
+            }
+          };
+        },
+        abort() {
+          if (tx.abortada) return;
+          tx.abortada = true;
+          state.informes = snapshot.informes;
+          state.adjuntos = snapshot.adjuntos;
+          queueMicrotask(() => tx.onabort?.());
+        }
+      };
+      function crearSolicitud(resultado) {
+        const req = { result: resultado, error: null };
+        pendientes++;
+        Object.defineProperty(req, 'onsuccess', {
+          set(callback) {
+            queueMicrotask(() => {
+              callback({ target: req });
+              pendientes--;
+              if (pendientes === 0 && !tx.abortada) queueMicrotask(() => tx.oncomplete?.());
+            });
+          }
+        });
+        return req;
+      }
+      return tx;
+    }
+  };
+
+  const guardado = await api.guardarRegistroAtomico(db, registro, () => true);
+  assert.equal(guardado.guardado, true);
+  assert.equal(state.informes.length, 2);
+  const almacenado = state.informes.find(item => item.id === 'atomico-1');
+  assert.equal(almacenado.versionAlmacenamientoAdjuntos, 1);
+  assert.equal(almacenado.fotos[0].dataUrl, undefined);
+  assert.equal(state.adjuntos.some(item => item.clave === 'adjunto-anterior'), false);
+  assert.ok(state.adjuntos.some(item => item.periciaId === 'atomico-1' && item.blob instanceof Blob));
+
+  const antesDelRechazo = {
+    informes: state.informes.slice(),
+    adjuntos: state.adjuntos.slice()
+  };
+  const rechazado = await api.guardarRegistroAtomico(db, registro, () => false);
+  assert.equal(rechazado.guardado, false);
+  assert.deepEqual(state.informes, antesDelRechazo.informes);
+  assert.deepEqual(state.adjuntos, antesDelRechazo.adjuntos);
+
+  fallaEscritura = true;
+  await assert.rejects(api.guardarRegistroAtomico(db, registro, () => true), /fallo simulado/);
+  assert.deepEqual(state.informes, antesDelRechazo.informes);
+  assert.deepEqual(state.adjuntos, antesDelRechazo.adjuntos);
+});
