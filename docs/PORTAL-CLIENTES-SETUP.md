@@ -38,16 +38,19 @@ El panel ya incluye estas acciones, filtros por estado, ficha de usuario, activi
 
 1. En Firebase Console, abrir el proyecto **AutoPeritIA-Clientes** y registrar una aplicación web si todavía no existe.
 2. Copiar la configuración WEB pública de esa aplicación (apiKey, authDomain, projectId y appId) en el objeto `firebaseConfig` de `clientes.html`. No incorporar claves privadas, credenciales de servicio ni contraseñas.
+3. Para el acceso por nombre de usuario, registrar la aplicación web en Firebase App Check con reCAPTCHA v3 e incorporar la site key pública en `recaptchaSiteKey` de `clientes.html`.
+4. Configurar el parámetro `FIREBASE_WEB_API_KEY` al desplegar la función `loginWithUsername`. Es la API key WEB pública del proyecto, no una clave privada. El backend no la devuelve al navegador ni devuelve el correo asociado al nombre de usuario.
+5. El despliegue de Cloud Functions requiere un proyecto con plan Blaze. No habilitar facturación ni desplegar la función sin autorización expresa del titular.
 3. En Authentication, mantener habilitado el proveedor Correo electrónico/Contraseña y agregar el dominio GitHub Pages a los dominios autorizados.
-4. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
-5. Para el primer administrador, registrar y verificar la cuenta; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Nunca inferir ni adivinar ese UID.
+6. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
+7. Para el primer administrador, registrar y verificar la cuenta; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Nunca inferir ni adivinar ese UID.
 
 ## Limitaciones deliberadas
 
-- El ingreso actual funciona por correo electrónico y contraseña. El nombre de usuario ya se registra, se valida y se reserva de forma privada, pero todavía no se acepta como credencial de inicio de sesión. Para habilitarlo sin exponer el correo asociado se necesita un backend de autenticación confiable; no debe resolverse consultando `/usernames` desde el navegador.
+- El formulario ya acepta correo electrónico o nombre de usuario. El acceso por correo utiliza Firebase Authentication; el acceso por nombre de usuario llama a `functions/loginWithUsername`, protegida por Firebase App Check. El backend resuelve el nombre de forma privada, valida contraseña y correo verificado contra Firebase Authentication, comprueba estado `approved` y devuelve únicamente un custom token, nunca el correo asociado. Este flujo requiere desplegar la Cloud Function y configurar App Check.
 - El archivo `clientes.html` aún contiene valores `COMPLETAR_` en `firebaseConfig`. Hasta incorporar la configuración WEB correcta y autorizar el entorno Firebase, no se pueden registrar ni aprobar cuentas reales.
 - No existe todavía una cuenta administradora efectiva en Firebase por el solo hecho de ser titular del proyecto o repositorio. El rol debe aprovisionarse por un procedimiento administrativo fuera del cliente.
-- El portal no activa Blaze ni utiliza Cloud Functions, Cloud Run, Cloud Storage o servicios con facturación.
+- **La Cloud Function de acceso por usuario está preparada en `functions/index.js`, pero no fue desplegada.** Su despliegue requiere habilitar el plan Blaze/facturación de Firebase y configurar App Check. No se activó facturación ni se desplegó ningún servicio. El ingreso por correo sigue siendo la alternativa disponible cuando Firebase esté configurado.
 - La UI administrativa no sustituye controles de servidor. Las reglas de Firestore siguen siendo la autoridad de permisos.
 - La interfaz aún no está integrada a la aplicación pericial principal y no altera el entorno privado del administrador. La aprobación de una cuenta habilita su espacio de datos aislado; no comparte automáticamente las pericias locales del administrador ni habilita acceso a ellas.
 - La cuenta creada permanece sin acceso a datos de trabajo hasta ser aprobada por el administrador.
