@@ -146,3 +146,23 @@ test('la transferencia directa limita memoria y valida cada fragmento recibido',
   assert.ok(source.includes('Usá Google Drive para enviar este conjunto'),
     'Debe ofrecerse una vía segura para conjuntos mayores sin truncar datos.');
 });
+
+
+test('la sincronización por endpoint falla de forma segura ante errores de lectura o escritura remota', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('async function sincronizarAhora(');
+  const fin = source.indexOf('function notificarCambioBaseLocal(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la sincronización opcional por endpoint.');
+  const sync = source.slice(inicio, fin);
+  assert.ok(sync.includes('req.onerror = () =>') && sync.includes('reject(req.error'),
+    'Un error al leer IndexedDB no debe convertirse en una base vacía.');
+  assert.ok(sync.includes('if (!getResp.ok)'),
+    'Un fallo HTTP de lectura remota debe detener la sincronización antes de fusionar.');
+  assert.ok(sync.includes('else throw new Error(\'El servicio remoto devolvió un formato desconocido.'),
+    'Una respuesta remota sin una lista de registros válida debe rechazarse.');
+  assert.ok(sync.includes('if (!postResp.ok)'),
+    'Un rechazo HTTP de escritura remota no debe anunciar sincronización exitosa.');
+  assert.ok(sync.indexOf('await new Promise((resolve, reject) => {\n      txW.oncomplete') <
+    sync.indexOf('const postResp = await fetch'),
+    'La fusión local debe confirmarse antes de enviar el estado al servidor.');
+});
