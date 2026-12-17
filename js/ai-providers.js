@@ -78,7 +78,10 @@
     }));
     select.value = spec.models.some(item => item.value === previous) ? previous : spec.models[0].value;
     const keyInput = document.getElementById('apiKeyInput');
-    if (keyInput) keyInput.placeholder = spec.placeholder;
+    if (keyInput) {
+      keyInput.placeholder = spec.placeholder;
+      keyInput.value = localStorage.getItem(STORAGE_PREFIX + provider) || (provider === 'google' ? localStorage.getItem('gemini_api_key_caba') || '' : '');
+    }
     const status = document.getElementById('apiStatus');
     if (status) status.textContent = localStorage.getItem(STORAGE_PREFIX + provider) ? 'Clave guardada en este dispositivo' : 'Configurá una clave para este proveedor';
   }
