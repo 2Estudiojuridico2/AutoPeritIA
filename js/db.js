@@ -507,13 +507,69 @@ async function sincronizarAhora(silencioso = false) {
     });
 
     const fusionados = Array.from(mapaFusion.values());
-    const txW = db.transaction(["informes"], "readwrite");
+    // La red pudo demorar mientras el usuario editaba o eliminaba una pericia.
+    // Releer informes y tombstones dentro de la transacción final evita pisar
+    // cambios recientes o resucitar una identidad eliminada durante la espera.
+    const txW = db.transaction(["informes", "eliminaciones"], "readwrite");
     await new Promise((resolve, reject) => {
       txW.oncomplete = () => resolve(true);
       txW.onerror = () => reject(txW.error || new Error('No se pudo confirmar la fusión local.'));
       txW.onabort = () => reject(txW.error || new Error('La fusión local fue cancelada.'));
       const storeW = txW.objectStore("informes");
-      fusionados.forEach(item => storeW.put(item));
+      const reqActuales = storeW.getAll();
+      const reqEliminacionesActuales = txW.objectStore("eliminaciones").getAll();
+      let actuales = null;
+      let eliminacionesActuales = null;
+      let aplicacionIniciada = false;
+      const aplicarFusionSegura = () => {
+        if (aplicacionIniciada || actuales === null || eliminacionesActuales === null) return;
+        aplicacionIniciada = true;
+        const identidadDe = registro => String(
+          registro?.identidadRegistro ||
+          obtenerIdentidadLegadaPericia(registro) ||
+          registro?.id ||
+          ''
+        ).trim();
+        const identidadesEliminadas = new Set(
+          eliminacionesActuales.map(marca => String(marca?.identidadRegistro || '').trim()).filter(Boolean)
+        );
+        fusionados.forEach(itemFusion => {
+          const identidad = identidadDe(itemFusion);
+          if (identidad && identidadesEliminadas.has(identidad)) return;
+          const actualPorId = actuales.find(item => String(item.id) === String(itemFusion.id));
+          const actualPorIdentidad = actualPorId || actuales.find(item => mismaIdentidadPericia(item, itemFusion));
+          if (actualPorIdentidad) {
+            const fechaActual = Number(actualPorIdentidad.actualizadoEn) || 0;
+            const fechaFusion = Number(itemFusion.actualizadoEn) || 0;
+            // En igualdad de marcas temporales gana la versión local: no hay
+            // evidencia suficiente para afirmar que la copia remota sea más nueva.
+            if (fechaActual >= fechaFusion) return;
+            storeW.put({
+              ...itemFusion,
+              id: actualPorIdentidad.id,
+              identidadRegistro: actualPorIdentidad.identidadRegistro || itemFusion.identidadRegistro
+            });
+            return;
+          }
+          storeW.put(itemFusion);
+        });
+      };
+      reqActuales.onsuccess = () => {
+        actuales = reqActuales.result || [];
+        aplicarFusionSegura();
+      };
+      reqEliminacionesActuales.onsuccess = () => {
+        eliminacionesActuales = reqEliminacionesActuales.result || [];
+        aplicarFusionSegura();
+      };
+      reqActuales.onerror = () => {
+        try { txW.abort(); } catch (_) {}
+        reject(reqActuales.error || new Error('No se pudo revalidar la base local antes de fusionar.'));
+      };
+      reqEliminacionesActuales.onerror = () => {
+        try { txW.abort(); } catch (_) {}
+        reject(reqEliminacionesActuales.error || new Error('No se pudieron revalidar las eliminaciones antes de fusionar.'));
+      };
     });
 
     const postResp = await fetch(cfg.url, {
