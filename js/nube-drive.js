@@ -386,8 +386,12 @@
         throw new Error('El registro histórico de eliminaciones está dañado. Se canceló el respaldo para evitar una copia incompleta. ' + (error?.message || ''));
       }
     }
+    const registrosCompletos = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(
+      db,
+      instantanea.informes || []
+    );
     return {
-      registros: instantanea.informes,
+      registros: registrosCompletos,
       eliminadas: normalizarEliminaciones([...instantanea.eliminaciones, ...eliminacionesLegadas])
     };
   }
