@@ -2,13 +2,15 @@
 
 ## Estado
 
-Auditoría de diseño completada sobre la rama `evolucion-integral-multiusuario`, commit base `4c176e6a9c8fbb450d3b2602fcf01428a7fc51df`.
+Estado al 17/12/2026, rama `evolucion-integral-multiusuario`.
 
-**La migración todavía no está implementada.** Esta especificación no modifica registros, fotografías ni croquis existentes. Su propósito es evitar una migración parcial que deje adjuntos inaccesibles.
+**La infraestructura base Blob está incorporada, pero la migración y su activación en los flujos de negocio siguen pendientes.** Se creó el almacén `adjuntos` en IndexedDB v3 y el módulo `js/adjuntos-local.js` implementa conversión, referencias, SHA-256, escritura atómica e hidratación. Todavía no se conecta a `guardarEnBD`, `cargarDesdeBD`, importación, restauración, Drive, WebRTC ni exportadores. Por lo tanto, los registros actuales continúan guardándose con Data URL y no debe atribuirse todavía ahorro de espacio ni funcionamiento productivo al nuevo formato.
+
+**Principio rector:** el almacenamiento local (IndexedDB) es primario y predeterminado. Google Drive es opcional y comienza en modo manual; ninguna pericia debe depender de Drive para crearse, editarse, consultarse o exportarse. La migración Blob se hará sin destruir ni sustituir los datos locales existentes.
 
 ## Hallazgos de la implementación activa
 
-La página principal `index.html` carga, en este orden, `js/core.js`, `js/croquis.js`, `js/export.js`, `js/db.js`, `js/dispositivos.js` y `js/nube-drive.js`.
+La página principal `index.html` carga, en este orden, `js/core.js`, `js/croquis.js`, `js/export.js`, `js/adjuntos-local.js`, `js/db.js`, `js/dispositivos.js` y `js/nube-drive.js`. La capa Blob está disponible antes de inicializar la base, pero no está conectada a los flujos reales.
 
 Los archivos `js/app-core.js`, `js/basedatos-sync.js`, `js/croquis-mapa.js` y `js/anexos-exportacion` no son cargados por la página principal actual. No deben confundirse con los módulos activos ni modificarse como parte de esta migración sin una comprobación adicional de referencias.
 
@@ -21,7 +23,7 @@ Los archivos `js/app-core.js`, `js/basedatos-sync.js`, `js/croquis-mapa.js` y `j
 - La firma de identidad `obtenerFirmaPericia` incluye huellas parciales derivadas de los Data URL.
 - La apertura de pericias reconstruye el editor desde los campos Data URL y luego llama a `renderizarGaleria`.
 - El croquis fijado se genera en `js/croquis.js` con `canvas.toDataURL('image/png')`.
-- El almacenamiento IndexedDB activo se abre actualmente en versión 2 y contiene `informes` y `eliminaciones`.
+- IndexedDB se abre en versión 3 y contiene `informes`, `eliminaciones` y el nuevo almacén `adjuntos` (con índices `periciaId` y `rol`). La actualización de esquema crea el almacén vacío: no migra, elimina ni reescribe pericias heredadas.
 
 ### Rutas que deben seguir funcionando
 
@@ -36,12 +38,12 @@ Los archivos `js/app-core.js`, `js/basedatos-sync.js`, `js/croquis-mapa.js` y `j
 9. Transferencia PC-móvil mediante WebRTC.
 10. Exportación Word/MHTML e impresión PDF, que actualmente consumen Data URL desde la memoria de la interfaz.
 
-## Diseño objetivo
+## Implementación existente y diseño objetivo
 
 ### Separación entre persistencia y presentación
 
-- IndexedDB será la fuente principal local.
-- Un object store `adjuntos` contendrá los binarios Blob.
+- IndexedDB es y seguirá siendo la fuente principal local.
+- El object store `adjuntos` contendrá los binarios Blob cuando se habilite la migración.
 - Los registros de `informes` conservarán metadatos y referencias estables, no cadenas Base64 de imágenes.
 - La interfaz podrá seguir recibiendo Data URL hidratados en memoria mientras los módulos de impresión y exportación dependan de ellos. La hidratación será una capa de compatibilidad, no el formato persistido.
 - Google Drive seguirá siendo opcional. No será requisito para crear, editar, guardar o abrir una pericia.
@@ -70,15 +72,15 @@ Las claves deberán evitar colisiones entre pericias, fotos y roles. Los registr
 - Las referencias ausentes, Blob truncados, MIME inesperados, tamaños incoherentes o hashes inválidos deben detener la operación. Nunca se aceptará silenciosamente un registro como completo.
 - La limpieza de adjuntos huérfanos será una tarea separada, conservadora y verificable; nunca borrará archivos si no se ha probado que ninguna pericia los referencia.
 
-## Migración reversible
+## Migración reversible y fases pendientes
 
-1. Incrementar la versión de IndexedDB y crear el object store e índices sin alterar los registros existentes durante `onupgradeneeded`.
-2. Implementar funciones centrales de serialización, hidratación, validación, escritura y borrado.
-3. Migrar registros heredados de forma incremental, una pericia por transacción: crear Blobs, verificar tamaño y SHA-256, escribir referencias y recién entonces retirar Data URL del registro.
-4. Hacer la migración idempotente: si se interrumpe, debe poder reanudarse sin duplicar ni perder adjuntos.
-5. Mantener lectura compatible con registros heredados mientras existan registros pendientes de migración.
-6. Habilitar el nuevo formato de escritura solo cuando todas las rutas locales, importaciones, sincronizaciones y transferencias utilicen la capa central.
-7. Mantener los originales intactos hasta que una exportación/restauración de prueba demuestre el round-trip completo.
+1. **Completado:** incrementar IndexedDB a versión 3 y crear el almacén e índices sin alterar los registros existentes durante `onupgradeneeded`.
+2. **Completado como infraestructura, aún no integrado:** implementar conversión Data URL → Blob, referencias, cálculo SHA-256, escritura atómica, hidratación validada y borrado de adjuntos.
+3. **Pendiente:** integrar el guardado local y la reapertura con transacciones atómicas; conservar el formato Data URL en memoria para los consumidores existentes.
+4. **Pendiente:** adaptar borrado, importación, restauración, sincronización, conflictos, Drive, WebRTC, exportación individual, Word/MHTML e impresión.
+5. **Pendiente:** migrar registros heredados de forma incremental e idempotente, una pericia por transacción, verificando tamaño y SHA-256 antes de retirar Data URL.
+6. **Pendiente:** probar recuperación ante interrupciones, errores de cuota y rollback sin pérdida.
+7. **Condición de activación:** habilitar escrituras Blob únicamente cuando todas las rutas locales y externas estén adaptadas y el round-trip integral esté aprobado. Hasta entonces, el guardado actual Data URL permanece activo.
 
 ## Integraciones que requieren hidratación o persistencia coordinada
 
