@@ -28,7 +28,8 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
   assert.ok(html.includes('./js/nube-drive.js?v=20261217-modos-sync-local-first-v2'));
-  assert.ok(html.includes('./js/db.js?v=20261217-local-storage-protection-v1'));
+  assert.ok(html.includes('./js/adjuntos-local.js?v=20261217-blob-storage-foundation-v1'));
+  assert.ok(html.includes('./js/db.js?v=20261217-local-storage-protection-v2'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -1121,4 +1122,34 @@ test('la sincronización automática respeta conectividad y cambios de red', () 
     'Debe reintentar cuando se restablece la conexión.');
   assert.match(drive, /navigator\.connection\.addEventListener\('change'/,
     'Debe reevaluar el modo Wi-Fi cuando cambia el tipo de red.');
+});
+
+
+test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar datos heredados', () => {
+  const db = fs.readFileSync('js/db.js', 'utf8');
+  const html = fs.readFileSync('index.html', 'utf8');
+  const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+
+  assert.match(db, /indexedDB\.open\("PericiasVialesCABA_DB", 3\)/);
+  assert.match(db, /createObjectStore\("adjuntos", \{ keyPath: "clave" \}\)/);
+  assert.match(db, /createIndex\("periciaId", "periciaId"/);
+  assert.match(db, /no migra,[\s\S]*?elimina ni reescribe pericias existentes/);
+  assert.ok(html.indexOf('adjuntos-local.js') < html.indexOf('js/db.js'),
+    'La capa binaria debe cargarse antes de inicializar IndexedDB.');
+  assert.match(capa, /async function prepararRegistroParaPersistencia/);
+  assert.match(capa, /async function guardarRegistroAtomico/);
+  assert.match(capa, /async function hidratarRegistroDesdeAdjuntos/);
+  assert.match(capa, /function eliminarAdjuntosEnTransaccion/);
+  assert.match(capa, /calcularHuellaBlob/);
+  assert.match(capa, /No se abrió parcialmente/);
+  assert.match(capa, /tx\.objectStore\('adjuntos'\)\.index\('periciaId'\)/);
+});
+
+test('la capa binaria rechaza formatos no admitidos y exige referencias e integridad SHA-256', () => {
+  const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  assert.match(capa, /image\\\/(?:jpeg\|png\|webp)/);
+  assert.match(capa, /No se puede verificar el anexo/);
+  assert.match(capa, /adjunto\.blob\.size !== Number\(adjunto\.tamano\)/);
+  assert.match(capa, /huella\.toLowerCase\(\) !== String\(adjunto\.sha256/);
+  assert.match(capa, /Falta un anexo o su metadata no coincide/);
 });
