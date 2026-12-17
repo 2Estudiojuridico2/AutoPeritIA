@@ -163,7 +163,7 @@ test('la transferencia WebRTC no queda bloqueada si el búfer se vacía antes de
   assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la espera del búfer WebRTC.');
   const sandbox = { Promise, queueMicrotask, setTimeout, clearTimeout };
   vm.runInNewContext(source.slice(inicio, fin) +
-    '\\nglobalThis.__esperarBuffer = esperarBufferDisponible;', sandbox);
+    '\nglobalThis.__esperarBuffer = esperarBufferDisponible;', sandbox);
 
   let buffer = 600 * 1024;
   const carrera = {
