@@ -1115,10 +1115,11 @@ async function exportarPericiaIndividual(id) {
       .replace(/^-|-$/g, '')
       .slice(0, 48) || 'sin-dato';
 
-    const fecha = String(registro.fechaInformeInput || '');
-    const anioFecha = fecha.match(/^\d{4}/)?.[0];
-    const anioGuardado = String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0];
-    const anio = anioFecha || anioGuardado || 'sin-anio';
+    // El año de carpeta/nombre es el de numeración del COP, no necesariamente
+    // el año de la fecha del hecho o de la fecha consignada en el informe.
+    const anio = typeof obtenerAnioNumeracionCOP === 'function'
+      ? obtenerAnioNumeracionCOP(registro)
+      : String(registro.anioNumeracionCOP || 'sin-anio');
     const cop = limpiarNombre(registro.numInforme || 'sin-cop');
     const sumario = limpiarNombre(registro.sumario || 'sin-sumario');
     const fileName = 'Pericia_COP-' + cop + '_Sumario-' + sumario + '_Anio-' + anio + '.json';
