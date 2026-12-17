@@ -1084,7 +1084,7 @@ test('la base local solicita persistencia del navegador e informa uso y cuota si
     };
     vm.runInNewContext(
       source.slice(inicio, fin) +
-        '\\nglobalThis.__consultarAlmacenamiento = actualizarEstadoAlmacenamientoLocal;',
+        '\nglobalThis.__consultarAlmacenamiento = actualizarEstadoAlmacenamientoLocal;',
       sandbox
     );
     return { sandbox, obtenerIndicador: () => indicador };
