@@ -1444,7 +1444,7 @@
       }
       for (const archivoEstado of archivosEstado) {
         const id = String(archivoEstado.id);
-        const versionRemota = String(archivoEstado.modifiedTime || '') + '|' + String(archivoEstado.size || '');
+        const versionRemota = String(archivoEstado.modifiedTime || '') + '|' + String(archivoEstado.size || '') + '|' + String(archivoEstado.appProperties?.sha256 || '');
         const cache = cacheEstadosDrive.get(id);
         let datos;
         if (cache && cache.versionRemota === versionRemota && archivoEstado.modifiedTime) {
