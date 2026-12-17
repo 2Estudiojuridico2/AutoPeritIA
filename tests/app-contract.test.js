@@ -137,7 +137,10 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   const finSync = source.indexOf('async function sincronizarConDrive(', inicioSync);
   assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
   const sincronizacion = source.slice(inicioSync, finSync);
-  assert.match(sincronizacion, /registrosLocales\.some\(registro => Number\(registro\?\.versionAlmacenamientoAdjuntos\) === 1\)/, 'La fusión Drive debe bloquearse hasta coordinar la escritura de adjuntos Blob.');
+  assert.match(sincronizacion, /hidratarRegistrosDesdeAdjuntos/, 'La fusión debe hidratar los Blob antes de comparar y fusionar registros.');
+  assert.match(sincronizacion, /db\.transaction\(\['informes', 'eliminaciones', 'adjuntos'\], 'readwrite'\)/,
+    'La persistencia de informes, eliminaciones y adjuntos debe ser atómica.');
+  assert.doesNotMatch(sincronizacion, /La fusión de sincronización todavía no admite registros con adjuntos Blob/);
   assert.equal(sincronizacion.includes('await archivarPericiasEnDrive('), false,
     'La sincronización no debe archivar por separado antes de publicar.');
 
@@ -1402,6 +1405,6 @@ test('la sincronización Drive fusiona registros Blob con hidratación y persist
   assert.match(rutina, /JSON\.stringify\(actualesPorId\.get\(id\)\) === JSON\.stringify\(item\)/);
   assert.match(rutina, /storeAdjuntos\.index\('periciaId'\)\.getAllKeys/);
   assert.match(rutina, /paquete\.adjuntos\.forEach\(adjunto => storeAdjuntos\.put\(adjunto\)\)/);
-  assert.match(rutina, /sus adjuntos existentes permanecen intactos/);
+  assert.match(rutina, /adjuntos existentes permanecen intactos/);
   assert.match(rutina, /publicarEstadoDispositivo\(fusionadosActivos, carpetaId, eliminacionesActivas\)/);
 });
