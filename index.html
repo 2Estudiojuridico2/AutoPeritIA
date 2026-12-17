@@ -719,7 +719,7 @@ function imprimirAnexoFotosSolo() {
       puntoGuardado.className = 'estado-trabajo-dot ' +
         (texto.includes('error') ? 'is-error' :
           (/confirmado|guardado/i.test(texto) ? 'is-ok' :
-            (/guardando|pendiente/i.test(texto) ? 'is-warn' : ''));
+            (/guardando|pendiente/i.test(texto) ? 'is-warn' : '')));
     }
 
     if (texto === 'autoguardado confirmado ✓') {
