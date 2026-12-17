@@ -7,6 +7,17 @@
 
   const STORE = 'adjuntos';
   const MIME_PERMITIDOS = /^image\/(?:jpeg|png|webp)$/i;
+  const cacheAdjuntosMemoria = new Map();
+
+  function cachearAdjunto(clave, dataUrl, adjunto) {
+    cacheAdjuntosMemoria.delete(clave);
+    cacheAdjuntosMemoria.set(clave, { dataUrl, adjunto });
+    // El caché solo evita recalcular hashes durante autoguardados recientes;
+    // limita su tamaño para no retener indefinidamente originales fotográficos.
+    while (cacheAdjuntosMemoria.size > 50) {
+      cacheAdjuntosMemoria.delete(cacheAdjuntosMemoria.keys().next().value);
+    }
+  }
 
   function clonarRegistro(registro) {
     if (typeof structuredClone === 'function') return structuredClone(registro);
@@ -55,10 +66,13 @@
   }
 
   async function crearAdjunto(idPericia, rol, idElemento, dataUrl) {
+    const clave = claveAdjunto(idPericia, rol, idElemento);
+    const cache = cacheAdjuntosMemoria.get(clave);
+    if (cache?.dataUrl === dataUrl) return cache.adjunto;
     const blob = dataUrlABlob(dataUrl);
     const sha256 = await calcularHuellaBlob(blob);
-    return {
-      clave: claveAdjunto(idPericia, rol, idElemento),
+    const adjunto = {
+      clave,
       periciaId: String(idPericia),
       rol,
       elementoId: String(idElemento ?? 'principal'),
@@ -68,6 +82,8 @@
       actualizadoEn: Date.now(),
       blob
     };
+    cachearAdjunto(clave, dataUrl, adjunto);
+    return adjunto;
   }
 
   async function prepararRegistroParaPersistencia(registro) {
@@ -261,7 +277,9 @@
       if (huella.toLowerCase() !== String(adjunto.sha256 || '').toLowerCase()) {
         throw new Error('La verificación SHA-256 de un anexo falló. La pericia no se abrió parcialmente.');
       }
-      return leerBlobComo(adjunto.blob, 'dataurl');
+      const dataUrl = await leerBlobComo(adjunto.blob, 'dataurl');
+      cachearAdjunto(adjunto.clave, dataUrl, adjunto);
+      return dataUrl;
     };
 
     const resultado = clonarRegistro(registro);
