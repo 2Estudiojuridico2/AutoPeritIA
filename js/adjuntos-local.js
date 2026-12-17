@@ -147,23 +147,40 @@
     });
   }
 
-  async function hidratarRegistroDesdeAdjuntos(db, registro) {
-    if (!registro) return null;
-    if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
+  async function leerAdjuntosPorPericia(db, registros) {
+    const ids = [...new Set((Array.isArray(registros) ? registros : [])
+      .filter(registro => Number(registro?.versionAlmacenamientoAdjuntos) === 1)
+      .map(registro => String(registro.id)))];
+    if (!ids.length) return new Map();
     if (!db || !db.objectStoreNames.contains(STORE)) {
       throw new Error('No está disponible el almacén de anexos para recuperar esta pericia.');
     }
+
     const tx = db.transaction([STORE], 'readonly');
-    const req = tx.objectStore(STORE).index('periciaId').getAll(IDBKeyRange.only(String(registro.id)));
-    const adjuntos = await new Promise((resolve, reject) => {
-      let resultado = [];
-      req.onsuccess = () => { resultado = req.result || []; };
-      req.onerror = () => reject(req.error || new Error('No se pudieron leer los anexos de la pericia.'));
-      tx.oncomplete = () => resolve(resultado);
-      tx.onerror = () => reject(tx.error || new Error('No se pudieron confirmar los anexos leídos.'));
-      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de anexos.'));
+    const indice = tx.objectStore(STORE).index('periciaId');
+    const resultado = new Map();
+    await new Promise((resolve, reject) => {
+      let errorLectura = null;
+      ids.forEach(id => {
+        const req = indice.getAll(IDBKeyRange.only(id));
+        req.onsuccess = () => resultado.set(id, req.result || []);
+        req.onerror = () => {
+          errorLectura = req.error || new Error('No se pudieron leer los anexos de la pericia.');
+          try { tx.abort(); } catch (_) {}
+          reject(errorLectura);
+        };
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(errorLectura || tx.error || new Error('No se pudieron confirmar los anexos leídos.'));
+      tx.onabort = () => reject(errorLectura || tx.error || new Error('Se canceló la lectura de anexos.'));
     });
-    const mapa = new Map(adjuntos.map(adjunto => [adjunto.clave, adjunto]));
+    return resultado;
+  }
+
+  async function hidratarRegistroConAdjuntos(registro, adjuntos) {
+    if (!registro) return null;
+    if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
+    const mapa = new Map((adjuntos || []).map(adjunto => [adjunto.clave, adjunto]));
     const recuperar = async clave => {
       if (!clave) return null;
       const adjunto = mapa.get(clave);
@@ -201,6 +218,31 @@
     return resultado;
   }
 
+  async function hidratarRegistroDesdeAdjuntos(db, registro) {
+    if (!registro) return null;
+    if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
+    const adjuntos = await leerAdjuntosPorPericia(db, [registro]);
+    return hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || []);
+  }
+
+  async function hidratarRegistrosDesdeAdjuntos(db, registros) {
+    if (!Array.isArray(registros)) throw new Error('La lista de pericias para hidratar no es válida.');
+    const adjuntos = await leerAdjuntosPorPericia(db, registros);
+    const salida = [];
+    // Limita la lectura/hash simultánea para no disparar el consumo de memoria
+    // cuando se exporta o transfiere una base con muchas pericias.
+    for (let inicio = 0; inicio < registros.length; inicio += 3) {
+      const bloque = registros.slice(inicio, inicio + 3);
+      const hidratados = await Promise.all(bloque.map(registro =>
+        Number(registro?.versionAlmacenamientoAdjuntos) === 1
+          ? hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || [])
+          : clonarRegistro(registro)
+      ));
+      salida.push(...hidratados);
+    }
+    return salida;
+  }
+
   function eliminarAdjuntosEnTransaccion(tx, idPericia) {
     const store = tx.objectStore(STORE);
     const req = store.index('periciaId').getAllKeys(IDBKeyRange.only(String(idPericia)));
@@ -216,6 +258,7 @@
     prepararRegistroParaPersistencia,
     guardarRegistroAtomico,
     hidratarRegistroDesdeAdjuntos,
+    hidratarRegistrosDesdeAdjuntos,
     eliminarAdjuntosEnTransaccion
   });
 })(window);
