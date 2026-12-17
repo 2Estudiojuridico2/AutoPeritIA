@@ -270,7 +270,7 @@ test('reimportar una copia de conflicto conserva su identidad y evita crear otra
   const source = fs.readFileSync('js/db.js', 'utf8');
   const inicio = source.indexOf('function importarBackupJSON(event)');
   const importar = source.slice(inicio);
-  assert.ok(importar.includes('registro.idConflictoOrigen === String(item.id)'),
+  assert.ok(importar.includes("String(registro.idConflictoOrigen ?? '') === String(item.id)"),
     'Debe reconocerse la copia de conflicto ya importada.');
   assert.ok(importar.includes('registro.firmaConflictoOrigen === firma'),
     'La firma del contenido debe formar parte de la deduplicación.');
