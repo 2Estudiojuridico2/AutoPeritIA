@@ -72,14 +72,20 @@
 
   async function prepararRegistroParaPersistencia(registro) {
     if (!registro || registro.id == null) throw new Error('No se puede preparar un registro sin identificador.');
+    if (Number(registro.versionAlmacenamientoAdjuntos) === 1) {
+      throw new Error('La pericia ya utiliza referencias binarias. Debe hidratarse antes de volver a guardarse.');
+    }
     const preparado = clonarRegistro(registro);
     const adjuntos = [];
     const referencias = { version: 1 };
+    const idsFoto = new Set();
 
     if (Array.isArray(preparado.fotos)) {
       preparado.fotos = await Promise.all(preparado.fotos.map(async (fotoOriginal, indice) => {
         const foto = { ...(fotoOriginal || {}) };
-        const fotoId = String(foto.id ?? ('indice-' + indice));
+        let fotoId = String(foto.id ?? ('indice-' + indice));
+        if (idsFoto.has(fotoId)) fotoId = fotoId + '-indice-' + indice;
+        idsFoto.add(fotoId);
         const refsFoto = {};
         for (const [campo, rol] of [['dataUrl', 'foto-preview'], ['dataUrlOriginal', 'foto-original']]) {
           const valor = foto[campo];
@@ -150,8 +156,11 @@
     const tx = db.transaction([STORE], 'readonly');
     const req = tx.objectStore(STORE).index('periciaId').getAll(IDBKeyRange.only(String(registro.id)));
     const adjuntos = await new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result || []);
+      let resultado = [];
+      req.onsuccess = () => { resultado = req.result || []; };
       req.onerror = () => reject(req.error || new Error('No se pudieron leer los anexos de la pericia.'));
+      tx.oncomplete = () => resolve(resultado);
+      tx.onerror = () => reject(tx.error || new Error('No se pudieron confirmar los anexos leídos.'));
       tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de anexos.'));
     });
     const mapa = new Map(adjuntos.map(adjunto => [adjunto.clave, adjunto]));
