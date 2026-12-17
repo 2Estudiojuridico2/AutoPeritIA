@@ -56,7 +56,8 @@ service cloud.firestore {
         || (data.keys().hasAll(['identifierType', 'identifierValue'])
           && data.identifierType in ['dni', 'lp', 'nick']
           && data.identifierValue is string
-          && data.identifierValue.size() > 0);
+          && data.identifierValue.size() > 0
+          && data.identifierValue.size() <= 80);
     }
 
     // Roles are never self-assigned. Bootstrap the first admin manually
@@ -110,6 +111,7 @@ service cloud.firestore {
       // status-transition batch; identity fields remain immutable here too.
       allow update: if (isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt is timestamp
         && validAccountStatus(request.resource.data.status)
         && request.resource.data.status != resource.data.status
         && getAfter(auditSummaryPath(uid)).data.targetUid == uid
@@ -131,6 +133,11 @@ service cloud.firestore {
           && request.resource.data.username == resource.data.username
           && request.resource.data.status == resource.data.status
           && request.resource.data.email == resource.data.email
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName'])
+            || (request.resource.data.displayName is string
+              && request.resource.data.displayName.size() >= 2
+              && request.resource.data.displayName.size() <= 100))
+          && request.resource.data.updatedAt is timestamp
           && validOptionalIdentifier(request.resource.data));
 
       match /activity/{eventId} {
