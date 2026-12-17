@@ -509,6 +509,16 @@ async function sincronizarAhora(silencioso = false) {
           mapaFusion.set(String(copia.id), copia);
           return;
         }
+        // Una numeración COP repetida con otro sumario también es una colisión:
+        // preservar el registro recibido como conflicto, nunca como alta normal.
+        const mismaNumeracionCOP = buscarDuplicadoCOP(rem, Array.from(mapaFusion.values()));
+        if (mismaNumeracionCOP) {
+          const copia = rem.idConflictoOrigen != null && rem.firmaConflictoOrigen
+            ? rem
+            : crearCopiaConflictoPericia(rem, rem.id);
+          mapaFusion.set(String(copia.id), copia);
+          return;
+        }
         const identidadRemota = rem.identidadRegistro || obtenerIdentidadLegadaPericia(rem);
         mapaFusion.set(key, identidadRemota ? { ...rem, identidadRegistro: identidadRemota } : rem);
         return;
@@ -1628,6 +1638,19 @@ function importarBackupJSON(event) {
               // COP/sumario/año/período coincidentes con identidad distinta:
               // conservar el contenido recibido como conflicto explícito, no como
               // una segunda pericia aparentemente normal.
+              const copia = item.idConflictoOrigen != null && item.firmaConflictoOrigen
+                ? item
+                : crearCopiaConflictoPericia(item, item.id);
+              store.put(copia);
+              existentes.push(copia);
+              conflictos++;
+              return;
+            }
+
+            // El COP debe ser único dentro del mismo año y período aunque cambie
+            // el sumario. Los datos importados se preservan como conflicto.
+            const mismaNumeracionCOP = buscarDuplicadoCOP(item, existentes);
+            if (mismaNumeracionCOP) {
               const copia = item.idConflictoOrigen != null && item.firmaConflictoOrigen
                 ? item
                 : crearCopiaConflictoPericia(item, item.id);
