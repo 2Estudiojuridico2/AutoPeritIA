@@ -374,6 +374,9 @@
   }
 
   async function loadUserActivity(uid,target,lastLoginTarget) {
+    const stateVersion = authStateVersion;
+    const adminUid = currentUser?.uid;
+    if (!adminActive || !adminUid) return;
     target.textContent = 'Cargando actividad reciente…';
     if (lastLoginTarget) lastLoginTarget.textContent = 'Último ingreso registrado: consultando…';
     try {
@@ -383,6 +386,7 @@
         limit(5)
       ));
       target.replaceChildren();
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
       const latestLogin = snapshot.docs.find(item => item.data().action === 'sign_in');
       if (lastLoginTarget) {
         const date = latestLogin?.data().createdAt?.toDate ? latestLogin.data().createdAt.toDate().toLocaleString('es-AR') : 'Sin ingresos registrados';
@@ -398,6 +402,7 @@
         target.append(line);
       });
     } catch (error) {
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
       target.textContent = 'Actividad no disponible para esta cuenta.';
       if (lastLoginTarget) lastLoginTarget.textContent = 'Último ingreso registrado: no disponible';
     }
@@ -422,19 +427,22 @@
   $('auditStatusFilter').addEventListener('change',renderAudit);
 
   async function loadUsers(reset=true) {
-    if (!adminActive) return;
+    if (!adminActive || !currentUser) return;
+    const stateVersion = authStateVersion;
+    const adminUid = currentUser.uid;
     if (reset) { cachedUserDocs = []; userCursor = null; usersHasMore = false; $('usersList').textContent = 'Cargando cuentas…'; }
     const button = $('loadMoreUsers'); button.disabled = true;
     try {
       const base = query(collection(db,'users'),orderBy('createdAt','desc'),limit(100));
       const page = userCursor ? query(collection(db,'users'),orderBy('createdAt','desc'),startAfter(userCursor),limit(100)) : base;
       const snapshot = await getDocs(page);
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
       cachedUserDocs = cachedUserDocs.concat(snapshot.docs);
       userCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : userCursor;
       usersHasMore = snapshot.docs.length === 100;
       renderUsers();
-    } catch (error) { $('usersList').textContent = errorText(error); }
-    finally { button.disabled = false; button.classList.toggle('hidden',!usersHasMore); }
+    } catch (error) { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === adminUid) $('usersList').textContent = errorText(error); }
+    finally { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === adminUid) { button.disabled = false; button.classList.toggle('hidden',!usersHasMore); } }
   }
 
   function renderUsers() {
@@ -509,7 +517,9 @@
   }
 
   async function loadAudit(reset=true) {
-    if (!adminActive) return;
+    if (!adminActive || !currentUser) return;
+    const stateVersion = authStateVersion;
+    const adminUid = currentUser.uid;
     if (reset) { cachedAuditDocs = []; auditCursor = null; auditHasMore = false; $('auditList').textContent = 'Cargando bitácora…'; }
     const button = $('loadMoreAudit'); button.disabled = true;
     try {
@@ -517,12 +527,13 @@
         ? query(collectionGroup(db,'events'),orderBy('createdAt','desc'),startAfter(auditCursor),limit(50))
         : query(collectionGroup(db,'events'),orderBy('createdAt','desc'),limit(50));
       const snapshot = await getDocs(page);
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
       cachedAuditDocs = cachedAuditDocs.concat(snapshot.docs);
       auditCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : auditCursor;
       auditHasMore = snapshot.docs.length === 50;
       renderAudit();
-    } catch (error) { $('auditList').textContent = errorText(error); }
-    finally { button.disabled = false; button.classList.toggle('hidden',!auditHasMore); }
+    } catch (error) { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === adminUid) $('auditList').textContent = errorText(error); }
+    finally { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === adminUid) { button.disabled = false; button.classList.toggle('hidden',!auditHasMore); } }
   }
 
   function renderAudit() {
@@ -610,13 +621,15 @@
 
   async function changeUserStatus(uid,previousStatus,status,button) {
     if (!adminActive || !currentUser) return;
+    const stateVersion = authStateVersion;
+    const actorUid = currentUser.uid;
     button.disabled = true;
     try {
       const batch = writeBatch(db);
       const eventId = crypto.randomUUID();
       batch.update(doc(db,'users',uid),{status,updatedAt:serverTimestamp()});
       batch.set(doc(db,'adminAudit',uid),{
-        actorUid:currentUser.uid,
+        actorUid,
         targetUid:uid,
         eventId,
         previousStatus,
@@ -624,7 +637,7 @@
         createdAt:serverTimestamp()
       });
       batch.set(doc(db,'adminAudit',uid,'events',eventId),{
-        actorUid:currentUser.uid,
+        actorUid,
         targetUid:uid,
         action:'user_status_changed',
         previousStatus,
@@ -632,9 +645,10 @@
         createdAt:serverTimestamp()
       });
       await batch.commit();
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== actorUid) return;
       await Promise.all([loadUsers(true),loadAudit(true)]);
       message('Estado de cuenta actualizado y asentado en el registro administrativo.', 'good');
-    } catch (error) { message(errorText(error),'bad'); button.disabled = false; }
+    } catch (error) { if (stateVersion === authStateVersion && adminActive && currentUser?.uid === actorUid) message(errorText(error),'bad'); button.disabled = false; }
   }
 </script>
 </body>
