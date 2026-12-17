@@ -1385,3 +1385,23 @@ test('guardarRegistroAtomico confirma o revierte informe y adjuntos como una sol
   assert.deepEqual(state.informes, antesDelRechazo.informes);
   assert.deepEqual(state.adjuntos, antesDelRechazo.adjuntos);
 });
+
+test('la sincronización Drive fusiona registros Blob con hidratación y persistencia atómica', () => {
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicio = drive.indexOf('async function ejecutarSincronizacionDrive(');
+  const fin = drive.indexOf('function ejecutarOperacionDriveExclusiva', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se encontró el flujo principal de sincronización Drive.');
+  const rutina = drive.slice(inicio, fin);
+
+  assert.match(rutina, /const registrosLocalesAlmacenados = await obtenerRegistrosLocales\(\)/);
+  assert.match(rutina, /hidratarRegistrosDesdeAdjuntos\(\s*db,\s*registrosLocalesAlmacenados\s*\)/);
+  assert.doesNotMatch(rutina, /La fusión de sincronización todavía no admite registros con adjuntos Blob/);
+  assert.match(rutina, /prepararRegistroParaPersistencia\(registro\)/);
+  assert.match(rutina, /db\.transaction\(\['informes', 'eliminaciones', 'adjuntos'\], 'readwrite'\)/);
+  assert.match(rutina, /snapshotCoincide/);
+  assert.match(rutina, /JSON\.stringify\(actualesPorId\.get\(id\)\) === JSON\.stringify\(item\)/);
+  assert.match(rutina, /storeAdjuntos\.index\('periciaId'\)\.getAllKeys/);
+  assert.match(rutina, /paquete\.adjuntos\.forEach\(adjunto => storeAdjuntos\.put\(adjunto\)\)/);
+  assert.match(rutina, /sus adjuntos existentes permanecen intactos/);
+  assert.match(rutina, /publicarEstadoDispositivo\(fusionadosActivos, carpetaId, eliminacionesActivas\)/);
+});
