@@ -188,7 +188,7 @@
         tx.onerror = () => reject(tx.error || new Error('No se pudo leer la base local para transferirla.'));
         tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de la base local.'));
       });
-      const registros = datosLocales.registros;
+      const registros = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(db, datosLocales.registros);
       if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
         throw new Error('No está disponible la validación de eliminaciones. Actualizá AutoPeritIA en ambos dispositivos y volvé a intentar.');
       }
