@@ -438,7 +438,7 @@
     // Los estados v2 siempre publican cantidad. En v1 se valida cuando el
     // campo existe, pero se mantiene compatibilidad con estados históricos.
     if (cantidadDeclarada == null && Number(datos?.version) === 1) return;
-    const cantidad = Number(cantidadDeclarada);
+    const cantidad = cantidadDeclarada == null ? NaN : Number(cantidadDeclarada);
     if (!Number.isSafeInteger(cantidad) || cantidad !== datos.informes.length) {
       throw new Error('El estado compartido de ' + (archivo?.name || 'un dispositivo') +
         ' declara una cantidad de pericias que no coincide con los registros recibidos. No se modificó la base local.');
