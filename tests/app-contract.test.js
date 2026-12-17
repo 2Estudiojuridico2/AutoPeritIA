@@ -258,6 +258,8 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
   assert.ok(sync.includes('const claveNatural = obtenerClaveIdentidadPericia(rem)') &&
     sync.includes('const mismaClaveNatural = claveNatural && Array.from(mapaFusion.values()).find'),
     'La sincronización heredada también debe detectar COP/sumario/año/período duplicados con identidades técnicas distintas.');
+  assert.ok(sync.includes('buscarDuplicadoCOP(rem, Array.from(mapaFusion.values()))'),
+    'La sincronización debe detectar un COP repetido aunque el sumario sea distinto.');
   assert.ok(sync.indexOf('await new Promise((resolve, reject) => {\n      txW.oncomplete') <
     sync.indexOf('const postResp = await fetch'),
     'La fusión local debe confirmarse antes de enviar el estado al servidor.');
@@ -318,6 +320,8 @@ test('toda importacion consulta y respeta tombstones dentro de la transaccion In
     'La importación debe detectar colisiones COP/sumario/año/período aun con identidad técnica distinta.');
   assert.ok(importar.includes('const mismaClaveNatural = claveNatural && existentes.find'),
     'Debe detectar una clave natural repetida con identidad técnica distinta.');
+  assert.ok(importar.includes('buscarDuplicadoCOP(item, existentes)'),
+    'La importación debe preservar como conflicto un COP repetido con otro sumario.');
   assert.ok(importar.includes('const copia = item.idConflictoOrigen != null && item.firmaConflictoOrigen'),
     'Una copia de conflicto ya identificada debe conservar su identidad original al restaurarse.');
   assert.ok(importar.includes('const copia = crearCopiaConflictoPericia(item, item.id)'),
@@ -330,6 +334,8 @@ test('la sincronizacion Drive preserva como conflicto una identidad natural dupl
     'Drive debe comparar la clave COP/sumario/año/período.');
   assert.ok(source.includes('const mismaClaveNatural = claveNatural && Array.from(mapa.values()).find'),
     'Drive debe detectar una colisión aunque los UUID sean distintos.');
+  assert.ok(source.includes('buscarDuplicadoCOP(remoto, Array.from(mapa.values()))'),
+    'Drive debe detectar un COP repetido aunque el sumario sea distinto.');
   assert.ok(source.includes('const copia = remoto.idConflictoOrigen != null && remoto.firmaConflictoOrigen'),
     'Drive debe preservar la identidad de una copia de conflicto que ya existía.');
   assert.ok(source.includes('const copia = crearCopiaConflictoPericia(remoto, remoto.id)'),
@@ -810,6 +816,23 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   assert.equal(registros.length, 2,
     'Reimportar el mismo contenido no debe crear una segunda copia de conflicto.');
   assert.match(alertas.at(-1), /0 conflictos conservados/);
+
+  const mismoCopOtroSumario = {
+    ...recibido,
+    id: 73,
+    identidadRegistro: 'identidad-otro-sumario',
+    sumario: 'SUM 99',
+    actualizadoEn: 40,
+    textoFinal: 'Versión recibida con sumario diferente'
+  };
+  await ejecutarContenido(JSON.stringify([mismoCopOtroSumario]));
+  assert.equal(registros.length, 3,
+    'Un COP repetido con otro sumario debe preservarse como conflicto separado.');
+  assert.ok(registros.some(item => item.idConflictoOrigen === String(mismoCopOtroSumario.id)),
+    'La colisión de numeración debe conservar su relación con el registro recibido.');
+  await ejecutarContenido(JSON.stringify([mismoCopOtroSumario]));
+  assert.equal(registros.length, 3,
+    'Reimportar una colisión de COP no debe crear copias de conflicto duplicadas.');
 
   const transaccionesAntesDeErrores = transaccionesIniciadas;
   await ejecutarContenido('{JSON truncado');
