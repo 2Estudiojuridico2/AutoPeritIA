@@ -53,11 +53,11 @@ test('el centro de trabajo presenta accesos funcionales y comunica el modo local
 
 test('la configuración del asistente IA permanece accesible y plegada fuera del flujo principal', () => {
   assert.match(html, /<details class="ai-settings">/);
-  assert.match(html, /Configuración opcional del asistente IA|Asistente de IA · Configuración/);
+  assert.match(html, /Laboratorio de IA · Multimodelo|Configuración opcional del asistente IA|Asistente de IA · Configuración/);
   assert.match(html, /id="apiKeyInput"/);
   assert.match(html, /id="modeloSelect"/);
   assert.match(html, /onclick="guardarApiKey\(\)"/);
-  assert.match(html, /onclick="probarConexionGemini\(\)"/);
+  assert.match(html, /onclick="probarConexionIA\(\)"/);
   assert.match(fs.readFileSync('css/styles.css', 'utf8'), /\.ai-settings-content \.api-bar/);
 });
 
