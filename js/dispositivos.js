@@ -5,6 +5,9 @@
   let peer = null;
   let canal = null;
   let transferenciaEntrante = null;
+  const TAMANO_FRAGMENTO_TRANSFERENCIA = 12 * 1024;
+  const MAX_FRAGMENTOS_TRANSFERENCIA = 8192;
+  const MAX_BYTES_TRANSFERENCIA = TAMANO_FRAGMENTO_TRANSFERENCIA * MAX_FRAGMENTOS_TRANSFERENCIA;
 
   function estado(texto, error) {
     const nodo = document.getElementById('estadoVinculacionPeritIA');
@@ -186,8 +189,11 @@
       const id = String(window.crypto?.getRandomValues
         ? window.crypto.getRandomValues(new Uint32Array(1))[0]
         : Math.floor(Math.random() * 0x100000000));
-      const tamano = 12 * 1024;
+      const tamano = TAMANO_FRAGMENTO_TRANSFERENCIA;
       const total = Math.ceil(contenido.length / tamano);
+      if (total < 1 || total > MAX_FRAGMENTOS_TRANSFERENCIA || contenido.byteLength > MAX_BYTES_TRANSFERENCIA) {
+        throw new Error('La transferencia supera el límite seguro de 96 MB. Usá Google Drive para enviar este conjunto sin arriesgar la memoria del dispositivo.');
+      }
       conexion.send('BEGIN|' + id + '|' + total);
       for (let i = 0; i < total; i++) {
         while (conexion.bufferedAmount > 512 * 1024) {
@@ -218,7 +224,12 @@
   function recibirMensaje(evento) {
     if (evento.data instanceof ArrayBuffer) {
       const transferencia = transferenciaEntrante;
-      if (!transferencia || evento.data.byteLength < 8) return;
+      if (!transferencia) return;
+      if (evento.data.byteLength < 9 || evento.data.byteLength > 8 + TAMANO_FRAGMENTO_TRANSFERENCIA) {
+        transferenciaEntrante = null;
+        estado('Se rechazó un fragmento de transferencia con tamaño inválido. No se importó ningún dato.', true);
+        return;
+      }
       const paquete = new Uint8Array(evento.data);
       const vistaPaquete = new DataView(evento.data);
       const id = vistaPaquete.getUint32(0);
@@ -235,8 +246,8 @@
     const tipo = partes[0];
     if (tipo === 'BEGIN') {
       const total = Number(partes[2]);
-      if (!Number.isSafeInteger(total) || total < 0 || total > 100000) {
-        estado('Se rechazó una transferencia con tamaño inválido.', true);
+      if (!Number.isSafeInteger(total) || total < 1 || total > MAX_FRAGMENTOS_TRANSFERENCIA) {
+        estado('Se rechazó una transferencia con tamaño inválido o superior a 96 MB. Usá Google Drive para conjuntos mayores.', true);
         transferenciaEntrante = null;
         return;
       }
