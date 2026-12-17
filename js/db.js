@@ -409,21 +409,37 @@ async function actualizarEstadoAlmacenamientoLocal() {
     const aMB = bytes => (bytes / (1024 * 1024)).toLocaleString('es-AR', {
       maximumFractionDigits: 1
     });
-    const detalleUso = Number.isFinite(bytesUso) && bytesUso >= 0
+    const cuotaValida = Number.isFinite(bytesCuota) && bytesCuota > 0;
+    const usoValido = Number.isFinite(bytesUso) && bytesUso >= 0;
+    const porcentajeUso = usoValido && cuotaValida
+      ? Math.min(100, Math.round((bytesUso / bytesCuota) * 100))
+      : null;
+    const detalleUso = usoValido
       ? 'Uso aproximado: ' + aMB(bytesUso) + ' MB' +
-        (Number.isFinite(bytesCuota) && bytesCuota > 0
-          ? ' de ' + aMB(bytesCuota) + ' MB.'
-          : '.')
+        (cuotaValida ? ' de ' + aMB(bytesCuota) + ' MB.' : '.')
       : 'El navegador no informó el espacio utilizado.';
 
-    indicador.textContent = persistente
-      ? 'Almacenamiento local protegido'
-      : 'Almacenamiento local sin persistencia garantizada';
+    let nivelAlmacenamiento = 'normal';
+    if (porcentajeUso != null && porcentajeUso >= 90) {
+      nivelAlmacenamiento = 'critico';
+      indicador.textContent = 'Espacio local crítico · ' + porcentajeUso + '% utilizado';
+    } else if (porcentajeUso != null && porcentajeUso >= 75) {
+      nivelAlmacenamiento = 'atencion';
+      indicador.textContent = 'Espacio local elevado · ' + porcentajeUso + '% utilizado';
+    } else {
+      indicador.textContent = persistente
+        ? 'Almacenamiento local protegido'
+        : 'Almacenamiento local sin persistencia garantizada';
+    }
     indicador.title = (persistente
       ? 'El navegador confirmó almacenamiento persistente para este sitio. '
       : 'El navegador no concedió almacenamiento persistente; puede aplicar políticas de limpieza. ') +
       detalleUso + ' Los respaldos externos siguen siendo recomendables.';
     indicador.dataset.persistente = persistente ? 'true' : 'false';
+    indicador.dataset.nivel = nivelAlmacenamiento;
+    if (porcentajeUso != null) {
+      indicador.title = (indicador.title || '') + ' Ocupación estimada: ' + porcentajeUso + '%.';
+    }
   } catch (error) {
     indicador.textContent = 'Almacenamiento: estado no confirmado';
     indicador.title = 'No se pudo consultar la protección del almacenamiento local. IndexedDB sigue disponible; revisá el espacio del dispositivo y mantené respaldos.';
