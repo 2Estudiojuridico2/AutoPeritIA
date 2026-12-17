@@ -1579,6 +1579,14 @@
           const contenido = JSON.parse(await respuesta.text());
           const heredados = Array.isArray(contenido) ? contenido : contenido.informes;
           if (!Array.isArray(heredados)) throw new Error('El último respaldo de Drive no contiene una lista válida de pericias.');
+          if (!Array.isArray(contenido) && Object.prototype.hasOwnProperty.call(contenido, 'eliminadas')) {
+            // Si todavía no hay estados por dispositivo, el respaldo integral es
+            // la única fuente compartida: sus tombstones también deben prevalecer.
+            eliminaciones = normalizarEliminaciones([
+              ...eliminaciones,
+              ...normalizarEliminaciones(contenido.eliminadas)
+            ]);
+          }
           remotos.push(...heredados);
         }
       }
