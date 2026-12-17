@@ -480,3 +480,239 @@ textarea:focus {
   .estado-trabajo { grid-template-columns: 1fr; gap: 4px; padding: 8px; }
   .estado-trabajo-item { padding: 5px 4px; }
 }
+
+
+/* =========================================================
+   AUTOPERITIA · Capa visual de trabajo 2026
+   Rediseño de interfaz sin alterar IDs, flujos ni funciones.
+   ========================================================= */
+:root {
+  --bg: #0a1220;
+  --card: #142238;
+  --text: #edf4ff;
+  --muted: #a6b6cc;
+  --accent: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --border: #2b405d;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --surface-raised: #1a2b43;
+  --surface-deep: #0d192b;
+}
+html { scroll-behavior: smooth; }
+body {
+  background:
+    radial-gradient(ellipse at 12% -8%, rgba(14,165,233,.13), transparent 34rem),
+    radial-gradient(ellipse at 92% 0%, rgba(59,130,246,.10), transparent 30rem),
+    var(--bg);
+  color: var(--text);
+}
+.container { max-width: 1880px; }
+header {
+  position: relative;
+  padding: 18px 20px;
+  margin: 0 0 16px;
+  border: 1px solid rgba(125, 160, 199, .22);
+  border-radius: 16px;
+  background: linear-gradient(118deg, rgba(20,34,56,.98), rgba(13,28,47,.94));
+  box-shadow: 0 14px 34px rgba(0,0,0,.18);
+}
+header::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 16px 0 0 16px;
+  background: linear-gradient(180deg, #38bdf8, #2563eb);
+}
+header h1 {
+  color: #f8fbff;
+  font-size: clamp(1.08rem, 1.6vw, 1.42rem);
+  letter-spacing: -.025em;
+  margin-bottom: 5px;
+}
+header > div:first-child > span {
+  display: inline-block;
+  color: #b7c7dc;
+  line-height: 1.5;
+}
+#dbCounter { padding: 6px 10px; border-radius: 8px; background: rgba(7,18,33,.55); }
+.sync-pill {
+  min-height: 32px;
+  padding: 6px 11px;
+  background: rgba(7,18,33,.65);
+  border-color: rgba(125,160,199,.3);
+}
+.tabs {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  gap: 7px;
+  padding: 7px;
+  margin-bottom: 14px;
+  border: 1px solid rgba(125,160,199,.25);
+  border-radius: 13px;
+  background: rgba(10,18,32,.92);
+  box-shadow: 0 8px 24px rgba(0,0,0,.22);
+  backdrop-filter: blur(14px);
+}
+.tab-btn {
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #b8c8dc;
+  background: transparent;
+  font-size: .84rem;
+}
+.tab-btn.active {
+  color: #f8fcff;
+  border-color: rgba(56,189,248,.55);
+  background: linear-gradient(135deg, #087eae, #1d4ed8);
+  box-shadow: 0 5px 14px rgba(14,165,233,.2);
+}
+.tab-btn:hover:not(.active) { background: rgba(148,163,184,.12); color: #fff; }
+.workflow-progress,
+.estado-trabajo {
+  border-color: rgba(125,160,199,.25);
+  background: linear-gradient(115deg, rgba(20,34,56,.96), rgba(13,25,43,.96));
+  box-shadow: 0 7px 20px rgba(0,0,0,.12);
+}
+.workflow-progress { padding: 13px 16px; }
+.workflow-progress-head strong { color: #f1f7ff; }
+.workflow-progress-track { height: 8px; background: #081426; }
+.workflow-progress-track > span { background: linear-gradient(90deg,#38bdf8,#3b82f6); }
+.estado-trabajo { padding: 9px 12px; }
+.estado-trabajo-item { padding: 8px 10px; border-radius: 8px; }
+.estado-trabajo-item + .estado-trabajo-item { border-left: 1px solid rgba(125,160,199,.16); }
+.estado-trabajo-label { text-transform: uppercase; letter-spacing: .065em; font-size: .66rem; }
+.estado-trabajo-item strong { font-size: .82rem; }
+.card {
+  padding: 18px;
+  border: 1px solid rgba(125,160,199,.25);
+  border-radius: 15px;
+  background: linear-gradient(155deg, rgba(23,39,62,.98), rgba(17,31,51,.98));
+  box-shadow: 0 12px 30px rgba(0,0,0,.16);
+}
+.card > h2 {
+  color: #8bdcff;
+  font-size: 1.02rem;
+  letter-spacing: -.012em;
+  padding-bottom: 12px;
+  border-bottom-color: rgba(125,160,199,.22);
+}
+label { color: #b6c7dc; font-size: .8rem; font-weight: 600; letter-spacing: .005em; }
+input, select, textarea {
+  min-height: 39px;
+  border: 1px solid #344b69;
+  border-radius: 8px;
+  background: #0b182a;
+  color: #f1f6fd;
+}
+textarea { min-height: 104px; }
+input::placeholder, textarea::placeholder { color: #71849e; opacity: 1; }
+input:hover, select:hover, textarea:hover { border-color: #547293; }
+input:focus, select:focus, textarea:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56,189,248,.14);
+}
+.sub-tabs {
+  background: rgba(8,20,36,.55);
+  border-color: rgba(125,160,199,.22);
+  padding: 5px;
+}
+.sub-btn {
+  min-height: 38px;
+  background: transparent;
+  border-color: transparent;
+  color: #aebfd4;
+}
+.sub-btn.active {
+  color: #f7fbff;
+  background: #155e91;
+  border-color: rgba(56,189,248,.48);
+}
+.sub-btn:hover:not(.active) { background: rgba(148,163,184,.12); }
+.vehiculo-box, .croquis-toolbar, .croquis-formato-panel {
+  background: linear-gradient(145deg,#10223a,#0e1c30);
+  border-color: #344b69;
+  border-radius: 11px;
+}
+.chip {
+  padding: 6px 11px;
+  background: #10243b;
+  border-color: #36516f;
+  color: #c7d8ec;
+}
+.chip:hover { background: #16456b; border-color: #38bdf8; }
+button {
+  min-height: 39px;
+  border-radius: 8px;
+  font-weight: 650;
+  letter-spacing: .005em;
+}
+.btn-primary {
+  background: linear-gradient(135deg,#0786bb,#2563eb);
+  box-shadow: 0 4px 12px rgba(37,99,235,.16);
+}
+.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg,#0ea5e9,#1d4ed8); }
+.btn-success { background: linear-gradient(135deg,#10b981,#059669); color: #f0fdf4; }
+.btn-warning { background: linear-gradient(135deg,#fbbf24,#d97706); color: #241506; }
+.btn-danger { background: linear-gradient(135deg,#f43f5e,#be123c); }
+.btn-voice { background: #334b69; }
+.btn-group { gap: 9px; }
+.api-bar {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(110deg,#142943,#102138);
+  border-color: rgba(125,160,199,.25);
+}
+.notice-box {
+  background: rgba(14,165,233,.08);
+  border-color: rgba(56,189,248,.28);
+  color: #c7d9ed;
+}
+.paper-sheet-scroll {
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  background: linear-gradient(135deg,#dbe5ef,#cbd5e1);
+}
+.photo-item, .db-item {
+  border-color: #344b69;
+  border-radius: 11px;
+  background: #0e1c30;
+}
+.photo-item { padding: 12px; }
+.photo-item img { border-radius: 7px; }
+.db-item { padding: 14px; }
+.db-info strong { color: #7dd3fc; }
+#mapaBaseCABA { border-radius: 10px; }
+.croquis-canvas-wrap { border-radius: 11px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+#panelDrivePeritIA .drive-status { border-radius: 10px; }
+button:focus-visible, .tab-btn:focus-visible, .sub-btn:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  header { padding: 14px; border-radius: 12px; }
+  .tabs { position: static; border-radius: 11px; }
+  .tab-btn { flex: 1 1 calc(50% - 6px); min-height: 42px; }
+  .estado-trabajo { grid-template-columns: 1fr; }
+  .estado-trabajo-item + .estado-trabajo-item {
+    border-left: 0;
+    border-top: 1px solid rgba(125,160,199,.16);
+  }
+  .card { padding: 13px; border-radius: 12px; }
+  .btn-group button { flex: 1 1 100%; }
+  .paper-sheet-scroll { padding: 7px; }
+}
+@media (max-width: 420px) {
+  .tab-btn { font-size: .78rem; padding: 8px 6px; }
+  .card > h2 { align-items: flex-start; }
+  .api-bar { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
