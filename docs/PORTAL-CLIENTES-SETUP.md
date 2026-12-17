@@ -1,6 +1,6 @@
 # Portal de identidad para clientes
 
-Estado: prototipo funcional de interfaz y flujo cliente; todavía no habilitado para producción.
+Estado: interfaz y flujos de cuenta implementados en la rama de desarrollo; todavía no conectado a Firebase ni habilitado para producción.
 
 Archivo: `clientes.html`
 Rama: `evolucion-integral-multiusuario`
@@ -24,6 +24,16 @@ Rama: `evolucion-integral-multiusuario`
 - El panel no sube fotografías, croquis ni documentos periciales.
 - La paginación evita descargar todas las cuentas/eventos de una vez; los filtros operan sobre las páginas ya cargadas. La lista no se considera exhaustiva hasta recorrer todas las páginas.
 
+## Cómo habilitar a una persona para una prueba controlada
+
+1. La persona se registra en `clientes.html` con nombre, nombre de usuario, correo y contraseña.
+2. Confirma el correo desde el enlace que envía Firebase Authentication.
+3. Completa el perfil. La cuenta queda en estado `pending` y todavía no puede acceder a los datos de trabajo.
+4. El administrador abre el panel **Administración de cuentas**, localiza a la persona por nombre, usuario o correo y pulsa **Aprobar**.
+5. La decisión queda asentada en la bitácora administrativa. Si fuera necesario, el administrador puede suspenderla, rechazarla o devolverla a pendiente.
+
+El panel ya incluye estas acciones, filtros por estado, ficha de usuario, actividad de acceso y bitácora. Para que aparezca, la cuenta del administrador debe tener previamente el documento `/roles/{UID}` con `role: admin` y `active: true`. Ningún usuario puede concederse ese rol desde el navegador.
+
 ## Configuración pendiente
 
 1. En Firebase Console, abrir el proyecto **AutoPeritIA-Clientes** y registrar una aplicación web si todavía no existe.
@@ -34,10 +44,12 @@ Rama: `evolucion-integral-multiusuario`
 
 ## Limitaciones deliberadas
 
-- El ingreso funciona por correo electrónico y contraseña. El acceso por nombre de usuario no se simula en el navegador: requiere un servicio confiable que resuelva el nombre de usuario sin revelar el correo asociado. No está implementado.
+- El ingreso actual funciona por correo electrónico y contraseña. El nombre de usuario ya se registra, se valida y se reserva de forma privada, pero todavía no se acepta como credencial de inicio de sesión. Para habilitarlo sin exponer el correo asociado se necesita un backend de autenticación confiable; no debe resolverse consultando `/usernames` desde el navegador.
+- El archivo `clientes.html` aún contiene valores `COMPLETAR_` en `firebaseConfig`. Hasta incorporar la configuración WEB correcta y autorizar el entorno Firebase, no se pueden registrar ni aprobar cuentas reales.
+- No existe todavía una cuenta administradora efectiva en Firebase por el solo hecho de ser titular del proyecto o repositorio. El rol debe aprovisionarse por un procedimiento administrativo fuera del cliente.
 - El portal no activa Blaze ni utiliza Cloud Functions, Cloud Run, Cloud Storage o servicios con facturación.
 - La UI administrativa no sustituye controles de servidor. Las reglas de Firestore siguen siendo la autoridad de permisos.
-- La interfaz aún no está integrada a la aplicación pericial principal y no altera el entorno privado del administrador.
+- La interfaz aún no está integrada a la aplicación pericial principal y no altera el entorno privado del administrador. La aprobación de una cuenta habilita su espacio de datos aislado; no comparte automáticamente las pericias locales del administrador ni habilita acceso a ellas.
 - La cuenta creada permanece sin acceso a datos de trabajo hasta ser aprobada por el administrador.
 
 ## Pruebas requeridas antes de habilitarlo
