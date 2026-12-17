@@ -23,6 +23,55 @@
   const CLAVE_DISPOSITIVO = 'autoperitia_drive_device_id';
   const CLAVE_ELIMINACIONES = 'autoperitia_drive_eliminaciones';
   const CLAVE_DETECTAR_BORRADOS = 'autoperitia_drive_detectar_borrados';
+  const CLAVE_MODO_SINCRONIZACION = 'autoperitia_drive_sync_mode';
+  const MODOS_SINCRONIZACION = ['manual', 'wifi', 'automatic'];
+
+  function obtenerModoSincronizacion() {
+    try {
+      const modo = localStorage.getItem(CLAVE_MODO_SINCRONIZACION);
+      return MODOS_SINCRONIZACION.includes(modo) ? modo : 'manual';
+    } catch (_) {
+      return 'manual';
+    }
+  }
+
+  function puedeSincronizarAutomaticamente() {
+    const modo = obtenerModoSincronizacion();
+    if (modo === 'automatic') return true;
+    if (modo !== 'wifi') return false;
+    // No inferir Wi-Fi a partir de effectiveType: puede ser una red celular.
+    // Si el navegador no informa el tipo de conexión, se mantiene el modo manual.
+    return String(navigator.connection?.type || '').toLowerCase() === 'wifi';
+  }
+
+  function configurarModoSincronizacion(modo) {
+    if (!MODOS_SINCRONIZACION.includes(modo)) modo = 'manual';
+    try {
+      localStorage.setItem(CLAVE_MODO_SINCRONIZACION, modo);
+    } catch (error) {
+      mostrarEstado('No se pudo guardar la preferencia de sincronización. Se mantiene el modo manual.', true);
+      modo = 'manual';
+    }
+    const selector = document.getElementById('modoSincronizacionDrivePeritIA');
+    if (selector) selector.value = modo;
+    if (modo === 'manual') {
+      clearInterval(temporizadorSync);
+      clearTimeout(temporizadorDebounce);
+      mostrarEstado('Drive conectado: sincronización manual. La base local sigue funcionando sin depender de la nube.');
+      return;
+    }
+    iniciarSincronizacionAutomatica();
+    if (puedeSincronizarAutomaticamente() && token && Date.now() < tokenExpira - 60000) {
+      programarSincronizacionAutomatica();
+      mostrarEstado(modo === 'wifi'
+        ? 'Sincronización automática habilitada solo cuando el navegador confirma Wi-Fi.'
+        : 'Sincronización automática habilitada. Podés seguir trabajando localmente.');
+    } else if (modo === 'wifi') {
+      mostrarEstado('Modo Wi-Fi habilitado. La sincronización esperará a que el navegador informe una conexión Wi-Fi.');
+    } else {
+      mostrarEstado('Sincronización automática habilitada. Se ejecutará cuando Drive esté conectado.');
+    }
+  }
 
   const MAX_EVENTOS_DIAGNOSTICO = 120;
   let diagnosticoActivo = false;
@@ -1261,10 +1310,10 @@
   }
 
   function programarSincronizacionAutomatica() {
-    if (!token || Date.now() >= tokenExpira - 60000) return;
+    if (!puedeSincronizarAutomaticamente() || !token || Date.now() >= tokenExpira - 60000) return;
     clearTimeout(temporizadorDebounce);
     temporizadorDebounce = setTimeout(() => {
-      if (!respaldoEnCurso) sincronizarConDrive(true);
+      if (puedeSincronizarAutomaticamente() && !respaldoEnCurso) sincronizarConDrive(true);
     }, 1200);
   }
 
@@ -1282,8 +1331,10 @@
 
   function iniciarSincronizacionAutomatica() {
     clearInterval(temporizadorSync);
+    if (obtenerModoSincronizacion() === 'manual') return;
     temporizadorSync = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !token || respaldoEnCurso) return;
+      if (document.visibilityState !== 'visible' || !token || respaldoEnCurso ||
+          !puedeSincronizarAutomaticamente()) return;
       if (Date.now() >= tokenExpira - 10 * 60 * 1000) solicitarRenovacionToken();
       if (Date.now() < tokenExpira - 60000) sincronizarConDrive(true);
     }, 60000);
@@ -1938,11 +1989,19 @@
     try {
       mostrarEstado('Solicitando autorización de Google…');
       await medirEtapaDrive('Autorización OAuth de Google', obtenerToken);
-      mostrarEstado('Google Drive conectado. Se activará la sincronización automática con los dispositivos vinculados.');
       await medirEtapaDrive('Consultar respaldos existentes', () => listarRespaldos());
-      iniciarSincronizacionAutomatica();
-      mostrarEstado('Google Drive vinculado. Sincronizando los dispositivos vinculados…');
-      await medirEtapaDrive('Sincronizar dispositivos vinculados', () => sincronizarConDrive(true));
+      const modo = obtenerModoSincronizacion();
+      if (modo === 'manual') {
+        mostrarEstado('Google Drive conectado. La sincronización está en modo manual; la base local no depende de la nube.');
+      } else {
+        iniciarSincronizacionAutomatica();
+        if (puedeSincronizarAutomaticamente()) {
+          mostrarEstado('Google Drive conectado. Iniciando sincronización según la modalidad elegida…');
+          await medirEtapaDrive('Sincronizar dispositivos vinculados', () => sincronizarConDrive(true));
+        } else {
+          mostrarEstado('Google Drive conectado. La sincronización esperará a que el navegador confirme Wi-Fi.');
+        }
+      }
     } catch (error) {
       registrarEventoDiagnostico('Proceso de conexión', 'ERROR', error?.message || 'Error desconocido');
       mostrarEstado(error.message || 'No se pudo conectar Google Drive.', true);
@@ -1971,6 +2030,16 @@
           <button type="button" class="btn-primary" id="btnConectarDrivePeritIA">Conectar Google Drive</button>
         </div>
       </details>
+
+      <div style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:8px;">
+        <label for="modoSincronizacionDrivePeritIA">Modalidad de sincronización entre dispositivos</label>
+        <select id="modoSincronizacionDrivePeritIA" style="width:100%;margin:4px 0 6px;">
+          <option value="manual">Manual — solo cuando yo lo solicite (recomendado)</option>
+          <option value="wifi">Automática solo con Wi-Fi (si el navegador informa el tipo de red)</option>
+          <option value="automatic">Automática con cualquier conexión</option>
+        </select>
+        <small style="color:var(--muted);">Guardar y editar siempre es local. Esta preferencia solo controla cuándo se sincroniza con Google Drive. Crear un respaldo o sincronizar manualmente sigue disponible en cualquier momento.</small>
+      </div>
 
       <details class="sync-accordion" name="autoperitia-sync-options">
         <summary>2. Crear un respaldo nuevo en la nube</summary>
@@ -2009,6 +2078,9 @@
     `;
     panelAnterior.insertAdjacentElement('afterend', panel);
     document.getElementById('driveClientIdPeritIA').value = localStorage.getItem(CLAVE_CLIENTE) || '';
+    const selectorModo = document.getElementById('modoSincronizacionDrivePeritIA');
+    selectorModo.value = obtenerModoSincronizacion();
+    selectorModo.addEventListener('change', () => configurarModoSincronizacion(selectorModo.value));
     document.getElementById('btnConectarDrivePeritIA').addEventListener('click', conectarDrive);
     document.getElementById('btnCopiarDiagnosticoDrivePeritIA').addEventListener('click', copiarDiagnosticoDrive);
     document.getElementById('btnSubirDrivePeritIA').addEventListener('click', subirRespaldo);
