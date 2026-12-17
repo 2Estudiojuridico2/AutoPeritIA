@@ -219,6 +219,22 @@ test('la transferencia WebRTC no queda bloqueada si el búfer se vacía antes de
   };
   await sandbox.__esperarBuffer(normal);
   assert.equal(bufferNormal, 100 * 1024);
+
+  const listeners = new Map();
+  const cerrando = {
+    readyState: 'open',
+    onbufferedamountlow: null,
+    bufferedAmount: 600 * 1024,
+    addEventListener(tipo, callback) { listeners.set(tipo, callback); },
+    removeEventListener(tipo) { listeners.delete(tipo); },
+    set bufferedAmountLowThreshold(valor) { this.umbral = valor; }
+  };
+  const esperaInterrumpida = sandbox.__esperarBuffer(cerrando);
+  assert.ok(listeners.has('close'), 'Debe escuchar el cierre del canal mientras espera el drenaje.');
+  cerrando.readyState = 'closed';
+  listeners.get('close')();
+  await assert.rejects(esperaInterrumpida, /interrumpió durante la transferencia/i);
+  assert.equal(listeners.size, 0, 'Los listeners temporales deben retirarse al interrumpirse.');
 });
 
 test('la sincronización por endpoint falla de forma segura ante errores de lectura o escritura remota', () => {
