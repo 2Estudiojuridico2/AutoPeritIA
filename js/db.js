@@ -817,29 +817,16 @@ async function guardarEnBD(silencioso = false) {
   let duplicadoCOP = null;
 
   try {
-    const tx = db.transaction(["informes"], "readwrite");
+    const resultadoGuardado = await window.AutoPeritIAAdjuntosLocales.guardarRegistroAtomico(
+      db,
+      registro,
+      existentes => {
+        if (claveUnicidadCOP) duplicadoCOP = buscarDuplicadoCOP(registro, existentes);
+        return !duplicadoCOP;
+      }
+    );
 
-    const guardado = await new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(!duplicadoCOP);
-      tx.onerror = () => reject(tx.error || new Error('Error durante la transacción de guardado.'));
-      tx.onabort = () => reject(tx.error || new Error('La transacción de guardado fue cancelada.'));
-
-      const store = tx.objectStore("informes");
-      const consulta = store.getAll();
-      consulta.onsuccess = () => {
-        const existentes = consulta.result || [];
-        if (claveUnicidadCOP) {
-          duplicadoCOP = buscarDuplicadoCOP(registro, existentes);
-        }
-        if (!duplicadoCOP) store.put(registro);
-      };
-      consulta.onerror = () => {
-        try { tx.abort(); } catch (_) {}
-        reject(consulta.error || new Error('No se pudieron comprobar los expedientes existentes.'));
-      };
-    });
-
-    if (!guardado) {
+    if (!resultadoGuardado.guardado) {
       if (!silencioso) {
         alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, año y período de numeración, aunque tenga otro sumario. Abrí el expediente existente para continuar, en lugar de crear un COP duplicado.');
       }
