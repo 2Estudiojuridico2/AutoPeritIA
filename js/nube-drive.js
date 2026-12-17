@@ -1583,6 +1583,9 @@
       if (!silencioso) mostrarEstado('Consultando los dispositivos vinculados y preparando la fusión segura…');
       const carpetaId = await buscarOCrearCarpeta();
       const registrosLocales = await obtenerRegistrosLocales();
+      if (registrosLocales.some(registro => Number(registro?.versionAlmacenamientoAdjuntos) === 1)) {
+        throw new Error('La fusión de sincronización todavía no admite registros con adjuntos Blob. No se modificó la base local ni el estado remoto. El respaldo integral sí puede reconstruir los anexos.');
+      }
       const dispositivoId = obtenerIdDispositivo();
       const archivosEstado = await listarEstadosDispositivos(carpetaId);
       const estados = [];
