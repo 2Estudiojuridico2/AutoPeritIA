@@ -8,10 +8,12 @@ Este documento registra las verificaciones que no pueden certificarse únicament
 
 ## Estado de las pruebas automatizadas
 
-- Contratos y pruebas dinámicas de aplicación: 22/22 aprobadas en el último workflow registrado.
-- Reglas Firestore con emulador: 20/20 aprobadas.
-- Auditoría de dependencias: completada sin vulnerabilidades altas o críticas en el workflow verificado.
-- Integridad SHA-256, validación de importación, conflictos, rollback y recepción WebRTC: cubiertos con fixtures y dependencias simuladas.
+- Contratos y pruebas dinámicas de aplicación: 27/27 aprobadas en el workflow del commit `62cc560`.
+- Reglas Firestore con emulador: 20/20 aprobadas en el último workflow completado; el workflow del commit `62cc560` vuelve a ejecutarlas.
+- Auditoría de dependencias: sin vulnerabilidades altas o críticas en el último workflow completado; la ejecución más reciente vuelve a verificarla.
+- Cobertura automatizada: integridad SHA-256, validación de cantidad de registros de estados Drive, caché por huella, hidratación de fotografías originales y croquis, conflictos, rollback, tombstones y recepción WebRTC.
+- La transferencia WebRTC incluye una prueba de carrera de drenaje del búfer; la restauración documental verifica manifiesto, tamaño y huella de cada anexo.
+- Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
 - Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
 
 ## Pruebas manuales obligatorias antes de considerar estable la sincronización
