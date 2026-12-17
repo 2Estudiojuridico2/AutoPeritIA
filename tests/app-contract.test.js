@@ -372,8 +372,10 @@ test('toda importacion consulta y respeta tombstones dentro de la transaccion In
   const inicio = source.indexOf('function importarBackupJSON(event)');
   assert.ok(inicio >= 0, 'No se pudo localizar el importador.');
   const importar = source.slice(inicio);
-  assert.ok(importar.includes('db.transaction(["informes", "eliminaciones"], "readwrite")'),
+  assert.ok(importar.includes('db.transaction(["informes", "eliminaciones", "adjuntos"], "readwrite")'),
     'Toda importación debe consultar ambas tablas dentro de una única transacción.');
+  assert.ok(importar.includes('eliminarAdjuntosEnTransaccion(tx, registro.id)') && importar.includes('eliminarAdjuntosEnTransaccion(tx, mismoRegistro.id)'),
+    'La restauración debe retirar adjuntos antiguos al eliminar o reemplazar una pericia.');
   assert.ok(importar.includes('const reqEliminaciones = tx.objectStore("eliminaciones").getAll()'),
     'La lectura de eliminaciones no debe depender de que sea una transferencia entre dispositivos.');
   assert.ok(importar.includes('eliminacionesLocales === null'),
