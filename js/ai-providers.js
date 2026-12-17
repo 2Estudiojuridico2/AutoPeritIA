@@ -5,7 +5,7 @@
       label: 'Google Gemini',
       models: [
         { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash · estable' },
-        { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro · vista previa' },
+        { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash · equilibrado' },
         { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite · económico' }
       ],
       placeholder: 'API Key de Google AI Studio'
@@ -14,14 +14,15 @@
       label: 'OpenAI · ChatGPT',
       models: [
         { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra · razonamiento' },
-        { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra · equilibrado' },
-        { value: 'gpt-5.4-mini', label: 'GPT-5.4 mini · rápido' }
+        { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol · equilibrado' },
+        { value: 'gpt-6-luna', label: 'GPT-6 Luna · rápido' }
       ],
       placeholder: 'API Key de OpenAI'
     },
     anthropic: {
       label: 'Anthropic · Claude',
       models: [
+        { value: 'claude-fable-5-2', label: 'Claude Fable 5.2 · razonamiento' },
         { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 · equilibrado' },
         { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 · avanzado' },
         { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 · rápido' }
