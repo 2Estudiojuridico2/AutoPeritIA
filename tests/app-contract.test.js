@@ -128,8 +128,8 @@ test('los estados Drive rechazan cantidades incompletas y preservan compatibilid
 
 test('la sincronización prepara documentos una sola vez antes de publicar referencias compactas', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
-  const inicioSync = source.indexOf('async function sincronizarConDrive(');
-  const finSync = source.indexOf('async function conectarDrive(', inicioSync);
+  const inicioSync = source.indexOf('async function ejecutarSincronizacionDrive(');
+  const finSync = source.indexOf('async function sincronizarConDrive(', inicioSync);
   assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
   const sincronizacion = source.slice(inicioSync, finSync);
   assert.match(sincronizacion, /registrosLocales\.some\(registro => Number\(registro\?\.versionAlmacenamientoAdjuntos\) === 1\)/, 'La fusión Drive debe bloquearse hasta coordinar la escritura de adjuntos Blob.');
