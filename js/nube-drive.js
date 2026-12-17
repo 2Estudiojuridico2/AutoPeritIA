@@ -849,9 +849,11 @@
       if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
-      const fecha = String(registro.fechaInformeInput || '');
-      const anio = fecha.match(/^\d{4}/)?.[0] ||
-        String(registro.fechaGuardado || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || 'Sin-anio';
+      // La organización documental sigue el año de numeración del COP;
+      // la fecha del hecho no debe desplazar una pericia a otra carpeta anual.
+      const anio = typeof obtenerAnioNumeracionCOP === 'function'
+        ? obtenerAnioNumeracionCOP(registro)
+        : String(registro.anioNumeracionCOP || 'Sin-anio');
       const nombreCaso = [cop, sumario, anio].join('_').slice(0, 150);
       const etiqueta = 'Pericia ' + nombreCaso + ' [ID ' + String(registro.id) + ']';
       const carpetaCasoId = await medirEtapaDrive(etiqueta + ': localizar carpeta', () =>
