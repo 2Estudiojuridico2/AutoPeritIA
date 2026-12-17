@@ -98,7 +98,7 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   assert.ok(inicioCompactos >= 0 && finCompactos > inicioCompactos,
     'No se pudo localizar la preparación de estados compactos.');
   const compactos = source.slice(inicioCompactos, finCompactos);
-  assert.ok(compactos.includes('await archivarPericiasEnDrive(faltantes, carpetaId)'),
+  assert.ok(compactos.includes('await archivarPericiasEnDrive(faltantes, carpetaId, huellasFaltantes)'),
     'Los documentos faltantes deben archivarse antes de crear referencias compactas.');
 
   const finPublicacion = source.indexOf('function programarSincronizacionAutomatica(', finCompactos);
