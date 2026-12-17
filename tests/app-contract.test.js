@@ -1068,3 +1068,29 @@ test('la base local solicita persistencia del navegador e informa uso y cuota si
   assert.match(source, /QuotaExceededError/,
     'El guardado debe seguir informando cuando se agota la cuota local.');
 });
+
+
+test('Google Drive ofrece sincronización manual por defecto y modos automáticos explícitos', () => {
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const html = fs.readFileSync('index.html', 'utf8');
+
+  assert.match(drive, /const MODOS_SINCRONIZACION = \['manual', 'wifi', 'automatic'\]/);
+  assert.match(drive, /return MODOS_SINCRONIZACION\.includes\(modo\) \? modo : 'manual'/,
+    'Una instalación sin preferencia debe permanecer en modo manual.');
+  assert.match(drive, /modo === 'automatic'\) return true/);
+  assert.match(drive, /navigator\.connection\?\.type[^\n]*=== 'wifi'/,
+    'El modo Wi-Fi no debe inferirse de la velocidad de red.');
+  assert.match(drive, /if \(!puedeSincronizarAutomaticamente\(\) \|\| !token/,
+    'Los cambios locales no deben programar sincronización si el modo no la permite.');
+  assert.match(drive, /if \(obtenerModoSincronizacion\(\) === 'manual'\) return/,
+    'El temporizador periódico debe quedar desactivado en modo manual.');
+  assert.match(drive, /if \(modo === 'manual'\)[\s\S]*?clearInterval\(temporizadorSync\)/,
+    'Cambiar a manual debe detener el temporizador.');
+  assert.match(drive, /id="modoSincronizacionDrivePeritIA"/);
+  assert.match(drive, /value="manual"/);
+  assert.match(drive, /value="wifi"/);
+  assert.match(drive, /value="automatic"/);
+  assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
+    'La sincronización manual debe seguir disponible independientemente de la preferencia.');
+  assert.match(html, /nube-drive\.js\?v=20261217-modos-sync-local-first-v1/);
+});
