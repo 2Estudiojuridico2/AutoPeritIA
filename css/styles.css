@@ -429,3 +429,54 @@ textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   .sync-accordion > summary::before { transition: none; }
 }
+
+
+/* Estado operativo persistente: conectividad, fotografías y guardado local. */
+.estado-trabajo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.68);
+}
+.estado-trabajo-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 8px;
+}
+.estado-trabajo-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.estado-trabajo-label {
+  color: var(--muted);
+  font-size: .72rem;
+  line-height: 1.2;
+}
+.estado-trabajo-item strong {
+  color: var(--text);
+  font-size: .8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.estado-trabajo-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.estado-trabajo-dot.is-ok { background: var(--success); }
+.estado-trabajo-dot.is-warn { background: var(--warning); }
+.estado-trabajo-dot.is-error { background: var(--danger); }
+@media (max-width: 720px) {
+  .estado-trabajo { grid-template-columns: 1fr; gap: 4px; padding: 8px; }
+  .estado-trabajo-item { padding: 5px 4px; }
+}
