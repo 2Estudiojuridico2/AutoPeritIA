@@ -167,6 +167,9 @@ test('la sincronización por endpoint falla de forma segura ante errores de lect
     'Una respuesta remota sin una lista de registros válida debe rechazarse.');
   assert.ok(sync.includes('if (!postResp.ok)'),
     'Un rechazo HTTP de escritura remota no debe anunciar sincronización exitosa.');
+  assert.ok(sync.includes('const claveNatural = obtenerClaveIdentidadPericia(rem)') &&
+    sync.includes('const mismaClaveNatural = claveNatural && Array.from(mapaFusion.values()).find'),
+    'La sincronización heredada también debe detectar COP/sumario/año/período duplicados con identidades técnicas distintas.');
   assert.ok(sync.indexOf('await new Promise((resolve, reject) => {\n      txW.oncomplete') <
     sync.indexOf('const postResp = await fetch'),
     'La fusión local debe confirmarse antes de enviar el estado al servidor.');
