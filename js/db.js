@@ -1262,21 +1262,21 @@ async function exportarPericiaIndividual(id) {
     }
 
     const tx = db.transaction(["informes"], "readonly");
-    const registro = await new Promise((resolve, reject) => {
+    const registroLeido = await new Promise((resolve, reject) => {
       const req = tx.objectStore("informes").get(id);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error || new Error('No se pudo leer la pericia seleccionada.'));
     });
 
-    if (!registro) {
+    if (!registroLeido) {
       alert('No se encontró la pericia seleccionada en la base local.');
       return;
     }
+    const registro = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, registroLeido);
 
     // La huella se calcula sobre el contenido completo de una sola pericia.
     // No se incorpora a IndexedDB: pertenece únicamente al archivo exportado.
-    const registroCompleto = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, registro);
-    const registroExportado = { ...registroCompleto };
+    const registroExportado = { ...registro };
     delete registroExportado._integridad;
     registroExportado.identidadRegistro = registroExportado.identidadRegistro ||
       obtenerIdentidadLegadaPericia(registroExportado) || '';
