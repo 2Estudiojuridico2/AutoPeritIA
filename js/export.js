@@ -590,6 +590,8 @@ function renderizarGaleria() {
     `;
     galeria.appendChild(div);
   });
+  // Mantiene el resumen superior actualizado también al recuperar una pericia guardada.
+  actualizarEstadoColaFotos();
 }
 
 function actualizarSectorTomaFoto(idx, val) {
