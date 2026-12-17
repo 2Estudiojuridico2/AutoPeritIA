@@ -743,7 +743,7 @@ test('sincronización y respaldos comparten un bloqueo exclusivo entre pestañas
   };
   vm.runInNewContext(
     source.slice(inicio, fin) +
-      '\\nglobalThis.__bloquear = ejecutarOperacionDriveExclusiva;',
+      '\nglobalThis.__bloquear = ejecutarOperacionDriveExclusiva;',
     sandbox
   );
 
