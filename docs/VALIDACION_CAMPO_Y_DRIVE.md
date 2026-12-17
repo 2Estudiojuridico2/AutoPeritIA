@@ -8,12 +8,12 @@ Este documento registra las verificaciones que no pueden certificarse únicament
 
 ## Estado de las pruebas automatizadas
 
-- Contratos y pruebas dinámicas de aplicación: **39/39 aprobadas** en el workflow del commit `7b8f01b` (incluye modos local-first, protección de adjuntos, conversión Blob/SHA-256, lectura hidratada y controles de sincronización).
+- Contratos y pruebas dinámicas de aplicación: **39/39 aprobadas** en el workflow del commit `1d7d862` (incluye guardado Blob atómico, caché de autoguardado, hidratación, exportación, transferencia y controles de sincronización).
 - Reglas Firestore con emulador: **24/24 aprobadas** en el workflow del commit `7b8f01b`.
 - Auditoría de dependencias: **0 vulnerabilidades** detectadas en el mismo workflow.
 - Cobertura automatizada: integridad SHA-256, validación de cantidad de registros de estados Drive, caché por huella, hidratación de fotografías originales y croquis, conflictos, rollback, tombstones y recepción WebRTC.
 - La transferencia WebRTC incluye una prueba de carrera de drenaje del búfer; la restauración documental verifica manifiesto, tamaño y huella de cada anexo.
-- La capa Blob ya hidrata al abrir, exportar, respaldar y transferir, y elimina adjuntos con su pericia/tombstone. El guardado de nuevas pericias sigue en Data URL; las fusiones Drive y el endpoint bloquean registros Blob hasta completar su integración.
+- La capa Blob ya guarda localmente nuevas pericias y las que se vuelven a guardar; los registros históricos se migran de forma progresiva al volver a guardarse. La apertura, exportación, respaldo y transferencia hidratan adjuntos, y la eliminación limpia informe, adjuntos y tombstone. La fusión de sincronización Drive y el endpoint heredado siguen bloqueados para registros Blob hasta completar su integración; el respaldo integral Drive sí está adaptado.
 - El portal de usuarios incluye aprobación/suspensión administrativa y acceso por correo o nombre de usuario. La Cloud Function de nombre de usuario está preparada pero no desplegada; Firebase sigue sin configuración real y el portal no está integrado a la app principal.
 - Estas pruebas no equivalen a una ejecución real en Chrome móvil, IndexedDB de producción, dos dispositivos físicos ni Google Drive.
 
