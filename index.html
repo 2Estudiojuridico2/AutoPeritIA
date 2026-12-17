@@ -43,6 +43,37 @@
   </div>
 
 <section class="workflow-progress" aria-label="Progreso de la pericia"><div class="workflow-progress-head"><strong id="workflowStepTitle">Etapa 1 de 6 · Informe Técnico</strong><span id="workflowStepHint">Completá los datos y el relevamiento</span></div><div class="workflow-progress-track"><span id="workflowProgressBar" style="width:16.6667%"></span></div></section>
+<section class="estado-trabajo" aria-label="Estado operativo de AutoPeritIA">
+  <div class="estado-trabajo-item">
+    <span class="estado-trabajo-dot" id="estadoConexionDot" aria-hidden="true"></span>
+    <div><span class="estado-trabajo-label">Conectividad</span><strong id="estadoConexionTrabajo" aria-live="polite">Comprobando conexión…</strong></div>
+  </div>
+  <div class="estado-trabajo-item">
+    <span class="estado-trabajo-dot" id="estadoFotosDot" aria-hidden="true"></span>
+    <div><span class="estado-trabajo-label">Fotografías</span><strong id="estadoFotosTrabajo" aria-live="polite">Preparando…</strong></div>
+  </div>
+  <div class="estado-trabajo-item">
+    <span class="estado-trabajo-dot" id="estadoGuardadoDot" aria-hidden="true"></span>
+    <div><span class="estado-trabajo-label">Guardado local</span><strong id="estadoGuardadoTrabajo" aria-live="polite">Autoguardado disponible</strong></div>
+  </div>
+</section>
+<script>
+(function () {
+  const texto = document.getElementById('estadoConexionTrabajo');
+  const punto = document.getElementById('estadoConexionDot');
+  if (!texto || !punto) return;
+  const actualizar = () => {
+    const conectado = navigator.onLine;
+    texto.textContent = conectado
+      ? 'Red disponible · datos locales protegidos'
+      : 'Sin conexión · modo local disponible';
+    punto.className = 'estado-trabajo-dot ' + (conectado ? 'is-ok' : 'is-warn');
+  };
+  window.addEventListener('online', actualizar);
+  window.addEventListener('offline', actualizar);
+  actualizar();
+})();
+</script>
 
   <div class="notice-box" role="note" style="margin:8px 0; font-size:0.82rem;">Accesos rápidos de pestañas: <strong>Ctrl + Alt + I</strong> Informe · <strong>Ctrl + Alt + F</strong> Fotos · <strong>Ctrl + Alt + C</strong> Croquis · <strong>Ctrl + Alt + E</strong> Elevación · <strong>Ctrl + Alt + T</strong> Textos · <strong>Ctrl + Alt + B</strong> Base / Sync. (Fuera de campos de escritura).</div>
 
