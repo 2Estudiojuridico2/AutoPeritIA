@@ -300,6 +300,48 @@
     });
   }
 
+  async function obtenerInstantaneaLocalDrive() {
+    if (!db) throw new Error('La base local todavía se está inicializando.');
+    const tx = db.transaction(['informes', 'eliminaciones'], 'readonly');
+    const instantanea = { informes: null, eliminaciones: null };
+    await new Promise((resolve, reject) => {
+      const reqInformes = tx.objectStore('informes').getAll();
+      const reqEliminaciones = tx.objectStore('eliminaciones').getAll();
+      reqInformes.onsuccess = () => { instantanea.informes = reqInformes.result || []; };
+      reqEliminaciones.onsuccess = () => { instantanea.eliminaciones = reqEliminaciones.result || []; };
+      reqInformes.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(reqInformes.error || new Error('No se pudieron leer las pericias para el respaldo.'));
+      };
+      reqEliminaciones.onerror = () => {
+        try { tx.abort(); } catch (_) {}
+        reject(reqEliminaciones.error || new Error('No se pudieron leer las eliminaciones para el respaldo.'));
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura atómica de la base local.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura atómica de la base local.'));
+    });
+
+    let textoLegado = null;
+    try {
+      textoLegado = localStorage.getItem(CLAVE_ELIMINACIONES);
+    } catch (_) {
+      throw new Error('No se pudo consultar el registro histórico de eliminaciones. Se canceló el respaldo para evitar una copia incompleta.');
+    }
+    let eliminacionesLegadas = [];
+    if (textoLegado) {
+      try {
+        eliminacionesLegadas = normalizarEliminaciones(JSON.parse(textoLegado));
+      } catch (error) {
+        throw new Error('El registro histórico de eliminaciones está dañado. Se canceló el respaldo para evitar una copia incompleta. ' + (error?.message || ''));
+      }
+    }
+    return {
+      registros: instantanea.informes,
+      eliminadas: normalizarEliminaciones([...instantanea.eliminaciones, ...eliminacionesLegadas])
+    };
+  }
+
   function obtenerIdDispositivo() {
     let id = localStorage.getItem(CLAVE_DISPOSITIVO);
     if (!id) {
@@ -1241,7 +1283,11 @@
     try {
       mostrarEstado('Verificando acceso a Google Drive…');
       const carpetaId = await medirEtapaDrive('Buscar o crear carpeta principal autoperitia', buscarOCrearCarpeta);
-      const registros = await medirEtapaDrive('Leer pericias de la base local', obtenerRegistrosLocales);
+      const instantaneaLocal = await medirEtapaDrive(
+        'Leer pericias y eliminaciones en una única instantánea local',
+        obtenerInstantaneaLocalDrive
+      );
+      const registros = instantaneaLocal.registros;
       if (!registros.length) throw new Error('La base local no contiene pericias para respaldar.');
       const registrosSellados = [];
       for (const registroOriginal of registros) {
@@ -1260,10 +1306,7 @@
         };
         registrosSellados.push(registro);
       }
-      const eliminadas = await medirEtapaDrive(
-        'Leer marcas de eliminación para el respaldo integral',
-        leerEliminacionesLocales
-      );
+      const eliminadas = instantaneaLocal.eliminadas;
       const contenido = JSON.stringify({
         aplicacion: 'AutoPeritIA',
         versionRespaldo: 1,
