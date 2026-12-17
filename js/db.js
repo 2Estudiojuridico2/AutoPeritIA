@@ -520,7 +520,7 @@ async function sincronizarAhora(silencioso = false) {
     if (!silencioso) alert('Sincronización completada. Los conflictos de identidad se conservaron como copias separadas para revisión.');
   } catch (e) {
     console.error('Error de sincronización:', e);
-    if (!silencioso) alert('No se pudo completar la sincronización. Los datos locales se conservaron; revisá la conexión y volvé a intentar.');
+    if (!silencioso) alert('No se pudo completar la sincronización. ' + (e?.message || 'Error desconocido.') + ' Los datos locales se conservaron; revisá la conexión y volvé a intentar.');
   }
 }
 
