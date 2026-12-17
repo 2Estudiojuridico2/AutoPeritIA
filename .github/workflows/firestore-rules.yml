@@ -37,7 +37,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Generar lockfile reproducible
         run: npm install --package-lock-only
       - name: Guardar lockfile en la rama de desarrollo
@@ -64,7 +64,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Configurar Java para Firestore Emulator
         uses: actions/setup-java@v4
         with:
