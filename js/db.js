@@ -1443,13 +1443,16 @@ function importarBackupJSON(event) {
         consultasCompletas = true;
         try {
           let datosAImportar = datos;
-          if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
-            throw new Error('No está disponible el validador de eliminaciones. No se aplicaron cambios.');
-          }
-          const tombstones = window.autoperitiaNormalizarEliminaciones([
+          const marcasEntrada = [
             ...(eliminacionesLocales || []),
             ...(esTransferenciaDispositivos ? eliminacionesTransferidas : [])
-          ]);
+          ];
+          let tombstones = [];
+          if (typeof window.autoperitiaNormalizarEliminaciones === 'function') {
+            tombstones = window.autoperitiaNormalizarEliminaciones(marcasEntrada);
+          } else if (marcasEntrada.length || esTransferenciaDispositivos) {
+            throw new Error('No está disponible el validador de eliminaciones. No se aplicaron cambios.');
+          }
           const identidadesEliminadas = new Set(tombstones.map(item => item.identidadRegistro));
           if (esTransferenciaDispositivos) {
             const identidadAbierta = String(identidadPericiaActual || '').trim();
