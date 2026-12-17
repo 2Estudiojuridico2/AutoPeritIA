@@ -530,11 +530,20 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   const eliminaciones = [];
   const alertas = [];
 
+  let txActual = null;
+  let solicitudesPendientes = 0;
   const solicitud = resultado => {
     const req = { result: resultado };
     Object.defineProperty(req, 'onsuccess', {
       set(callback) {
-        queueMicrotask(() => callback({ target: { result: resultado } }));
+        solicitudesPendientes++;
+        queueMicrotask(() => {
+          callback({ target: { result: resultado } });
+          solicitudesPendientes--;
+          if (solicitudesPendientes === 0 && txActual && !txActual.abortada) {
+            queueMicrotask(() => txActual.oncomplete && txActual.oncomplete());
+          }
+        });
       }
     });
     return req;
@@ -556,17 +565,18 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   };
   const baseDatos = {
     transaction() {
+      solicitudesPendientes = 0;
       const tx = {
+        abortada: false,
         objectStore(nombre) {
           return nombre === 'informes' ? storeInformes : storeEliminaciones;
         },
         abort() {
+          tx.abortada = true;
           queueMicrotask(() => tx.onabort && tx.onabort());
         }
       };
-      queueMicrotask(() => {
-        if (!tx._aborto && tx.oncomplete) tx.oncomplete();
-      });
+      txActual = tx;
       return tx;
     }
   };
