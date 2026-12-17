@@ -1064,7 +1064,7 @@ function eliminarDeBD(id) {
   }
 
   if (!confirm('¿Eliminar este informe?')) return;
-  const tx = db.transaction(["informes", "eliminaciones"], "readwrite");
+  const tx = db.transaction(["informes", "eliminaciones", "adjuntos"], "readwrite");
   const store = tx.objectStore("informes");
   const storeEliminaciones = tx.objectStore("eliminaciones");
   let registroEliminado = null;
@@ -1090,6 +1090,7 @@ function eliminarDeBD(id) {
       identidadRegistro: identidad,
       eliminadoEn: Date.now()
     });
+    window.AutoPeritIAAdjuntosLocales.eliminarAdjuntosEnTransaccion(tx, id);
     store.delete(id);
   };
   consulta.onerror = () => {
