@@ -625,4 +625,11 @@ test('el portal aísla sesiones consecutivas y descarta respuestas asíncronas o
   assert.match(html, /await loadAccountPlan\(user\.uid,stateVersion\)/);
   assert.match(html, /stateVersion !== authStateVersion \|\| currentUser\?\.uid !== uid/);
   assert.match(html, /currentProfile = null;\s*adminActive = false;/);
+  assert.match(html, /const previousUid = currentUser\?\.uid \|\| null/);
+  assert.match(html, /if \(previousUid && previousUid !== \(user\?\.uid \|\| null\)\)/);
+  assert.match(html, /\$\('profileName'\)\.value = ''/);
+  assert.match(html, /const profileUser = currentUser/);
+  assert.match(html, /auth\.currentUser\?\.uid !== profileUser\.uid/);
+  assert.match(html, /batch\.set\(doc\(db,'users',profileUser\.uid\),profile\)/);
+
 });
