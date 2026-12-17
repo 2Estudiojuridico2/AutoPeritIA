@@ -125,21 +125,41 @@
 
   async function esperarBufferDisponible(conexion) {
     while (conexion.bufferedAmount > 512 * 1024) {
-      await new Promise(resolve => {
+      if (conexion.readyState && conexion.readyState !== 'open') {
+        throw new Error('La conexión entre dispositivos se cerró durante la transferencia. Los datos locales permanecen intactos.');
+      }
+      await new Promise((resolve, reject) => {
         const anterior = conexion.onbufferedamountlow;
         let completado = false;
+        const limpiar = () => {
+          if (conexion.onbufferedamountlow === liberar) conexion.onbufferedamountlow = anterior;
+          conexion.removeEventListener?.('close', alCerrar);
+          conexion.removeEventListener?.('error', alCerrar);
+        };
         const liberar = () => {
           if (completado) return;
           completado = true;
-          conexion.onbufferedamountlow = anterior;
-          resolve();
+          limpiar();
+          if (conexion.readyState && conexion.readyState !== 'open') {
+            reject(new Error('La conexión entre dispositivos se cerró durante la transferencia. Los datos locales permanecen intactos.'));
+          } else {
+            resolve();
+          }
+        };
+        const alCerrar = () => {
+          if (completado) return;
+          completado = true;
+          limpiar();
+          reject(new Error('La conexión entre dispositivos se interrumpió durante la transferencia. Los datos locales permanecen intactos.'));
         };
         conexion.onbufferedamountlow = liberar;
+        conexion.addEventListener?.('close', alCerrar, { once: true });
+        conexion.addEventListener?.('error', alCerrar, { once: true });
         conexion.bufferedAmountLowThreshold = 256 * 1024;
-        // El búfer puede vaciarse entre la comprobación del while y el registro
-        // del evento. Comprobarlo después de registrar el listener evita esperar
-        // un evento que ya no volverá a producirse.
-        if (conexion.bufferedAmount <= 256 * 1024) liberar();
+        // El búfer puede vaciarse antes de que llegue el evento; comprobarlo
+        // luego de registrar los listeners evita una espera que nunca finalizaría.
+        if (conexion.readyState && conexion.readyState !== 'open') alCerrar();
+        else if (conexion.bufferedAmount <= 256 * 1024) liberar();
       });
     }
   }
