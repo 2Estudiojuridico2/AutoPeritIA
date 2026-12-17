@@ -84,6 +84,29 @@ function obtenerPeriodoNumeracionCOP(registro, anio = obtenerAnioNumeracionCOP(r
   }
 }
 
+function obtenerClaveUnicidadCOP(registro) {
+  if (!registro) return null;
+  const cop = normalizarIdentificadorPericia(registro.numInforme);
+  if (!cop) return null;
+  const anio = obtenerAnioNumeracionCOP(registro);
+  const periodo = obtenerPeriodoNumeracionCOP(registro, anio);
+  return [cop, anio, periodo].join('|');
+}
+
+function buscarDuplicadoCOP(registro, existentes) {
+  const clave = obtenerClaveUnicidadCOP(registro);
+  if (!clave || !Array.isArray(existentes)) return null;
+  return existentes.find(item => {
+    if (!item || String(item.id) === String(registro.id)) return false;
+    // Las copias de conflicto ya existentes se preservan, pero no deben
+    // impedir que se edite su registro de origen ni que se revise la copia.
+    const copiaDelRegistro = String(item.idConflictoOrigen ?? '') === String(registro.id);
+    const origenDelRegistro = String(registro.idConflictoOrigen ?? '') === String(item.id);
+    if (copiaDelRegistro || origenDelRegistro) return false;
+    return obtenerClaveUnicidadCOP(item) === clave;
+  }) || null;
+}
+
 function obtenerClaveIdentidadPericia(registro) {
   if (!registro) return null;
   const cop = normalizarIdentificadorPericia(registro.numInforme);
@@ -688,14 +711,14 @@ async function guardarEnBD(silencioso = false) {
 
   if (!registro.identidadRegistro) registro.identidadRegistro = obtenerIdentidadLegadaPericia(registro);
 
-  const claveIdentidad = obtenerClaveIdentidadPericia(registro);
-  let duplicadoNatural = null;
+  const claveUnicidadCOP = obtenerClaveUnicidadCOP(registro);
+  let duplicadoCOP = null;
 
   try {
     const tx = db.transaction(["informes"], "readwrite");
 
     const guardado = await new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(!duplicadoNatural);
+      tx.oncomplete = () => resolve(!duplicadoCOP);
       tx.onerror = () => reject(tx.error || new Error('Error durante la transacción de guardado.'));
       tx.onabort = () => reject(tx.error || new Error('La transacción de guardado fue cancelada.'));
 
@@ -703,13 +726,10 @@ async function guardarEnBD(silencioso = false) {
       const consulta = store.getAll();
       consulta.onsuccess = () => {
         const existentes = consulta.result || [];
-        if (claveIdentidad) {
-          duplicadoNatural = existentes.find(item =>
-            String(item.id) !== String(registro.id) &&
-            obtenerClaveIdentidadPericia(item) === claveIdentidad
-          ) || null;
+        if (claveUnicidadCOP) {
+          duplicadoCOP = buscarDuplicadoCOP(registro, existentes);
         }
-        if (!duplicadoNatural) store.put(registro);
+        if (!duplicadoCOP) store.put(registro);
       };
       consulta.onerror = () => {
         try { tx.abort(); } catch (_) {}
@@ -719,7 +739,7 @@ async function guardarEnBD(silencioso = false) {
 
     if (!guardado) {
       if (!silencioso) {
-        alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, sumario, año y período de numeración. Abrí el expediente existente para continuar, en lugar de crear un duplicado.');
+        alert('No se guardó la pericia porque ya existe un expediente con el mismo COP, año y período de numeración, aunque tenga otro sumario. Abrí el expediente existente para continuar, en lugar de crear un COP duplicado.');
       }
       return false;
     }
