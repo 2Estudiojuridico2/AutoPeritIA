@@ -28,7 +28,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
   assert.ok(html.includes('./js/nube-drive.js?v=20261217-modos-sync-local-first-v2'));
-  assert.ok(html.includes('./js/adjuntos-local.js?v=20261217-blob-storage-foundation-v1'));
+  assert.ok(html.includes('./js/adjuntos-local.js?v=20261217-blob-storage-foundation-v2'));
   assert.ok(html.includes('./js/db.js?v=20261217-local-storage-protection-v2'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
@@ -1178,4 +1178,23 @@ test('el acceso por nombre de usuario usa un backend verificado y no expone el c
   assert.equal(functionsPackage.engines.node, '22');
   assert.ok(functionsPackage.dependencies['firebase-admin']);
   assert.ok(functionsPackage.dependencies['firebase-functions']);
+});
+
+
+test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o transferir', () => {
+  const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  const db = fs.readFileSync('js/db.js', 'utf8');
+  const dispositivos = fs.readFileSync('js/dispositivos.js', 'utf8');
+
+  assert.match(capa, /async function leerAdjuntosPorPericia\(db, registros\)/);
+  assert.match(capa, /const ids = \[\.\.\.new Set/);
+  assert.match(capa, /db\.transaction\(\[STORE\], 'readonly'\)/);
+  assert.match(capa, /async function hidratarRegistrosDesdeAdjuntos\(db, registros\)/);
+  assert.match(capa, /inicio \+= 3/);
+  assert.match(capa, /hidratarRegistrosDesdeAdjuntos,/);
+  assert.match(db, /req\.onsuccess = async \(\) => \{\s*let r;\s*try \{\s*r = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
+  assert.match(db, /const registroCompleto = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
+  assert.match(db, /const informesCompletos = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
+  assert.match(db, /informes: informesCompletos/);
+  assert.match(dispositivos, /const registros = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
 });
