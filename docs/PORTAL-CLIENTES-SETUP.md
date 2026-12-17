@@ -43,7 +43,7 @@ El panel ya incluye estas acciones, filtros por estado, ficha de usuario, activi
 5. Configurar el parámetro `FIREBASE_WEB_API_KEY` al desplegar la función `loginWithUsername`. Es la API key WEB pública del proyecto, no una clave privada. El backend no la devuelve al navegador ni devuelve el correo asociado al nombre de usuario.
 6. El despliegue de Cloud Functions requiere un proyecto con plan Blaze. No habilitar facturación ni desplegar la función sin autorización expresa del titular.
 7. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
-8. Para el primer administrador, registrar y verificar la cuenta; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Nunca inferir ni adivinar ese UID.
+8. Para el primer administrador, registrar y verificar la cuenta y completar su perfil; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Si el perfil sigue en `pending`, cambiar `/users/{UID}.status` a `approved` desde la consola como parte del aprovisionamiento inicial. Nunca inferir ni adivinar ese UID.
 
 ## Limitaciones deliberadas
 
