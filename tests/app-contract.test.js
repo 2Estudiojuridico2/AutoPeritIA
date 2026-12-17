@@ -317,7 +317,7 @@ test('las funciones reales de identidad y conflicto preservan registros heredado
     'crearCopiaConflictoPericia'
   ];
   vm.runInNewContext(
-    db.slice(inicio, fin) + '\\nglobalThis.__autoperitiaTest = {' +
+    db.slice(inicio, fin) + '\nglobalThis.__autoperitiaTest = {' +
       api.map(nombre => nombre + ': ' + nombre).join(',') + '};',
     sandbox
   );
