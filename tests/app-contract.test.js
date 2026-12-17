@@ -27,7 +27,7 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261217-modos-sync-local-first-v1'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261217-modos-sync-local-first-v2'));
   assert.ok(html.includes('./js/db.js?v=20261217-local-storage-protection-v1'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
@@ -1110,4 +1110,15 @@ test('el indicador local advierte al aproximarse a la cuota de almacenamiento', 
     'Debe exponer el nivel de ocupación para diagnóstico accesible.');
   assert.match(rutina, /Uso aproximado:/,
     'Debe mostrar el uso estimado cuando el navegador lo informa.');
+});
+
+
+test('la sincronización automática respeta conectividad y cambios de red', () => {
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
+  assert.match(drive, /if \(navigator\.onLine === false\) return false/,
+    'No debe intentar sincronizar cuando el navegador informa que está sin conexión.');
+  assert.match(drive, /window\.addEventListener\('online'/,
+    'Debe reintentar cuando se restablece la conexión.');
+  assert.match(drive, /navigator\.connection\.addEventListener\('change'/,
+    'Debe reevaluar el modo Wi-Fi cuando cambia el tipo de red.');
 });
