@@ -129,3 +129,18 @@ test('la eliminación local y su marca de sincronización se confirman atómicam
   assert.ok(carga.indexOf('await guardarEnBD(true)') < carga.indexOf('db.transaction'),
     'Antes de cambiar de expediente debe confirmarse el guardado del editor actual.');
 });
+
+
+test('la transferencia directa limita memoria y valida cada fragmento recibido', () => {
+  const source = fs.readFileSync('js/dispositivos.js', 'utf8');
+  assert.ok(source.includes('const MAX_FRAGMENTOS_TRANSFERENCIA = 8192'));
+  assert.ok(source.includes('const MAX_BYTES_TRANSFERENCIA = TAMANO_FRAGMENTO_TRANSFERENCIA * MAX_FRAGMENTOS_TRANSFERENCIA'));
+  assert.ok(source.includes('contenido.byteLength > MAX_BYTES_TRANSFERENCIA'),
+    'El emisor debe rechazar conjuntos superiores al límite antes de transmitir.');
+  assert.ok(source.includes('total < 1 || total > MAX_FRAGMENTOS_TRANSFERENCIA'),
+    'El receptor debe rechazar conteos de fragmentos inválidos o excesivos.');
+  assert.ok(source.includes('evento.data.byteLength > 8 + TAMANO_FRAGMENTO_TRANSFERENCIA'),
+    'El receptor debe validar el tamaño real de cada paquete binario.');
+  assert.ok(source.includes('Usá Google Drive para enviar este conjunto'),
+    'Debe ofrecerse una vía segura para conjuntos mayores sin truncar datos.');
+});
