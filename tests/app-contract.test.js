@@ -1456,6 +1456,7 @@ test('el laboratorio IA ofrece OpenAI, Claude y Gemini con claves y modelos inde
   assert.match(html, /value="google">Google · Gemini/);
   assert.match(html, /probarConexionIA\(\)/);
   assert.match(adapter, /api\.openai\.com\/v1\/chat\/completions/);
+  assert.match(adapter, /gpt-6\.1-terra/);
   assert.match(adapter, /api\.anthropic\.com\/v1\/messages/);
   assert.match(adapter, /generativelanguage\.googleapis\.com/);
   assert.match(adapter, /autoperitia_ai_key_/);
