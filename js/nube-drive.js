@@ -1612,7 +1612,9 @@
           );
           if (mismaClaveNatural) {
             await hidratar();
-            const copia = crearCopiaConflictoPericia(remoto, remoto.id);
+            const copia = remoto.idConflictoOrigen != null && remoto.firmaConflictoOrigen
+              ? remoto
+              : crearCopiaConflictoPericia(remoto, remoto.id);
             mapa.set(String(copia.id), copia);
             conflictos++;
             continue;
