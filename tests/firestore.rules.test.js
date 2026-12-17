@@ -604,11 +604,25 @@ test('un administrador inactivo pierde los privilegios globales de gestión', as
 test('el portal presenta el plan de cuenta en modo de solo lectura', async () => {
   const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
   assert.match(html, /id="accountPlanSummary"/);
-  assert.match(html, /async function loadAccountPlan\(uid\)/);
+  assert.match(html, /async function loadAccountPlan\(uid,stateVersion\)/);
   assert.match(html, /getDoc\(doc\(db,'accountPlans',uid\)\)/);
   assert.match(html, /Plan asignado:/);
   assert.match(html, /Todavía no hay un plan asignado a esta cuenta/);
   assert.match(html, /await loadAccountPlan\(user\.uid\)/);
   assert.doesNotMatch(html, /setDoc\(doc\(db,'accountPlans'/);
   assert.doesNotMatch(html, /updateDoc\(doc\(db,'accountPlans'/);
+});
+
+test('el portal aísla sesiones consecutivas y descarta respuestas asíncronas obsoletas', async () => {
+  const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
+  assert.match(html, /authStateVersion = 0/);
+  assert.match(html, /const stateVersion = \+\+authStateVersion/);
+  assert.match(html, /stateVersion !== authStateVersion \|\| auth\.currentUser\?\.uid !== user\.uid/);
+  assert.match(html, /stateVersion !== authStateVersion \|\| auth\.currentUser\?\.uid !== user\.uid/);
+  assert.match(html, /if \(!user\) \{\s*pendingProfileDraft = null;/);
+  assert.match(html, /pendingProfileDraft\?\.uid === user\.uid/);
+  assert.match(html, /pendingProfileDraft = null;\s*message\('Perfil enviado correctamente/);
+  assert.match(html, /await loadAccountPlan\(user\.uid,stateVersion\)/);
+  assert.match(html, /stateVersion !== authStateVersion \|\| currentUser\?\.uid !== uid/);
+  assert.match(html, /currentProfile = null;\s*adminActive = false;/);
 });
