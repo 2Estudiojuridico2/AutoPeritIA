@@ -11,6 +11,7 @@ on:
       - 'package.json'
       - 'firebase.json'
       - '.github/workflows/firestore-rules.yml'
+      - '.github/workflows/firestore-rules.yml'
   pull_request:
     paths:
       - 'firebase/**'
