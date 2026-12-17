@@ -1532,6 +1532,21 @@ function importarBackupJSON(event) {
               return;
             }
 
+            const claveNatural = obtenerClaveIdentidadPericia(item);
+            const mismaClaveNatural = claveNatural && existentes.find(registro =>
+              obtenerClaveIdentidadPericia(registro) === claveNatural
+            );
+            if (mismaClaveNatural) {
+              // COP/sumario/año/período coincidentes con identidad distinta:
+              // conservar el contenido recibido como conflicto explícito, no como
+              // una segunda pericia aparentemente normal.
+              const copia = crearCopiaConflictoPericia(item, item.id);
+              store.put(copia);
+              existentes.push(copia);
+              conflictos++;
+              return;
+            }
+
             item.identidadRegistro = item.identidadRegistro || obtenerIdentidadLegadaPericia(item) || undefined;
             store.put(item);
             existentes.push(item);
