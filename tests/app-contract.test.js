@@ -274,6 +274,31 @@ test('el cálculo SHA-256 admite Blob sin arrayBuffer mediante FileReader', () =
 });
 
 
+test('la sincronización por endpoint revalida ediciones y eliminaciones tras la espera de red', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('async function sincronizarAhora(');
+  const fin = source.indexOf('function notificarCambioBaseLocal(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la sincronización por endpoint.');
+  const sync = source.slice(inicio, fin);
+  const inicioFusion = sync.indexOf('const fusionados = Array.from(mapaFusion.values());');
+  const finFusion = sync.indexOf('const postResp = await fetch', inicioFusion);
+  assert.ok(inicioFusion >= 0 && finFusion > inicioFusion, 'No se pudo aislar la escritura final de la fusión.');
+  const escritura = sync.slice(inicioFusion, finFusion);
+  assert.ok(escritura.includes('db.transaction(["informes", "eliminaciones"], "readwrite")'),
+    'La revalidación debe leer y escribir registros y eliminaciones en una única transacción.');
+  assert.ok(escritura.includes('storeW.getAll()') && escritura.includes('txW.objectStore("eliminaciones").getAll()'),
+    'La fusión debe releer los registros y tombstones después de la espera de red.');
+  assert.ok(escritura.includes('identidadesEliminadas.has(identidad)'),
+    'Una eliminación confirmada durante la espera de red debe impedir la resurrección.');
+  assert.ok(escritura.includes('fechaActual >= fechaFusion'),
+    'Una edición local más reciente o de igual marca temporal debe prevalecer sobre la instantánea remota.');
+  assert.ok(escritura.includes('mismaIdentidadPericia(item, itemFusion)'),
+    'La revalidación debe reconocer también el registro actual por identidad, aunque su ID haya cambiado.');
+  assert.ok(escritura.includes('reqActuales.onerror') && escritura.includes('reqEliminacionesActuales.onerror'),
+    'Un fallo al releer el estado local debe abortar la fusión en lugar de continuar con datos incompletos.');
+});
+
+
 test('toda importacion consulta y respeta tombstones dentro de la transaccion IndexedDB', () => {
   const source = fs.readFileSync('js/db.js', 'utf8');
   const inicio = source.indexOf('function importarBackupJSON(event)');
