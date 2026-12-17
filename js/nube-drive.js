@@ -776,7 +776,10 @@
     if (!huella || !archivo?.id) return;
     const propiedadesActualizadas = {
       ...(archivo.appProperties || {}),
-      sha256: huella
+      sha256: huella,
+      // Solo esta marca acredita que el contenido terminó de cargarse y que
+      // el SHA se registró después de recibir la confirmación de Drive.
+      sha256Confirmada: 'true'
     };
     await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivo.id) +
       '?fields=id,appProperties', {
@@ -835,7 +838,9 @@
       throw new Error('Hay archivos homónimos con identidades distintas para "' + nombre + '". Se detuvo la actualización para preservar los respaldos.');
     }
     if (archivoExistente) {
-      if (huella && archivoExistente.appProperties?.sha256 === huella) {
+      if (huella && archivoExistente.appProperties?.sha256 === huella &&
+          archivoExistente.appProperties?.sha256Confirmada === 'true' &&
+          Number(archivoExistente.size) === Number(blob.size)) {
         registrarEventoDiagnostico('Drive: ' + nombre + ' sin cambios', 'OMITIDO',
           'La huella SHA-256 coincide; se conservó el original sin transferirlo.');
         return null;
@@ -850,8 +855,10 @@
       await guardarHuellaArchivoDrive(archivoExistente, huella);
       return actualizacion;
     }
-    const propiedadesNuevas = huella ? { ...propiedades, sha256: huella } : propiedades;
-    const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+    // No publicar la huella en los metadatos antes de terminar la carga:
+    // un intento interrumpido no debe parecer un archivo íntegro en el próximo ciclo.
+    const propiedadesNuevas = { ...propiedades };
+    const inicio = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,appProperties', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=UTF-8',
@@ -875,6 +882,14 @@
     if (!carga.ok) {
       const detalle = await carga.text().catch(() => '');
       throw new Error('No se pudo guardar ' + nombre + ' en Drive (' + carga.status + '). ' + detalle.slice(0, 200));
+    }
+    if (huella) {
+      const archivoSubido = await carga.clone().json().catch(() => null);
+      if (!archivoSubido?.id) {
+        throw new Error('Drive confirmó la carga de ' + nombre +
+          ', pero no devolvió un identificador verificable para registrar su huella. Se detuvo la publicación.');
+      }
+      await guardarHuellaArchivoDrive(archivoSubido, huella);
     }
     return carga;
   }
@@ -916,9 +931,9 @@
       const carpetaFotosId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo I - Fotografias');
       const carpetaCroquisId = await buscarOCrearSubcarpeta(carpetaCasoId, 'Anexo II - Croquis');
       const indiceFotos = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaFotosId) + "' in parents and trashed = false",
-        'id,name,mimeType,appProperties');
+        'id,name,mimeType,appProperties,size');
       const indiceCroquis = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCroquisId) + "' in parents and trashed = false",
-        'id,name,mimeType,appProperties');
+        'id,name,mimeType,appProperties,size');
       const adjuntos = [];
       const guardarAdjunto = async (dataUrl, rol, nombre, carpetaId, indice, extra) => {
         if (typeof dataUrl !== 'string' || !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(dataUrl)) return null;
@@ -983,7 +998,7 @@
         version: 1, idPericia: String(registro.id), adjuntos };
       const manifiestoBlob = new Blob([JSON.stringify(manifiesto, null, 2)], { type: 'application/json' });
       const indiceCaso = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) + "' in parents and trashed = false",
-        'id,name,mimeType,appProperties');
+        'id,name,mimeType,appProperties,size');
       const huellaManifiesto = await calcularHuellaSHA256(manifiestoBlob);
       if (!huellaManifiesto) throw new Error('No se pudo calcular la huella del manifiesto de anexos.');
       await guardarArchivoDrive(carpetaCasoId, 'Manifiesto_Adjuntos_' + huellaManifiesto + '.json',
@@ -993,7 +1008,7 @@
       const manifiestos = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCasoId) +
         "' in parents and appProperties has { key='idPericia' and value='" +
         escaparConsultaDrive(String(registro.id)) + "' } and appProperties has { key='huellaManifiesto' and value='" +
-        huellaManifiesto + "' } and trashed = false", 'id,name,mimeType,appProperties');
+        huellaManifiesto + "' } and trashed = false", 'id,name,mimeType,appProperties,size');
       const archivoManifiesto = manifiestos.filter(item =>
         item.appProperties?.componente === 'manifiesto-adjuntos' &&
         item.appProperties?.huellaManifiesto === huellaManifiesto);
