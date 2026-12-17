@@ -123,6 +123,27 @@
     return canal;
   }
 
+  async function esperarBufferDisponible(conexion) {
+    while (conexion.bufferedAmount > 512 * 1024) {
+      await new Promise(resolve => {
+        const anterior = conexion.onbufferedamountlow;
+        let completado = false;
+        const liberar = () => {
+          if (completado) return;
+          completado = true;
+          conexion.onbufferedamountlow = anterior;
+          resolve();
+        };
+        conexion.onbufferedamountlow = liberar;
+        conexion.bufferedAmountLowThreshold = 256 * 1024;
+        // El búfer puede vaciarse entre la comprobación del while y el registro
+        // del evento. Comprobarlo después de registrar el listener evita esperar
+        // un evento que ya no volverá a producirse.
+        if (conexion.bufferedAmount <= 256 * 1024) liberar();
+      });
+    }
+  }
+
   async function enviarPericias() {
     try {
       const conexion = esperarCanalDisponible();
@@ -196,16 +217,7 @@
       }
       conexion.send('BEGIN|' + id + '|' + total);
       for (let i = 0; i < total; i++) {
-        while (conexion.bufferedAmount > 512 * 1024) {
-          await new Promise(resolve => {
-            const anterior = conexion.onbufferedamountlow;
-            conexion.onbufferedamountlow = () => {
-              conexion.onbufferedamountlow = anterior;
-              resolve();
-            };
-            conexion.bufferedAmountLowThreshold = 256 * 1024;
-          });
-        }
+        await esperarBufferDisponible(conexion);
         const fragmento = contenido.subarray(i * tamano, Math.min((i + 1) * tamano, contenido.length));
         const paquete = new Uint8Array(8 + fragmento.length);
         const vistaPaquete = new DataView(paquete.buffer);
