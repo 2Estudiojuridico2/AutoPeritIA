@@ -80,12 +80,23 @@ test('el procesamiento fotográfico conserva originales y bloquea acciones duran
   assert.match(source, /img\.onerror/);
 });
 
-test('la restauración desde Drive valida el respaldo antes de importarlo', () => {
+test('la restauración desde Drive valida el respaldo y aplica sus eliminaciones', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
   assert.match(source, /Number\(datos\.versionRespaldo\) !== 1/);
   assert.match(source, /Number\(datos\.cantidad\) !== registros\.length/);
   assert.match(source, /incorporarEliminacionesRemotasParaRestauracion\(\)/);
+  assert.match(source, /hasOwnProperty\.call\(datos, 'eliminadas'\)/);
+  assert.match(source, /normalizarEliminaciones\(datos\.eliminadas\)/);
+  assert.match(source, /autoperitiaIncorporarEliminacionesRemotas\(eliminadasRespaldo\)/);
   assert.match(source, /importarBackupJSON\(/);
+
+  const inicioRespaldo = source.indexOf('async function ejecutarRespaldoDrive(');
+  const finRespaldo = source.indexOf('async function listarRespaldos(', inicioRespaldo);
+  assert.ok(inicioRespaldo >= 0 && finRespaldo > inicioRespaldo,
+    'No se pudo localizar la creación del respaldo integral.');
+  const respaldo = source.slice(inicioRespaldo, finRespaldo);
+  assert.match(respaldo, /leerEliminacionesLocales/);
+  assert.match(respaldo, /eliminadas/);
 });
 
 
