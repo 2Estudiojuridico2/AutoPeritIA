@@ -1419,10 +1419,10 @@ function importarBackupJSON(event) {
     let eliminadosPorSincronizacion = 0;
     let errorTransaccion = null;
     try {
-      const almacenes = esTransferenciaDispositivos
-        ? ["informes", "eliminaciones"]
-        : ["informes"];
-      const tx = db.transaction(almacenes, "readwrite");
+      // Todas las importaciones consultan las marcas de eliminación dentro de
+      // la misma transacción que incorpora registros. Esto cierra la ventana
+      // entre la preparación del respaldo y la escritura efectiva en IndexedDB.
+      const tx = db.transaction(["informes", "eliminaciones"], "readwrite");
       const store = tx.objectStore("informes");
       const reqExistentes = store.getAll();
       let existentes = null;
@@ -1439,20 +1439,19 @@ function importarBackupJSON(event) {
       ).trim();
 
       const aplicarImportacion = () => {
-        if (consultasCompletas || existentes === null ||
-            (esTransferenciaDispositivos && eliminacionesLocales === null)) return;
+        if (consultasCompletas || existentes === null || eliminacionesLocales === null) return;
         consultasCompletas = true;
         try {
           let datosAImportar = datos;
+          if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
+            throw new Error('No está disponible el validador de eliminaciones. No se aplicaron cambios.');
+          }
+          const tombstones = window.autoperitiaNormalizarEliminaciones([
+            ...(eliminacionesLocales || []),
+            ...(esTransferenciaDispositivos ? eliminacionesTransferidas : [])
+          ]);
+          const identidadesEliminadas = new Set(tombstones.map(item => item.identidadRegistro));
           if (esTransferenciaDispositivos) {
-            if (typeof window.autoperitiaNormalizarEliminaciones !== 'function') {
-              throw new Error('No está disponible el validador de eliminaciones. No se aplicaron cambios.');
-            }
-            const tombstones = window.autoperitiaNormalizarEliminaciones([
-              ...(eliminacionesLocales || []),
-              ...eliminacionesTransferidas
-            ]);
-            const identidadesEliminadas = new Set(tombstones.map(item => item.identidadRegistro));
             const identidadAbierta = String(identidadPericiaActual || '').trim();
             const idAbierto = informeActualId == null ? '' : String(informeActualId);
             const abiertaFueEliminada = (identidadAbierta && identidadesEliminadas.has(identidadAbierta)) ||
@@ -1476,11 +1475,14 @@ function importarBackupJSON(event) {
             });
 
             // Nunca reincorporar desde la transferencia una identidad ya eliminada.
-            datosAImportar = datos.filter(registro =>
-              !identidadesEliminadas.has(identidadDe(registro))
-            );
-            registrosOmitidosPorEliminacion += datos.length - datosAImportar.length;
           }
+          // Incluso un respaldo manual se filtra contra tombstones leídos dentro
+          // de esta transacción. Si se autorizó recrear una pericia, ya tendrá
+          // una identidad nueva y no coincidirá con la marca histórica.
+          datosAImportar = datos.filter(registro =>
+            !identidadesEliminadas.has(identidadDe(registro))
+          );
+          registrosOmitidosPorEliminacion += datos.length - datosAImportar.length;
 
           datosAImportar.forEach(itemOriginal => {
             const item = { ...itemOriginal };
@@ -1548,18 +1550,16 @@ function importarBackupJSON(event) {
         try { tx.abort(); } catch (err) {}
       };
 
-      if (esTransferenciaDispositivos) {
-        const reqEliminaciones = tx.objectStore("eliminaciones").getAll();
-        reqEliminaciones.onsuccess = () => {
-          eliminacionesLocales = reqEliminaciones.result || [];
-          aplicarImportacion();
-        };
-        reqEliminaciones.onerror = () => {
-          errorTransaccion = reqEliminaciones.error || new Error('No se pudieron consultar las eliminaciones locales.');
-          console.error(errorTransaccion);
-          try { tx.abort(); } catch (err) {}
-        };
-      }
+      const reqEliminaciones = tx.objectStore("eliminaciones").getAll();
+      reqEliminaciones.onsuccess = () => {
+        eliminacionesLocales = reqEliminaciones.result || [];
+        aplicarImportacion();
+      };
+      reqEliminaciones.onerror = () => {
+        errorTransaccion = reqEliminaciones.error || new Error('No se pudieron consultar las eliminaciones locales.');
+        console.error(errorTransaccion);
+        try { tx.abort(); } catch (err) {}
+      };
 
       tx.oncomplete = () => {
         actualizarContadorBD();
