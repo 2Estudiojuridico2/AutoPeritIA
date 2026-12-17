@@ -101,6 +101,8 @@ test('los estados Drive rechazan cantidades incompletas y preservan compatibilid
   assert.equal(validar({ version: 2, cantidad: 2, informes: [{}, {}] }, { name: 'estado-v2' }), undefined);
   assert.throws(() => validar({ version: 2, cantidad: 3, informes: [{}, {}] }, { name: 'estado-v2' }),
     /cantidad de pericias/);
+  assert.throws(() => validar({ version: 2, informes: [] }, { name: 'estado-v2' }),
+    /cantidad de pericias/);
   assert.equal(validar({ version: 1, informes: [{}] }, { name: 'estado-v1' }), undefined,
     'Los estados v1 históricos sin cantidad declarada deben seguir siendo compatibles.');
   assert.throws(() => validar({ version: 1, cantidad: 2, informes: [{}] }, { name: 'estado-v1' }),
