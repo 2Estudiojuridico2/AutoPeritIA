@@ -15,6 +15,22 @@
     .row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1}.hint,.muted{color:var(--muted);font-size:.86rem}.status{padding:11px 13px;border:1px solid var(--line);border-radius:9px;margin:15px 0;white-space:pre-wrap}.status.good{border-color:#397d61;color:var(--good)}.status.warn{border-color:#8a6c34;color:var(--warn)}.status.bad{border-color:#8b4650;color:var(--bad)}
     .hidden{display:none!important}.account{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.user{font-size:.88rem;color:var(--muted)}.user-list{display:grid;gap:10px}.user-item{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.user-item p{margin:2px 0;color:var(--muted);font-size:.84rem}.user-actions{display:flex;gap:6px;flex-wrap:wrap}.user-actions button{margin:0;padding:7px 9px;font-size:.8rem}.user-details{grid-column:1/-1;border-top:1px solid var(--line);padding-top:9px}.user-details summary{cursor:pointer;color:var(--accent);font-size:.86rem}.user-details dl{display:grid;grid-template-columns:minmax(110px,160px) 1fr;gap:5px 12px;margin:10px 0 2px;font-size:.84rem}.user-details dt{color:var(--muted)}.user-details dd{margin:0;overflow-wrap:anywhere}.pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#263a55;font-size:.76rem}
     footer{margin:20px 0;color:var(--muted);font-size:.8rem}a{color:#9ccaff}
+    main{width:min(1120px,calc(100% - 32px));margin:28px auto}
+    .brand{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;border:1px solid #2d4968;border-radius:16px;background:linear-gradient(115deg,#142943,#102037);box-shadow:0 16px 36px #0003}
+    .brand h1{letter-spacing:-.035em}.brand p{max-width:680px;line-height:1.55}
+    .brand-home{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 13px;border:1px solid #45627f;border-radius:9px;background:#0d1b2d;text-decoration:none;font-size:.84rem;font-weight:650;white-space:nowrap}
+    .brand-home:hover{background:#183653;border-color:#65a9ff}
+    .panel{padding:22px;background:linear-gradient(155deg,#172943,#111f33);border-color:#304762;border-radius:14px}
+    .panel h2{color:#9bdcff;font-size:1.08rem}
+    input,select{min-height:43px;border-color:#3a526f;border-radius:9px}
+    input:focus,select:focus{outline:2px solid #65a9ff;outline-offset:1px;border-color:#65a9ff}
+    button{min-height:41px;border-radius:9px;transition:filter .15s ease,transform .15s ease}
+    button:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+    .status{border-radius:10px;line-height:1.5}
+    .user-item{background:#0f1d30;border-color:#344d6a;border-radius:11px}
+    .pill{padding:4px 9px}
+    @media(max-width:650px){main{width:calc(100% - 20px);margin:12px auto}.brand{align-items:flex-start;flex-direction:column;padding:15px}.brand-home{width:100%}.panel{padding:15px}.user-item{grid-template-columns:1fr}.user-actions{grid-column:1}.user-details dl{grid-template-columns:1fr;gap:2px}.user-details dd{margin-bottom:7px}}
+    @media(prefers-reduced-motion:reduce){button{transition:none}button:hover:not(:disabled){transform:none}}
   </style>
 </head>
 <body>
@@ -22,6 +38,7 @@
   <header class="brand">
     <h1>AutoPeritIA <span class="muted">/ Espacio de clientes</span></h1>
     <p>Identidad individual, aprobación administrativa y datos aislados por cuenta.</p>
+    <a class="brand-home" href="./index.html">← Volver al entorno pericial</a>
   </header>
   <div id="globalStatus" class="status warn">Inicializando el módulo de acceso…</div>
   <section id="authArea" class="grid">
