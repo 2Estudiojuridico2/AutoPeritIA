@@ -35,6 +35,22 @@ test('todos los módulos locales cargados por index.html existen', () => {
   }
 });
 
+test('el centro de trabajo presenta accesos funcionales y comunica el modo local primero', () => {
+  const styles = fs.readFileSync('css/styles.css', 'utf8');
+  assert.match(html, /class="workspace-dashboard"/);
+  assert.match(html, /Centro de trabajo pericial/);
+  assert.match(html, /onclick="cambiarTab\('editor', document\.querySelectorAll\('\.tab-btn'\)\[0\]\)"/);
+  assert.match(html, /onclick="nuevoInforme\(\)"/);
+  assert.match(html, /onclick="cambiarTab\('anexo', document\.querySelectorAll\('\.tab-btn'\)\[1\]\)"/);
+  assert.match(html, /onclick="cambiarTab\('croquis', document\.querySelectorAll\('\.tab-btn'\)\[2\]\)"/);
+  assert.match(html, /onclick="cambiarTab\('basedatos', document\.querySelectorAll\('\.tab-btn'\)\[5\]\)"/);
+  assert.match(html, /Modo local primero/);
+  assert.match(html, /jerarquía, nombre, LP y dependencia del personal interviniente/);
+  assert.match(styles, /\.workspace-dashboard/);
+  assert.match(styles, /\.workspace-shortcuts/);
+  assert.match(styles, /@media \(max-width: 900px\)/);
+});
+
 test('los identificadores HTML no están duplicados', () => {
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
   const seen = new Set();
