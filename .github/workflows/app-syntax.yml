@@ -7,6 +7,7 @@ on:
     paths:
       - 'js/**'
       - 'index.html'
+      - 'tests/**'
       - '.github/workflows/app-syntax.yml'
   pull_request:
     paths:
@@ -35,6 +36,8 @@ jobs:
             echo "Verificando $file"
             node --check "$file"
           done
+      - name: Ejecutar pruebas de contratos críticos de la aplicación
+        run: node --test tests/app-contract.test.js
       - name: Verificar scripts integrados y referencias locales de index.html
         run: |
           node <<'NODE'
