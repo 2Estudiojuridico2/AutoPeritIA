@@ -4,7 +4,7 @@
 
 Estado al 17/12/2026, rama `evolucion-integral-multiusuario`.
 
-**La infraestructura base Blob está incorporada, pero la migración y su activación en los flujos de negocio siguen pendientes.** Se creó el almacén `adjuntos` en IndexedDB v3 y el módulo `js/adjuntos-local.js` implementa conversión, referencias, SHA-256, escritura atómica e hidratación. Todavía no se conecta a `guardarEnBD`, `cargarDesdeBD`, importación, restauración, Drive, WebRTC ni exportadores. Por lo tanto, los registros actuales continúan guardándose con Data URL y no debe atribuirse todavía ahorro de espacio ni funcionamiento productivo al nuevo formato.
+**La infraestructura Blob está incorporada y comenzó la integración de lectura, pero la migración y la escritura Blob siguen desactivadas.** Se creó el almacén `adjuntos` en IndexedDB v3. `js/adjuntos-local.js` implementa conversión, referencias, SHA-256, escritura atómica, hidratación individual y por lotes. La hidratación ya está conectada a la apertura de pericias, exportación individual, respaldo móvil, respaldo integral Drive y envío WebRTC. Las lecturas por lotes consultan adjuntos en una transacción readonly y limitan a tres pericias la reconstrucción simultánea. `guardarEnBD` continúa guardando el formato Data URL actual: todavía no se migraron registros ni se demostró ahorro de espacio.
 
 **Principio rector:** el almacenamiento local (IndexedDB) es primario y predeterminado. Google Drive es opcional y comienza en modo manual; ninguna pericia debe depender de Drive para crearse, editarse, consultarse o exportarse. La migración Blob se hará sin destruir ni sustituir los datos locales existentes.
 
@@ -75,12 +75,13 @@ Las claves deberán evitar colisiones entre pericias, fotos y roles. Los registr
 ## Migración reversible y fases pendientes
 
 1. **Completado:** incrementar IndexedDB a versión 3 y crear el almacén e índices sin alterar los registros existentes durante `onupgradeneeded`.
-2. **Completado como infraestructura, aún no integrado:** implementar conversión Data URL → Blob, referencias, cálculo SHA-256, escritura atómica, hidratación validada y borrado de adjuntos.
-3. **Pendiente:** integrar el guardado local y la reapertura con transacciones atómicas; conservar el formato Data URL en memoria para los consumidores existentes.
-4. **Pendiente:** adaptar borrado, importación, restauración, sincronización, conflictos, Drive, WebRTC, exportación individual, Word/MHTML e impresión.
-5. **Pendiente:** migrar registros heredados de forma incremental e idempotente, una pericia por transacción, verificando tamaño y SHA-256 antes de retirar Data URL.
-6. **Pendiente:** probar recuperación ante interrupciones, errores de cuota y rollback sin pérdida.
-7. **Condición de activación:** habilitar escrituras Blob únicamente cuando todas las rutas locales y externas estén adaptadas y el round-trip integral esté aprobado. Hasta entonces, el guardado actual Data URL permanece activo.
+2. **Completado como infraestructura:** implementar conversión Data URL → Blob, referencias, cálculo SHA-256, escritura atómica, hidratación validada y borrado de adjuntos.
+3. **Completada parcialmente la compatibilidad de lectura:** apertura local, exportación individual, respaldo móvil, respaldo integral Drive y envío WebRTC hidratan los registros Blob antes de consumirlos.
+4. **Pendiente:** integrar el guardado local con comprobación de COP y reemplazo de adjuntos en una única transacción; conservar el formato Data URL en memoria para los consumidores existentes.
+5. **Pendiente:** adaptar borrado atómico, importación, restauración, sincronización por endpoint y fusión Drive, conflictos y lecturas finales de estado. También debe verificarse Word/MHTML e impresión PDF con registros hidratados.
+6. **Pendiente:** migrar registros heredados de forma incremental e idempotente, una pericia por transacción, verificando tamaño y SHA-256 antes de retirar Data URL.
+7. **Pendiente:** probar recuperación ante interrupciones, errores de cuota y rollback sin pérdida.
+8. **Condición de activación:** habilitar escrituras Blob únicamente cuando todas las rutas locales y externas estén adaptadas y el round-trip integral esté aprobado. Hasta entonces, el guardado actual Data URL permanece activo.
 
 ## Integraciones que requieren hidratación o persistencia coordinada
 
