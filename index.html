@@ -57,6 +57,41 @@
     <div><span class="estado-trabajo-label">Guardado local</span><strong id="estadoGuardadoTrabajo" aria-live="polite">Autoguardado disponible</strong></div>
   </div>
 </section>
+
+<section class="workspace-dashboard" aria-label="Centro de trabajo pericial">
+  <div class="workspace-dashboard-head">
+    <div>
+      <span class="workspace-eyebrow">AUTOPERITIA · ENTORNO OPERATIVO</span>
+      <h2>Centro de trabajo pericial</h2>
+      <p>Relevá, documentá y prepará tus actuaciones desde un único espacio. El trabajo se conserva primero en este dispositivo.</p>
+    </div>
+    <div class="workspace-dashboard-actions">
+      <button type="button" class="btn-primary" onclick="cambiarTab('editor', document.querySelectorAll('.tab-btn')[0])">Abrir informe</button>
+      <button type="button" class="btn-success" onclick="nuevoInforme()">＋ Nueva pericia</button>
+    </div>
+  </div>
+  <div class="workspace-shortcuts" aria-label="Accesos directos">
+    <button type="button" class="workspace-shortcut" onclick="cambiarTab('anexo', document.querySelectorAll('.tab-btn')[1])">
+      <span class="workspace-shortcut-icon">📷</span>
+      <span><strong>Registro fotográfico</strong><small>Capturar, clasificar y preparar el Anexo I</small></span>
+      <span class="workspace-shortcut-arrow" aria-hidden="true">→</span>
+    </button>
+    <button type="button" class="workspace-shortcut" onclick="cambiarTab('croquis', document.querySelectorAll('.tab-btn')[2])">
+      <span class="workspace-shortcut-icon">🗺️</span>
+      <span><strong>Croquis vial</strong><small>Ubicación, vehículos, vestigios y cotas</small></span>
+      <span class="workspace-shortcut-arrow" aria-hidden="true">→</span>
+    </button>
+    <button type="button" class="workspace-shortcut" onclick="cambiarTab('basedatos', document.querySelectorAll('.tab-btn')[5])">
+      <span class="workspace-shortcut-icon">🗄️</span>
+      <span><strong>Mis pericias</strong><small>Buscar, abrir y respaldar actuaciones locales</small></span>
+      <span class="workspace-shortcut-arrow" aria-hidden="true">→</span>
+    </button>
+  </div>
+  <div class="workspace-local-note">
+    <span class="workspace-local-indicator" aria-hidden="true"></span>
+    <span><strong>Modo local primero</strong> · No necesitás conexión para continuar con el relevamiento. Google Drive permanece como respaldo opcional.</span>
+  </div>
+</section>
 <script>
 (function () {
   const texto = document.getElementById('estadoConexionTrabajo');
@@ -152,7 +187,7 @@
 
         <div style="margin-top:8px;">
           <label>Efectivo de Consigna (Jerarquía, Nombre, LP y Dependencia):</label>
-          <input type="text" id="consigna" placeholder="Ej: Inspector Jorge Antúnez, LP 18691, numerario de la Comisaría Vecinal 10B">
+          <input type="text" id="consigna" placeholder="Ej: jerarquía, nombre, LP y dependencia del personal interviniente">
         </div>
       </div>
 
