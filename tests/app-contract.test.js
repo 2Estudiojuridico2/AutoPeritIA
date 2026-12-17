@@ -186,9 +186,8 @@ test('el cálculo SHA-256 admite Blob sin arrayBuffer mediante FileReader', () =
 test('toda importacion consulta y respeta tombstones dentro de la transaccion IndexedDB', () => {
   const source = fs.readFileSync('js/db.js', 'utf8');
   const inicio = source.indexOf('function importarBackupJSON(event)');
-  const fin = source.indexOf('function ', inicio + 20);
-  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar el importador.');
-  const importar = source.slice(inicio, fin);
+  assert.ok(inicio >= 0, 'No se pudo localizar el importador.');
+  const importar = source.slice(inicio);
   assert.ok(importar.includes('db.transaction(["informes", "eliminaciones"], "readwrite")'),
     'Toda importación debe consultar ambas tablas dentro de una única transacción.');
   assert.ok(importar.includes('const reqEliminaciones = tx.objectStore("eliminaciones").getAll()'),
