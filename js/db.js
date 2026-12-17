@@ -361,10 +361,75 @@ requestDB.onsuccess = (e) => {
     if (texto) texto.textContent = 'La base local se actualizó. Recargá AutoPeritIA para continuar';
     if (punto) punto.className = 'dot warn';
   };
+
   actualizarEstadoSyncUI();
   actualizarContadorBD();
+  actualizarEstadoAlmacenamientoLocal();
   sincronizarAhora(true);
 };
+
+async function actualizarEstadoAlmacenamientoLocal() {
+  const contador = document.getElementById('dbCounter');
+  if (!contador) return;
+
+  let indicador = document.getElementById('storageStatus');
+  if (!indicador) {
+    indicador = document.createElement('span');
+    indicador.id = 'storageStatus';
+    indicador.setAttribute('role', 'status');
+    indicador.setAttribute('aria-live', 'polite');
+    indicador.style.cssText = 'font-size:0.78rem;color:var(--muted);';
+    contador.parentNode?.appendChild(indicador);
+  }
+
+  const storage = navigator.storage;
+  if (!storage) {
+    indicador.textContent = 'Almacenamiento: protección no disponible';
+    indicador.title = 'El navegador no expone la API de almacenamiento persistente. AutoPeritIA continúa guardando localmente mediante IndexedDB.';
+    return;
+  }
+
+  try {
+    let persistente = false;
+    if (typeof storage.persisted === 'function') {
+      persistente = await storage.persisted();
+    }
+    // Solicitar persistencia al navegador reduce el riesgo de que elimine
+    // IndexedDB automáticamente bajo presión de almacenamiento.
+    if (!persistente && typeof storage.persist === 'function') {
+      persistente = await storage.persist();
+    }
+
+    let estimacion = null;
+    if (typeof storage.estimate === 'function') {
+      try { estimacion = await storage.estimate(); } catch (_) {}
+    }
+    const bytesUso = Number(estimacion?.usage);
+    const bytesCuota = Number(estimacion?.quota);
+    const aMB = bytes => (bytes / (1024 * 1024)).toLocaleString('es-AR', {
+      maximumFractionDigits: 1
+    });
+    const detalleUso = Number.isFinite(bytesUso) && bytesUso >= 0
+      ? 'Uso aproximado: ' + aMB(bytesUso) + ' MB' +
+        (Number.isFinite(bytesCuota) && bytesCuota > 0
+          ? ' de ' + aMB(bytesCuota) + ' MB.'
+          : '.')
+      : 'El navegador no informó el espacio utilizado.';
+
+    indicador.textContent = persistente
+      ? 'Almacenamiento local protegido'
+      : 'Almacenamiento local sin persistencia garantizada';
+    indicador.title = (persistente
+      ? 'El navegador confirmó almacenamiento persistente para este sitio. '
+      : 'El navegador no concedió almacenamiento persistente; puede aplicar políticas de limpieza. ') +
+      detalleUso + ' Los respaldos externos siguen siendo recomendables.';
+    indicador.dataset.persistente = persistente ? 'true' : 'false';
+  } catch (error) {
+    indicador.textContent = 'Almacenamiento: estado no confirmado';
+    indicador.title = 'No se pudo consultar la protección del almacenamiento local. IndexedDB sigue disponible; revisá el espacio del dispositivo y mantené respaldos.';
+    console.warn('No se pudo verificar la persistencia del almacenamiento local:', error);
+  }
+}
 
 function guardarConfigSync() {
   const cfg = {
