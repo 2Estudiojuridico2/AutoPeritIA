@@ -860,8 +860,8 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   });
   sandbox.window.autoperitiaNormalizarEliminaciones = marcas => marcas;
   await ejecutarImportacion();
-  assert.equal(registros.length, 2,
-    'Un respaldo manual no debe resucitar una identidad marcada como eliminada.');
+  assert.equal(registros.length, 3,
+    'Un respaldo manual no debe resucitar la identidad eliminada ni borrar el conflicto independiente de otro sumario.');
   assert.match(alertas.at(-1), /Omitidos por eliminación: 1/);
 
   await ejecutarContenido(JSON.stringify({
