@@ -907,3 +907,43 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .ai-settings > summary small { flex: 1 1 100%; margin-left: 24px; text-align: left; }
   .ai-settings-content { padding: 8px; }
 }
+
+
+/* Laboratorio multimodelo de IA */
+.ai-provider-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1fr) minmax(240px, 1.3fr);
+  gap: 12px;
+  margin: 4px 0 10px;
+}
+.ai-provider-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.ai-provider-grid select,
+.ai-provider-grid input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f172a;
+  color: var(--text);
+  font: inherit;
+}
+.ai-actions { margin: 0; }
+.ai-security-note {
+  margin: 10px 2px 2px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.ai-security-note strong { color: #fbbf24; }
+@media (max-width: 760px) {
+  .ai-provider-grid { grid-template-columns: 1fr; }
+  .ai-provider-grid label { min-width: 0; }
+}
