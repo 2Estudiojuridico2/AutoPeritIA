@@ -219,9 +219,10 @@ test('el respaldo móvil conserva en una instantánea las pericias y sus elimina
   assert.match(respaldo, /objectStore\("eliminaciones"\)\.getAll\(\)/);
   assert.match(respaldo, /tipo:\s*"transferencia-dispositivos"/,
     'El archivo exportado debe poder ser reconocido por el importador con su protocolo de eliminaciones.');
-  assert.match(respaldo, /informes:\s*datosLocales\.informes/);
+  assert.match(respaldo, /const informesCompletos = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
+  assert.match(respaldo, /informes:\s*informesCompletos/);
   assert.match(respaldo, /eliminadas:\s*window\.autoperitiaNormalizarEliminaciones\(datosLocales\.eliminaciones\)/);
-  assert.match(respaldo, /cantidad:\s*datosLocales\.informes\.length/);
+  assert.match(respaldo, /cantidad:\s*informesCompletos\.length/);
   assert.match(source, /datos\.tipo === 'transferencia-dispositivos'[\s\S]*?Array\.isArray\(datos\.eliminadas\)/,
     'El importador debe reconocer el sobre y aplicar sus marcas de eliminación.');
 });
