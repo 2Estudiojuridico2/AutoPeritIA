@@ -648,3 +648,41 @@ test('el portal aísla sesiones consecutivas y descarta respuestas asíncronas o
   assert.match(html, /batch\.set\(doc\(db,'users',profileUser\.uid\),profile\)/);
 
 });
+
+test('la actualización del perfil valida tipos, longitudes y marcas temporales', async () => {
+  const db = env.authenticatedContext('cliente-validacion', {
+    email: 'validacion@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(createPendingProfile(db, 'cliente-validacion', {
+    username: 'cliente.validacion',
+    email: 'validacion@example.test'
+  }));
+
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-validacion'), {
+    displayName: { nombre: 'No válido' },
+    updatedAt: new Date()
+  }));
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-validacion'), {
+    displayName: 'x'.repeat(101),
+    updatedAt: new Date()
+  }));
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-validacion'), {
+    identifierType: 'nick',
+    identifierValue: 'x'.repeat(81),
+    updatedAt: new Date()
+  }));
+  await assertFails(updateDoc(doc(db, 'users', 'cliente-validacion'), {
+    displayName: 'Nombre válido',
+    updatedAt: 'fecha-no-timestamp'
+  }));
+
+  await assertSucceeds(updateDoc(doc(db, 'users', 'cliente-validacion'), {
+    displayName: 'Cliente Validado',
+    identifierType: 'nick',
+    identifierValue: 'cliente-validacion',
+    updatedAt: new Date()
+  }));
+});
+
