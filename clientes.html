@@ -43,11 +43,11 @@
     <article class="panel">
       <h2>Ingresar</h2>
       <form id="loginForm">
-        <label for="loginEmail">Correo electrónico</label><input id="loginEmail" type="email" required autocomplete="username">
+        <label for="loginEmail">Correo electrónico o nombre de usuario</label><input id="loginEmail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="correo@ejemplo.com o usuario">
         <label for="loginPassword">Contraseña</label><input id="loginPassword" type="password" required autocomplete="current-password">
         <div class="row"><button type="submit">Ingresar</button><button id="resetButton" class="secondary" type="button">Recuperar contraseña</button></div>
       </form>
-      <p class="hint">El ingreso por ahora se realiza con correo verificado. El acceso mediante nombre de usuario se habilitará cuando exista un servicio seguro de resolución; no se expondrá el correo asociado ni el registro de nombres.</p>
+      <p class="hint">Podés ingresar con tu correo o nombre de usuario. La recuperación de contraseña requiere el correo electrónico registrado. Las cuentas deben tener el correo verificado y estar aprobadas.</p>
     </article>
   </section>
 
@@ -93,7 +93,9 @@
 
 <script type="module">
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+  import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
+  import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js';
   import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, startAfter, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
   // Pegá aquí la configuración WEB de Firebase del proyecto AutoPeritIA-Clientes.
@@ -104,10 +106,12 @@
     projectId: 'COMPLETAR_PROJECT_ID',
     appId: 'COMPLETAR_APP_ID'
   };
+  // Clave pública de reCAPTCHA v3 registrada en Firebase App Check.
+  const recaptchaSiteKey = 'COMPLETAR_RECAPTCHA_SITE_KEY';
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
-  let auth = null, db = null, currentUser = null, currentProfile = null, adminActive = false, authStateVersion = 0, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [], userCursor = null, auditCursor = null, usersHasMore = false, auditHasMore = false;
+  let auth = null, db = null, usernameLoginCall = null, currentUser = null, currentProfile = null, adminActive = false, authStateVersion = 0, pendingProfileDraft = null, cachedUserDocs = [], cachedAuditDocs = [], userCursor = null, auditCursor = null, usersHasMore = false, auditHasMore = false;
 
   function message(text, type='warn') {
     globalStatus.textContent = text;
@@ -145,6 +149,13 @@
       const app = initializeApp(firebaseConfig);
       auth = getAuth(app);
       db = getFirestore(app);
+      if (recaptchaSiteKey && !recaptchaSiteKey.startsWith('COMPLETAR_')) {
+        initializeAppCheck(app, {
+          provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+          isTokenAutoRefreshEnabled: true
+        });
+        usernameLoginCall = httpsCallable(getFunctions(app), 'loginWithUsername');
+      }
       message('Servicio de identidad conectado. Podés crear una cuenta o ingresar.', 'good');
       onAuthStateChanged(auth, handleAuthState);
     } catch (error) {
@@ -182,15 +193,33 @@
     event.preventDefault();
     if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
     try {
-      const credential = await signInWithEmailAndPassword(auth,$('loginEmail').value.trim().toLowerCase(),$('loginPassword').value);
-      if (credential.user.emailVerified) await recordActivity('sign_in',credential.user);
+      const identificador = $('loginEmail').value.trim();
+      const password = $('loginPassword').value;
+      let credential;
+      if (identificador.includes('@')) {
+        credential = await signInWithEmailAndPassword(auth,identificador.toLowerCase(),password);
+      } else {
+        if (!validUsername(cleanUsername(identificador))) {
+          return message('Ingresá un correo válido o un nombre de usuario de 3 a 24 caracteres.', 'warn');
+        }
+        if (!usernameLoginCall) {
+          return message('El ingreso por nombre de usuario requiere configurar App Check y desplegar el servicio seguro. Mientras tanto, ingresá con tu correo.', 'warn');
+        }
+        const resultado = await usernameLoginCall({ username: cleanUsername(identificador), password });
+        if (!resultado.data?.customToken) throw new Error('No se recibió una credencial de acceso válida.');
+        credential = await signInWithCustomToken(auth,resultado.data.customToken);
+      }
+      await reload(credential.user);
+      if (auth.currentUser?.uid === credential.user.uid && credential.user.emailVerified) {
+        await recordActivity('sign_in',credential.user);
+      }
     } catch (error) { message(errorText(error),'bad'); }
   });
 
   $('resetButton').addEventListener('click', async () => {
     if (!auth) return message('Primero debe configurarse Firebase.', 'warn');
     const email = $('loginEmail').value.trim().toLowerCase();
-    if (!email) return message('Ingresá tu correo para enviarte el enlace de recuperación.', 'warn');
+    if (!email || !email.includes('@')) return message('Para recuperar la contraseña ingresá el correo electrónico registrado, no el nombre de usuario.', 'warn');
     try {
       await sendPasswordResetEmail(auth,email);
       message('Si el correo corresponde a una cuenta, Firebase enviará las instrucciones de recuperación.', 'good');
