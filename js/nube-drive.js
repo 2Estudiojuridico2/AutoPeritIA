@@ -1637,6 +1637,18 @@
             conflictos++;
             continue;
           }
+          // Una numeración COP repetida con distinto sumario también se conserva
+          // como conflicto separado para no introducir dos expedientes ordinarios.
+          const mismaNumeracionCOP = buscarDuplicadoCOP(remoto, Array.from(mapa.values()));
+          if (mismaNumeracionCOP) {
+            await hidratar();
+            const copia = remoto.idConflictoOrigen != null && remoto.firmaConflictoOrigen
+              ? remoto
+              : crearCopiaConflictoPericia(remoto, remoto.id);
+            mapa.set(String(copia.id), copia);
+            conflictos++;
+            continue;
+          }
           await hidratar();
           remoto.identidadRegistro = remoto.identidadRegistro || obtenerIdentidadLegadaPericia(remoto) || undefined;
           mapa.set(clave, remoto);
