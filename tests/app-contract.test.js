@@ -529,6 +529,7 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
   }];
   const eliminaciones = [];
   const alertas = [];
+  let fallarSiguienteBorrado = false;
   let transaccionesIniciadas = 0;
 
   let txActual = null;
@@ -558,6 +559,10 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
     },
     delete(id) {
       registros = registros.filter(item => String(item.id) !== String(id));
+      if (fallarSiguienteBorrado) {
+        fallarSiguienteBorrado = false;
+        throw new Error('fallo simulado durante el borrado');
+      }
     }
   };
   const storeEliminaciones = {
@@ -568,6 +573,8 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
     transaction() {
       transaccionesIniciadas++;
       solicitudesPendientes = 0;
+      const snapshotRegistros = registros.map(item => ({ ...item }));
+      const snapshotEliminaciones = eliminaciones.map(item => ({ ...item }));
       const tx = {
         abortada: false,
         objectStore(nombre) {
@@ -575,6 +582,8 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
         },
         abort() {
           tx.abortada = true;
+          registros = snapshotRegistros;
+          eliminaciones.splice(0, eliminaciones.length, ...snapshotEliminaciones);
           queueMicrotask(() => tx.onabort && tx.onabort());
         }
       };
@@ -684,4 +693,26 @@ test('la importación real crea un conflicto una sola vez y no duplica la copia 
     'Una marca remota debe eliminar la copia local correspondiente.');
   assert.ok(eliminaciones.some(item => item.identidadRegistro === 'identidad-local'));
   assert.match(alertas.at(-1), /Eliminados por sincronización: 1/);
+
+  registros.push({
+    id: 72, identidadRegistro: 'identidad-rollback',
+    numInforme: 'COP 32', sumario: 'SUM 9', fechaInformeInput: '2026-06-12',
+    periodoNumeracionCOP: '1', textoFinal: 'Registro que debe sobrevivir al fallo'
+  });
+  const registrosAntesDelFallo = registros.map(item => ({ ...item }));
+  const eliminacionesAntesDelFallo = eliminaciones.map(item => ({ ...item }));
+  fallarSiguienteBorrado = true;
+  await ejecutarContenido(JSON.stringify({
+    aplicacion: 'AutoPeritIA',
+    tipo: 'transferencia-dispositivos',
+    version: 1,
+    cantidad: 0,
+    informes: [],
+    eliminadas: [{ id: '72', identidadRegistro: 'identidad-rollback', eliminadoEn: 300 }]
+  }));
+  assert.deepEqual(registros, registrosAntesDelFallo,
+    'Si falla una operación intermedia, IndexedDB debe revertir todos los cambios simulados.');
+  assert.deepEqual(eliminaciones, eliminacionesAntesDelFallo,
+    'La marca de eliminación también debe revertirse si la transacción se aborta.');
+  assert.match(alertas.at(-1), /No se confirmó la importación/i);
 });
