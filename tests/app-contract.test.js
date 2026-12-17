@@ -106,3 +106,26 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   assert.ok(publicacion.includes('await crearRegistrosCompactosDrive(registros, carpetaId)'),
     'La publicación debe preparar y verificar los documentos antes de subir el estado.');
 });
+
+
+test('la eliminación local y su marca de sincronización se confirman atómicamente', () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('function eliminarDeBD(');
+  const fin = source.indexOf('async function nuevoInforme(', inicio);
+  assert.ok(inicio >= 0 && fin > inicio, 'No se pudo localizar la rutina de eliminación.');
+  const eliminacion = source.slice(inicio, fin);
+  assert.ok(eliminacion.includes("String(id) === String(informeActualId)"),
+    'No debe eliminarse la pericia que permanece abierta en el editor.');
+  assert.ok(eliminacion.includes('db.transaction(["informes", "eliminaciones"], "readwrite")'),
+    'El borrado y su marca deben compartir una transacción.');
+  assert.ok(eliminacion.includes('storeEliminaciones.put(') && eliminacion.includes('store.delete(id)'),
+    'La marca de eliminación y el borrado deben ejecutarse en la misma transacción.');
+  assert.ok(eliminacion.includes("notificarCambioBaseLocal('eliminacion'"),
+    'Los demás componentes deben recibir la notificación del borrado confirmado.');
+
+  const inicioCarga = source.indexOf('async function cargarDesdeBD(');
+  const finCarga = source.indexOf('function eliminarDeBD(', inicioCarga);
+  const carga = source.slice(inicioCarga, finCarga);
+  assert.ok(carga.indexOf('await guardarEnBD(true)') < carga.indexOf('db.transaction'),
+    'Antes de cambiar de expediente debe confirmarse el guardado del editor actual.');
+});
