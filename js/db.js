@@ -326,7 +326,7 @@ function aplicarPreferenciasCaso(preferencias) {
   return true;
 }
 
-const requestDB = indexedDB.open("PericiasVialesCABA_DB", 2);
+const requestDB = indexedDB.open("PericiasVialesCABA_DB", 3);
 requestDB.onupgradeneeded = (e) => {
   db = e.target.result;
   if (!db.objectStoreNames.contains("informes")) {
@@ -334,6 +334,14 @@ requestDB.onupgradeneeded = (e) => {
   }
   if (!db.objectStoreNames.contains("eliminaciones")) {
     db.createObjectStore("eliminaciones", { keyPath: "identidadRegistro" });
+  }
+  // El almacén binario se crea vacío. La actualización de esquema no migra,
+  // elimina ni reescribe pericias existentes; la conversión será transaccional
+  // y progresiva desde la capa AutoPeritIAAdjuntosLocales.
+  if (!db.objectStoreNames.contains("adjuntos")) {
+    const adjuntos = db.createObjectStore("adjuntos", { keyPath: "clave" });
+    adjuntos.createIndex("periciaId", "periciaId", { unique: false });
+    adjuntos.createIndex("rol", "rol", { unique: false });
   }
 };
 requestDB.onblocked = () => {
