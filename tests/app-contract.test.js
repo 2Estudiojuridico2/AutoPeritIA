@@ -1046,3 +1046,68 @@ test('sincronización y respaldos comparten un bloqueo exclusivo entre pestañas
   assert.ok(syncWrapper.includes('ejecutarOperacionDriveExclusiva(() => ejecutarSincronizacionDrive'));
   assert.ok(backupWrapper.includes('ejecutarOperacionDriveExclusiva(() => ejecutarRespaldoDrive'));
 });
+
+
+test('la base local solicita persistencia del navegador e informa uso y cuota sin bloquear IndexedDB', async () => {
+  const source = fs.readFileSync('js/db.js', 'utf8');
+  const inicio = source.indexOf('async function actualizarEstadoAlmacenamientoLocal()');
+  const fin = source.indexOf('function guardarConfigSync()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio,
+    'No se encontró la rutina de protección del almacenamiento local.');
+
+  const crearEntorno = storage => {
+    let indicador = null;
+    const contador = {
+      parentNode: {
+        appendChild(nodo) { indicador = nodo; }
+      }
+    };
+    const document = {
+      getElementById(id) {
+        if (id === 'dbCounter') return contador;
+        if (id === 'storageStatus') return indicador;
+        return null;
+      },
+      createElement() {
+        return {
+          dataset: {},
+          style: {},
+          atributos: {},
+          setAttribute(nombre, valor) { this.atributos[nombre] = valor; }
+        };
+      }
+    };
+    const sandbox = {
+      document,
+      navigator: { storage },
+      console: { warn() {} }
+    };
+    vm.runInNewContext(
+      source.slice(inicio, fin) +
+        '\\nglobalThis.__consultarAlmacenamiento = actualizarEstadoAlmacenamientoLocal;',
+      sandbox
+    );
+    return { sandbox, obtenerIndicador: () => indicador };
+  };
+
+  let solicitudesPersistencia = 0;
+  const concedido = crearEntorno({
+    async persisted() { return false; },
+    async persist() { solicitudesPersistencia++; return true; },
+    async estimate() { return { usage: 1024 * 1024, quota: 10 * 1024 * 1024 }; }
+  });
+  await concedido.sandbox.__consultarAlmacenamiento();
+  assert.equal(solicitudesPersistencia, 1);
+  assert.match(concedido.obtenerIndicador().textContent, /protegido/i);
+  assert.match(concedido.obtenerIndicador().title, /1 MB de 10 MB/i);
+  assert.equal(concedido.obtenerIndicador().dataset.persistente, 'true');
+
+  const denegado = crearEntorno({
+    async persisted() { return false; },
+    async persist() { return false; },
+    async estimate() { return { usage: 0, quota: 0 }; }
+  });
+  await denegado.sandbox.__consultarAlmacenamiento();
+  assert.match(denegado.obtenerIndicador().textContent, /sin persistencia garantizada/i);
+  assert.equal(denegado.obtenerIndicador().dataset.persistente, 'false');
+});
