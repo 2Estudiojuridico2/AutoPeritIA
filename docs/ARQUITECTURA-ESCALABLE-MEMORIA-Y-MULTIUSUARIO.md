@@ -54,10 +54,11 @@ El Worker gratuito tiene un límite publicado de 100.000 solicitudes por día y 
 
 - La apertura normal de una pericia recupera la vista fotográfica optimizada, pero no convierte cada original a DataURL.
 - La referencia del original permanece en IndexedDB y se conserva durante el autoguardado; no se elimina al guardar una edición.
-- Los originales se recuperan bajo demanda para exportación individual o respaldo integral.
+- Los originales se recuperan bajo demanda para exportación individual o respaldo integral. En la sincronización automática se recuperan como Blob individual, sin DataURL.
 - La hidratación masiva lee y libera adjuntos por pericia, no todos los Blob de la base a la vez.
 - El caché en memoria se limita a vistas optimizadas pequeñas; no retiene originales fotográficos.
-- La sincronización Drive parte de registros locales compactos. Cuando debe publicar una versión que todavía no tiene documento remoto, recupera una sola pericia con sus originales, la archiva y libera esa carga antes de continuar con la siguiente.
+- La sincronización Drive parte de registros locales compactos. Las vistas optimizadas se hidratan por pericia; los originales permanecen como Blob en IndexedDB y se leen, verifican y suben de a una fotografía. No se convierten todos los originales a DataURL.
+- Los documentos Drive nuevos usan una huella documental v2 que incorpora el SHA-256 de cada original y verifica por separado el manifiesto. Los respaldos históricos con huella v1 siguen siendo compatibles.
 - Las cargas nuevas y actualizaciones de Drive usan sesiones reanudables en bloques de 5 MB; ante cortes se consulta el rango confirmado y se continúa desde el siguiente byte, con renovación del token OAuth si vence.
 - Los cambios de preferencias locales quedan aislados por usuario.
 - El editor espera la apertura de la base de datos individual antes de habilitarse.
