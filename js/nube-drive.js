@@ -706,6 +706,7 @@
         String(registroCompacto?.id ?? 'sin identificar') +
         ' está ausente o incompleta. No se incorporó el registro compacto.');
     }
+    const versionHuella = Number(referencia.versionHuella || 1);
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
@@ -765,7 +766,6 @@
             (Number.isFinite(Number(adjunto.tamano)) && blob.size !== Number(adjunto.tamano))) {
           throw new Error('Falló la verificación SHA-256 del anexo ' + (adjunto.nombre || adjunto.archivoId) + '.');
         }
-        const dataUrl = await aDataUrl(blob);
         if (adjunto.rol === 'foto-preview' || adjunto.rol === 'foto-original') {
           if (!Array.isArray(registro.fotos)) registro.fotos = [];
           const indiceFoto = Number(adjunto.indice);
@@ -777,10 +777,16 @@
             foto = registro.fotos.find(item => String(item?.id ?? '') === fotoId);
           }
           if (!foto) throw new Error('No se pudo asociar una fotografía recuperada con su registro.');
-          if (adjunto.rol === 'foto-preview') foto.dataUrl = dataUrl;
-          else foto.dataUrlOriginal = dataUrl;
-        } else if (adjunto.rol === 'croquis-fijado') registro.croquisFijadoDataUrl = dataUrl;
-        else if (adjunto.rol === 'fondo-plano') registro.fondoPlanoDataUrl = dataUrl;
+          if (adjunto.rol === 'foto-preview') {
+            foto.dataUrl = await aDataUrl(blob);
+          } else if (versionHuella >= 2) {
+            foto.blobOriginal = blob;
+            foto.sha256Original = huellaAdjunto;
+          } else {
+            foto.dataUrlOriginal = await aDataUrl(blob);
+          }
+        } else if (adjunto.rol === 'croquis-fijado') registro.croquisFijadoDataUrl = await aDataUrl(blob);
+        else if (adjunto.rol === 'fondo-plano') registro.fondoPlanoDataUrl = await aDataUrl(blob);
       }
       delete registro.referenciaAdjuntos;
     }
@@ -788,7 +794,10 @@
         !validarEstructuraRegistroPericia(registro)) {
       throw new Error('El documento asociado a la pericia ' + registro.id + ' está incompleto o tiene una estructura inválida.');
     }
-    const huella = await calcularHuellaSHA256(JSON.stringify(registro));
+    const contenidoHuella = versionHuella >= 2 && typeof obtenerFirmaPericia === 'function'
+      ? obtenerFirmaPericia(registro)
+      : JSON.stringify(registro);
+    const huella = await calcularHuellaSHA256(contenidoHuella);
     if (!huella || huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()) {
       throw new Error('Falló la verificación SHA-256 del documento asociado a la pericia ' + registro.id + '. No se incorporó.');
     }
@@ -1209,6 +1218,7 @@
           ' de la pericia ' + registro.id + ' no contiene una versión de imagen válida.');
         adjuntos.push(vista);
         if (original) adjuntos.push(original);
+        if (foto.blobOriginal instanceof Blob) delete foto.blobOriginal;
       }
       const croquis = await guardarAdjunto(registro.croquisFijadoDataUrl, 'croquis-fijado',
         'Croquis_Fijado', carpetaCroquisId, indiceCroquis);
