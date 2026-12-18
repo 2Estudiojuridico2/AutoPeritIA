@@ -161,7 +161,7 @@ function obtenerFirmaPericia(registro) {
   if (typeof registro?._firmaPericiaCompleta === 'string') return registro._firmaPericiaCompleta;
   const campos = [
     'numInforme', 'sumario', 'comisaria', 'fiscalia', 'caratula', 'horaArribo',
-    'fechaInformeInput', 'usarFechaSistema', 'perfilActuante', 'membreteInforme', 'firmaInforme', 'consigna', 'lugarHecho',
+    'fechaInformeInput', 'usarFechaSistema', 'membreteInforme', 'firmaInforme', 'consigna', 'lugarHecho',
     'ocularCalzada', 'ocularLuz', 'ocularEscena', 'ocularDetalle',
     'notasExtra', 'textoFinal', 'croquisCondicion', 'croquisCooperacion',
     'croquisActuante', 'croquisOrientacion', 'croquisPapel'
@@ -186,7 +186,7 @@ function obtenerFirmaPericia(registro) {
   const croquisFijado = String(registro?.croquisFijadoDataUrl || '');
 
   return JSON.stringify([
-    campos, vehiculos, fotos, croquis,
+    campos, JSON.stringify(registro?.perfilActuante || {}), vehiculos, fotos, croquis,
     croquisFijado.length, croquisFijado.slice(0, 80), croquisFijado.slice(-80),
     JSON.stringify(registro?.preferenciasCaso || {})
   ]);
