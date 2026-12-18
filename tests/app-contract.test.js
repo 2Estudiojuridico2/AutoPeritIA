@@ -65,7 +65,7 @@ test('cada usuario obtiene su propia base local y preferencias aisladas', () => 
   const storage = fs.readFileSync('js/usuario-storage.js', 'utf8');
   const rules = fs.readFileSync('firebase/firestore.rules', 'utf8');
   const portal = fs.readFileSync('clientes.html', 'utf8');
-  assert.match(database, /const sufijo = identidad\.role === 'admin'[\s\S]*?_usuario_/);
+  assert.match(database, /const sufijo = identidad\.role === 'admin'[\s\S]*?'_usuario_/);
   assert.match(database, /autoperitia:identity-ready/);
   assert.match(storage, /autoperitia:usuario:/);
   assert.match(identity, /accountPlans/);
