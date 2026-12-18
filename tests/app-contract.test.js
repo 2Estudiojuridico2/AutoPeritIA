@@ -68,6 +68,12 @@ test('cada usuario obtiene su propia base local y preferencias aisladas', () => 
   assert.match(database, /const sufijo = identidad\.role === 'admin'[\s\S]*?'_usuario_/);
   assert.match(database, /autoperitia:identity-ready/);
   assert.match(storage, /autoperitia:usuario:/);
+  for (const source of [
+    fs.readFileSync('js/core.js', 'utf8'),
+    fs.readFileSync('js/db.js', 'utf8'),
+    fs.readFileSync('js/nube-drive.js', 'utf8'),
+    fs.readFileSync('js/ai-providers.js', 'utf8')
+  ]) assert.doesNotMatch(source, /localStorage\.(?:getItem|setItem|removeItem)\(/);
   assert.match(fs.readFileSync('js/firebase-config.js', 'utf8'), /googleDriveClientId/);
   assert.match(fs.readFileSync('js/nube-drive.js', 'utf8'), /autoperitia:identity-logout/);
   assert.match(identity, /accountPlans/);
