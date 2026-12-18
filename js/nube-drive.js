@@ -107,6 +107,14 @@
     renderizarDiagnosticoDrive();
   }
 
+  function obtenerMemoriaDiagnostico() {
+    const memoria = window.performance?.memory;
+    if (!memoria || !Number.isFinite(memoria.usedJSHeapSize)) return '';
+    const mb = valor => (Number(valor) / (1024 * 1024)).toFixed(1) + ' MB';
+    return 'heap ' + mb(memoria.usedJSHeapSize) +
+      (Number.isFinite(memoria.jsHeapSizeLimit) ? ' / ' + mb(memoria.jsHeapSizeLimit) : '');
+  }
+
   function registrarEventoDiagnostico(etapa, estado, detalle) {
     if (!diagnosticoActivo) return null;
     const evento = {
@@ -115,7 +123,8 @@
       etapa,
       estado,
       detalle: detalle || '',
-      duracion: null
+      duracion: null,
+      memoria: obtenerMemoriaDiagnostico()
     };
     eventosDiagnostico.push(evento);
     if (eventosDiagnostico.length > MAX_EVENTOS_DIAGNOSTICO) eventosDiagnostico.shift();
@@ -139,6 +148,7 @@
         evento.estado = 'OK';
         evento.duracion = Math.round(performance.now() - evento.relojInicio);
         evento.detalle = '';
+        evento.memoria = obtenerMemoriaDiagnostico();
       }
       return resultado;
     } catch (error) {
@@ -146,6 +156,7 @@
         evento.estado = 'ERROR';
         evento.duracion = Math.round(performance.now() - evento.relojInicio);
         evento.detalle = String(error?.message || error || 'Error desconocido').slice(0, 260);
+        evento.memoria = obtenerMemoriaDiagnostico();
       }
       throw error;
     } finally {
@@ -160,7 +171,8 @@
       const hora = new Date(evento.inicio).toLocaleString('es-AR');
       return hora + ' | ' + evento.estado + ' | ' + evento.etapa + ' | ' +
         (evento.duracion == null ? 'pendiente' : evento.duracion + ' ms') +
-        (evento.detalle ? ' | ' + evento.detalle : '');
+        (evento.detalle ? ' | ' + evento.detalle : '') +
+        (evento.memoria ? ' | ' + evento.memoria : '');
     }).join('\\n');
     try {
       if (!navigator.clipboard?.writeText) throw new Error('El navegador no habilitó el portapapeles.');
