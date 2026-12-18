@@ -1579,7 +1579,8 @@ test('el laboratorio IA ofrece OpenAI, Claude y Gemini con claves y modelos inde
 test('la captura fotográfica prioriza cámara nativa y solo incorpora copias optimizadas sin duplicar originales', () => {
   const exportador = fs.readFileSync('js/export.js', 'utf8');
   const html = fs.readFileSync('index.html', 'utf8');
-  assert.match(exportador, /btnAbrirCamara').addEventListener\('click', \(\) => \{[\s\S]*?inputCamaraNativa/);
+  assert.ok(exportador.includes("document.getElementById('btnAbrirCamara').addEventListener('click', () => {"));
+  assert.ok(exportador.includes("document.getElementById('inputCamaraNativa')?.click()"));
   assert.match(exportador, /capture="environment"/);
   const inicio = exportador.indexOf('function cargarFotos(event, sectorTomaForzado = null)');
   const fin = exportador.indexOf('// Cámara desplegable', inicio);
