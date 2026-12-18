@@ -1,5 +1,5 @@
 // Identidad y configuración profesional por cuenta.
-// Este módulo no habilita cuentas cliente sobre la base privada compartida.
+// Este módulo habilita espacios privados por UID después de validar identidad, aprobación y licencia.
 // El acceso al espacio de trabajo cliente queda condicionado al aislamiento por UID.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
 import { firebaseConfig } from './firebase-config.js?v=20261218-firebase-config-v1';
