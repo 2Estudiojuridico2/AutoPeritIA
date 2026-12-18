@@ -320,7 +320,8 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /batch\.set\(doc\(db,'usernames'/);
   assert.match(html, /signInWithEmailAndPassword\(auth,email,password\)/);
   assert.doesNotMatch(html, /signInWithCustomToken|usernameLoginCall|firebase-functions\.js/);
-  assert.equal(JSON.parse(fs.readFileSync('firebase.json', 'utf8')).functions, undefined, 'La etapa gratuita no debe desplegar Cloud Functions.');
+  const firebaseConfig = JSON.parse(await readFile(new URL('../firebase.json', import.meta.url), 'utf8'));
+  assert.equal(firebaseConfig.functions, undefined, 'La etapa gratuita no debe desplegar Cloud Functions.');
   assert.match(html, /id="loginEmail" type="email"/);
   assert.match(html, /credential = await signInWithEmailAndPassword/);
   assert.match(html, /recordActivity\('sign_in',credential\.user\)/);
