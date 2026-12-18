@@ -65,7 +65,7 @@ test('cada usuario obtiene su propia base local y preferencias aisladas', () => 
   const storage = fs.readFileSync('js/usuario-storage.js', 'utf8');
   const rules = fs.readFileSync('firebase/firestore.rules', 'utf8');
   const portal = fs.readFileSync('clientes.html', 'utf8');
-  assert.match(database, /PericiasVialesCABA_DB_usuario_/);
+  assert.match(database, /const sufijo = identidad\.role === 'admin'[\s\S]*?_usuario_/);
   assert.match(database, /autoperitia:identity-ready/);
   assert.match(storage, /autoperitia:usuario:/);
   assert.match(identity, /accountPlans/);
@@ -226,7 +226,8 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   const finSync = source.indexOf('async function sincronizarConDrive(', inicioSync);
   assert.ok(inicioSync >= 0 && finSync > inicioSync, 'No se pudo localizar el flujo de sincronización.');
   const sincronizacion = source.slice(inicioSync, finSync);
-  assert.match(sincronizacion, /hidratarRegistrosDesdeAdjuntos/, 'La fusión debe hidratar los Blob antes de comparar y fusionar registros.');
+  assert.doesNotMatch(sincronizacion, /hidratarRegistrosDesdeAdjuntos/, 'La fusión no debe hidratar todos los adjuntos de todas las pericias a la vez.');
+  assert.match(sincronizacion, /const registrosLocales = registrosLocalesAlmacenados/);
   assert.match(sincronizacion, /db\.transaction\(\['informes', 'eliminaciones', 'adjuntos'\], 'readwrite'\)/,
     'La persistencia de informes, eliminaciones y adjuntos debe ser atómica.');
   assert.doesNotMatch(sincronizacion, /La fusión de sincronización todavía no admite registros con adjuntos Blob/);
@@ -238,8 +239,9 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   assert.ok(inicioCompactos >= 0 && finCompactos > inicioCompactos,
     'No se pudo localizar la preparación de estados compactos.');
   const compactos = source.slice(inicioCompactos, finCompactos);
-  assert.ok(compactos.includes('await archivarPericiasEnDrive(faltantes, carpetaId, huellasFaltantes)'),
-    'Los documentos faltantes deben archivarse antes de crear referencias compactas.');
+  assert.ok(compactos.includes('await archivarPericiasEnDrive([datos], carpetaId, new Map([[String(datos.id), huellaCompleta]]))'),
+    'Los documentos faltantes deben archivarse individualmente antes de crear referencias compactas.');
+  assert.match(compactos, /hidratarRegistroDesdeAdjuntos\([\s\S]*?incluirOriginales: true/);
 
   const finPublicacion = source.indexOf('function programarSincronizacionAutomatica(', finCompactos);
   const publicacion = source.slice(finCompactos, finPublicacion);
@@ -1198,7 +1200,7 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /value="automatic"/);
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
-  assert.match(html, /nube-drive\.js\?v=20261217-drive-blob-atomic-v1/);
+  assert.match(html, /nube-drive\.js\?v=20261218-sync-pericia-por-pericia-v2/);
 });
 
 
@@ -1235,7 +1237,9 @@ test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar dat
   const html = fs.readFileSync('index.html', 'utf8');
   const capa = fs.readFileSync('js/adjuntos-local.js', 'utf8');
 
-  assert.match(db, /indexedDB\.open\("PericiasVialesCABA_DB", 3\)/);
+  assert.match(db, /indexedDB\.open\(nombreBase, 3\)/);
+  assert.match(db, /const nombreBase = 'PericiasVialesCABA_DB' \+ sufijo/);
+  assert.match(db, /PericiasVialesCABA_DB/);
   assert.match(db, /createObjectStore\("adjuntos", \{ keyPath: "clave" \}\)/);
   assert.match(db, /createIndex\("periciaId", "periciaId"/);
   assert.match(db, /no migra,[\s\S]*?elimina ni reescribe pericias existentes/);
@@ -1295,11 +1299,12 @@ test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o tra
   assert.match(capa, /async function leerAdjuntosPorPericia\(db, registros\)/);
   assert.match(capa, /const ids = \[\.\.\.new Set/);
   assert.match(capa, /db\.transaction\(\[STORE\], 'readonly'\)/);
-  assert.match(capa, /async function hidratarRegistrosDesdeAdjuntos\(db, registros\)/);
-  assert.match(capa, /inicio \+= 3/);
+  assert.match(capa, /async function hidratarRegistrosDesdeAdjuntos\(db, registros, opciones = \{\}\)/);
+  assert.match(capa, /inicio \+= 1/);
+  assert.match(capa, /refs\['foto-original'\] && incluirOriginales/);
   assert.match(capa, /hidratarRegistrosDesdeAdjuntos,/);
   assert.match(db, /req\.onsuccess = async \(\) => \{\s*let r;\s*try \{\s*r = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
-  assert.match(db, /registro = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos\(db, registroLeido\)/);
+  assert.match(db, /registro = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos\(db, registroLeido, \{ incluirOriginales: true \}\)/);
   assert.match(db, /const informesCompletos = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
   assert.match(db, /informes: informesCompletos/);
   assert.match(dispositivos, /const registros = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistrosDesdeAdjuntos/);
@@ -1486,7 +1491,8 @@ test('la sincronización Drive fusiona registros Blob con hidratación y persist
   const rutina = drive.slice(inicio, fin);
 
   assert.match(rutina, /const registrosLocalesAlmacenados = await obtenerRegistrosLocales\(\)/);
-  assert.match(rutina, /hidratarRegistrosDesdeAdjuntos\(\s*db,\s*registrosLocalesAlmacenados\s*\)/);
+  assert.match(rutina, /const registrosLocales = registrosLocalesAlmacenados/);
+  assert.doesNotMatch(rutina, /hidratarRegistrosDesdeAdjuntos/);
   assert.doesNotMatch(rutina, /La fusión de sincronización todavía no admite registros con adjuntos Blob/);
   assert.match(rutina, /prepararRegistroParaPersistencia\(registro\)/);
   assert.match(rutina, /db\.transaction\(\['informes', 'eliminaciones', 'adjuntos'\], 'readwrite'\)/);
