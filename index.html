@@ -849,18 +849,14 @@ function imprimirAnexoFotosSolo() {
   }
 
   function hayDatos() {
-    // La existencia de un ID abierto no habilita por sí sola el autoguardado.
-    // Tanto los registros nuevos como los ya abiertos requieren contenido real.
-
-    // Solo cuentan datos de trabajo reales.
-    // Se excluyen los valores administrativos predeterminados y la leyenda inicial.
-    const camposConDatos = [
-      'numInforme','sumario','comisaria','horaArribo','consigna',
-      'lugarHecho','ocularCalzada','ocularLuz','ocularEscena',
-      'ocularDetalle','notasExtra','croquisCondicion',
-      'croquisCooperacion','croquisActuante'
+    // Solo el trabajo sustantivo habilita el autoguardado.
+    // COP, sumario, comisaría y hora son datos administrativos: por sí solos
+    // nunca deben crear una pericia. Tampoco cuenta el texto automático del modelo.
+    const camposConContenido = [
+      'consigna','lugarHecho','ocularCalzada','ocularLuz',
+      'ocularEscena','ocularDetalle','notasExtra','croquisActuante'
     ];
-    const hayCamposCompletados = camposConDatos.some(id =>
+    const hayCamposCompletados = camposConContenido.some(id =>
       String(document.getElementById(id)?.value || '').trim()
     );
     const hayVehiculosDescriptos = Array.isArray(vehiculosList) && vehiculosList.some(v =>
@@ -868,12 +864,12 @@ function imprimirAnexoFotosSolo() {
         .some(campo => String(v?.[campo] || '').trim())
     );
     const texto = String(document.getElementById('resultadoInforme')?.innerText || '').trim();
-    const hayInformeRedactado = texto &&
-      !texto.startsWith('Completá los datos por solapas a la izquierda');
+    const hayTextoManual = Boolean(textoEditadoManualmente && texto &&
+      !texto.startsWith('Completá los datos por solapas a la izquierda'));
 
     return hayCamposCompletados ||
       hayVehiculosDescriptos ||
-      hayInformeRedactado ||
+      hayTextoManual ||
       Boolean(fotosAnexo?.length) ||
       Boolean(elementosCroquis?.length) ||
       Boolean(croquisFijadoDataUrl);
