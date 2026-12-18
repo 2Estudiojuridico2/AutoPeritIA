@@ -1375,6 +1375,15 @@ test('la preparación Blob convierte imágenes, conserva huellas y no persiste D
   assert.equal(preparado.registro.croquisFijadoDataUrl, undefined);
   assert.equal(preparado.adjuntos.length, 3);
   assert.ok(preparado.adjuntos.every(item => item.blob instanceof Blob));
+  const originalBlob = new Blob([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' });
+  const originalSha = await api.calcularHuellaBlob(originalBlob);
+  const preparadoBlob = await api.prepararRegistroParaPersistencia({
+    id: 'pericia-blob-original',
+    fotos: [{ id: 'foto-original-1', dataUrl: imagen, blobOriginal: originalBlob, sha256Original: originalSha }]
+  });
+  assert.equal(preparadoBlob.registro.fotos[0].blobOriginal, undefined);
+  assert.equal(preparadoBlob.registro.fotos[0].sha256Original, originalSha);
+  assert.ok(preparadoBlob.adjuntos.some(item => item.rol === 'foto-original' && item.sha256 === originalSha));
   assert.ok(preparado.adjuntos.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
   assert.equal(preparado.registro.fotos[0].referenciasAdjuntos['foto-preview'],
     preparado.adjuntos.find(item => item.rol === 'foto-preview').clave);
