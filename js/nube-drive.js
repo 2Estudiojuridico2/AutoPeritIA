@@ -1345,12 +1345,22 @@
           'La huella SHA-256 coincide; no se volvió a transferir el estado completo.');
         return true;
       }
-      respuestaCarga = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
-        encodeURIComponent(archivoEstado.id) + '?uploadType=media', {
+      const inicioEstado = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+        encodeURIComponent(archivoEstado.id) + '?uploadType=resumable&fields=id', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-          body: contenido
+          headers: {
+            'Content-Type': 'application/json; charset=UTF-8',
+            'X-Upload-Content-Type': 'application/json',
+            'X-Upload-Content-Length': String(bytes)
+          },
+          body: JSON.stringify({})
         });
+      const urlEstado = inicioEstado.headers.get('Location');
+      if (!urlEstado) throw new Error('Drive no devolvió una sesión reanudable para actualizar el estado compartido.');
+      respuestaCarga = await subirBlobDriveReanudable(
+        urlEstado, new Blob([contenido], { type: 'application/json' }),
+        'application/json', 'estado compartido'
+      );
       if (huellaContenido) {
         await driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(archivoEstado.id) +
           '?fields=id,appProperties', {
@@ -1383,11 +1393,10 @@
       });
       const urlCarga = inicio.headers.get('Location');
       if (!urlCarga) throw new Error('Google Drive no devolvió la dirección para publicar el estado del dispositivo.');
-      respuestaCarga = await fetch(urlCarga, {
-        method: 'PUT',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: new Blob([contenido], { type: 'application/json' })
-      });
+      respuestaCarga = await subirBlobDriveReanudable(
+        urlCarga, new Blob([contenido], { type: 'application/json' }),
+        'application/json', 'estado compartido'
+      );
     }
     if (!respuestaCarga.ok) {
       const detalle = await respuestaCarga.text().catch(() => '');
