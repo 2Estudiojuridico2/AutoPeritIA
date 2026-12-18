@@ -58,13 +58,14 @@ El Worker gratuito tiene un límite publicado de 100.000 solicitudes por día y 
 - La hidratación masiva lee y libera adjuntos por pericia, no todos los Blob de la base a la vez.
 - El caché en memoria se limita a vistas optimizadas pequeñas; no retiene originales fotográficos.
 - La sincronización Drive parte de registros locales compactos. Cuando debe publicar una versión que todavía no tiene documento remoto, recupera una sola pericia con sus originales, la archiva y libera esa carga antes de continuar con la siguiente.
+- Las cargas nuevas y actualizaciones de Drive usan sesiones reanudables en bloques de 5 MB; ante cortes se consulta el rango confirmado y se continúa desde el siguiente byte, con renovación del token OAuth si vence.
 - Los cambios de preferencias locales quedan aislados por usuario.
 - El editor espera la apertura de la base de datos individual antes de habilitarse.
 
 ### Próximas optimizaciones
 
-1. Incorporar una cola de cargas reanudables, con reintentos por archivo y estado individual.
-2. Subir fotografías una por una y no volver a enviar las que ya tengan hash SHA-256 confirmado.
+1. Persistir la cola de cargas reanudables entre sesiones, con reintentos por archivo y estado individual.
+2. Evitar volver a calcular huellas de documentos ya confirmados cuando no cambió su metadata local.
 3. Mantener miniaturas locales y descargar originales solo al exportar o inspeccionar.
 4. Usar Web Worker para hash y preparación de imágenes cuando la compatibilidad del navegador lo permita.
 5. Mostrar mediciones de bytes, duración, errores y memoria disponible, sin depender de una API de memoria no estándar.
