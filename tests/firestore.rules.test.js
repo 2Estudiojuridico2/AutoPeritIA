@@ -613,16 +613,20 @@ test('un administrador inactivo pierde los privilegios globales de gestión', as
 });
 
 
-test('el portal presenta el plan de cuenta en modo de solo lectura', async () => {
+test('el portal presenta y administra períodos gratuitos con control del administrador', async () => {
   const html = await readFile(new URL('../clientes.html', import.meta.url), 'utf8');
   assert.match(html, /id="accountPlanSummary"/);
   assert.match(html, /async function loadAccountPlan\(uid,\s*stateVersion\)/);
   assert.match(html, /getDoc\(doc\(db,'accountPlans',uid\)\)/);
-  assert.match(html, /Plan asignado:/);
-  assert.match(html, /Todavía no hay un plan asignado a esta cuenta/);
+  assert.match(html, /Plan: /);
+  assert.match(html, /Todavía no hay un período gratuito asignado/);
   assert.match(html, /await loadAccountPlan\(user\.uid,stateVersion\)/);
-  assert.doesNotMatch(html, /setDoc\(doc\(db,'accountPlans'/);
-  assert.doesNotMatch(html, /updateDoc\(doc\(db,'accountPlans'/);
+  assert.match(html, /async function assignFreeAccess\(uid,days,button\)/);
+  assert.match(html, /async function revokeFreeAccess\(uid,button\)/);
+  assert.match(html, /batch\.set\(doc\(db,'accountPlans',uid\)/);
+  assert.match(html, /accountPlanAudit/);
+  assert.match(html, /Conceder acceso gratis/);
+  assert.match(html, /Revocar acceso/);
 });
 
 
