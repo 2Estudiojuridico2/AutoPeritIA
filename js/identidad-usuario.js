@@ -2,15 +2,9 @@
 // Este módulo no habilita cuentas cliente sobre la base privada compartida.
 // El acceso al espacio de trabajo cliente queda condicionado al aislamiento por UID.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+import { firebaseConfig } from './firebase-config.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
-
-const firebaseConfig = {
-  apiKey: 'COMPLETAR_API_KEY',
-  authDomain: 'COMPLETAR_AUTH_DOMAIN',
-  projectId: 'COMPLETAR_PROJECT_ID',
-  appId: 'COMPLETAR_APP_ID'
-};
 
 const gate = document.getElementById('identityGate');
 const workspace = document.querySelector('.container');
