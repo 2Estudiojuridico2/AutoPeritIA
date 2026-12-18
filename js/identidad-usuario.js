@@ -75,6 +75,26 @@ function getCachedProfile(uid) {
 function cacheProfile(uid, profile) {
   try { localStorage.setItem('autoperitia_profesional_' + uid, JSON.stringify(profile)); } catch (_) {}
 }
+function getCachedAccount(uid) {
+  try { return JSON.parse(localStorage.getItem('autoperitia_cuenta_' + uid) || 'null'); }
+  catch (_) { return null; }
+}
+function cacheAccount(uid, account) {
+  try {
+    localStorage.setItem('autoperitia_cuenta_' + uid, JSON.stringify({
+      status: account.status || 'pending',
+      displayName: account.displayName || '',
+      email: account.email || ''
+    }));
+  } catch (_) {}
+}
+function getCachedRole(uid) {
+  try { return JSON.parse(localStorage.getItem('autoperitia_rol_' + uid) || 'null'); }
+  catch (_) { return null; }
+}
+function cacheRole(uid, role) {
+  try { localStorage.setItem('autoperitia_rol_' + uid, JSON.stringify(role)); } catch (_) {}
+}
 function getCachedPlan(uid) {
   try { return JSON.parse(localStorage.getItem('autoperitia_plan_' + uid) || 'null'); }
   catch (_) { return null; }
@@ -130,11 +150,13 @@ function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
     expiryTimer = setTimeout(() => stopForAccount('El período gratuito de acceso finalizó. Contactá al administrador para solicitar una renovación.'), Math.max(0, remaining));
     unsubscribeAccess.push(onSnapshot(doc(firestore, 'users', user.uid), snapshot => {
       if (activeUid === user.uid && (!snapshot.exists() || snapshot.data().status !== 'approved')) {
+        try { localStorage.removeItem('autoperitia_cuenta_' + user.uid); localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
         stopForAccount('El administrador suspendió o revocó la autorización de esta cuenta.', 'warn');
       }
     }));
     unsubscribeAccess.push(onSnapshot(doc(firestore, 'accountPlans', user.uid), snapshot => {
       if (activeUid === user.uid && (!snapshot.exists() || !planVigente(snapshot.data()))) {
+        try { localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
         stopForAccount('El acceso gratuito fue vencido o revocado por el administrador.', 'warn');
       }
     }));
@@ -185,17 +207,32 @@ async function handleUser(user) {
   }
   setStatus('Verificando autorización y configuración profesional…');
   try {
-    const profileSnap = await getDoc(doc(firestore, 'users', user.uid));
-    if (!profileSnap.exists()) {
-      stopForAccount('La cuenta todavía no tiene un perfil de usuario completo. Finalizá el registro en el portal de cuentas.');
-      loginLink.hidden = false;
-      return;
+    let account;
+    let isAdmin = false;
+    let accesoSinConexion = false;
+    try {
+      const profileSnap = await getDoc(doc(firestore, 'users', user.uid));
+      if (!profileSnap.exists()) {
+        stopForAccount('La cuenta todavía no tiene un perfil de usuario completo. Finalizá el registro en el portal de cuentas.');
+        loginLink.hidden = false;
+        return;
+      }
+      account = profileSnap.data();
+      cacheAccount(user.uid, account);
+      const roleSnap = await getDoc(doc(firestore, 'roles', user.uid));
+      const roleData = roleSnap.exists() ? roleSnap.data() : { role: 'client', active: false };
+      cacheRole(user.uid, roleData);
+      isAdmin = roleData.role === 'admin' && roleData.active === true;
+    } catch (error) {
+      account = getCachedAccount(user.uid);
+      const roleData = getCachedRole(user.uid);
+      if (!account || !roleData) throw error;
+      isAdmin = roleData.role === 'admin' && roleData.active === true;
+      accesoSinConexion = true;
     }
-    const account = profileSnap.data();
-    const roleSnap = await getDoc(doc(firestore, 'roles', user.uid));
-    const isAdmin = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     activeRole = isAdmin ? 'admin' : 'client';
     if (!isAdmin && account.status !== 'approved') {
+      try { localStorage.removeItem('autoperitia_cuenta_' + user.uid); localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
       stopForAccount(account.status === 'suspended'
         ? 'La cuenta está suspendida. Contactá al administrador.'
         : account.status === 'rejected'
@@ -210,10 +247,12 @@ async function handleUser(user) {
         const planSnap = await getDoc(doc(firestore, 'accountPlans', user.uid));
         activePlan = planSnap.exists() ? normalizarPlan(planSnap.data()) : null;
         if (activePlan) cachePlan(user.uid, activePlan);
+        else try { localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
       } catch (_) {
         activePlan = getCachedPlan(user.uid);
       }
       if (!planVigente(activePlan)) {
+        try { localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
         stopForAccount(activePlan?.status === 'revoked' || activePlan?.status === 'suspended'
           ? 'El acceso fue revocado o suspendido por el administrador.'
           : 'La cuenta está aprobada, pero no tiene un período gratuito vigente. Solicitá al administrador que autorice los días de acceso.', 'warn');
@@ -227,7 +266,7 @@ async function handleUser(user) {
     catch (error) {
       const cached = getCachedProfile(user.uid);
       if (!cached || (!isAdmin && !planVigente(activePlan))) throw error;
-      activarEspacioProfesional(user, cached, isAdmin, 'Sin conexión: se recuperó la configuración profesional local. Los cambios se sincronizarán cuando vuelva la conexión.');
+      activarEspacioProfesional(user, cached, isAdmin, 'Sin conexión: se recuperó la configuración profesional local. El trabajo permanece en este dispositivo y se sincronizará cuando vuelva la conexión.');
       return;
     }
     const saved = settingsSnap.exists() ? settingsSnap.data() : null;
@@ -242,7 +281,7 @@ async function handleUser(user) {
     }
     cacheProfile(user.uid, saved);
     setFormValues(saved);
-    activarEspacioProfesional(user, saved, isAdmin);
+    activarEspacioProfesional(user, saved, isAdmin, accesoSinConexion ? 'Modo sin conexión: se habilitó el espacio local con la última autorización verificada.' : '');
   } catch (error) {
     stopForAccount('No se pudo verificar la cuenta o recuperar su configuración. Revisá la conexión y las reglas de seguridad de Firebase.', 'bad');
   }
