@@ -81,6 +81,7 @@ function stopForAccount(message, type='warn') {
   showGate(true);
   formPanel.hidden = true;
   loginLink.hidden = false;
+  loginLink.textContent = auth?.currentUser ? 'Ir al portal de cuentas' : 'Ingresar / Crear cuenta';
   logoutButton.hidden = !auth?.currentUser;
   setStatus(message, type);
 }
