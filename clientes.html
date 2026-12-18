@@ -110,21 +110,11 @@
 
 <script type="module">
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+  import { firebaseConfig, recaptchaSiteKey } from './js/firebase-config.js';
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
   import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
   import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js';
   import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, startAfter, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
-
-  // Pegá aquí la configuración WEB de Firebase del proyecto AutoPeritIA-Clientes.
-  // Estos datos identifican el proyecto; nunca pegues claves privadas ni archivos de cuenta de servicio.
-  const firebaseConfig = {
-    apiKey: 'COMPLETAR_API_KEY',
-    authDomain: 'COMPLETAR_AUTH_DOMAIN',
-    projectId: 'COMPLETAR_PROJECT_ID',
-    appId: 'COMPLETAR_APP_ID'
-  };
-  // Clave pública de reCAPTCHA v3 registrada en Firebase App Check.
-  const recaptchaSiteKey = 'COMPLETAR_RECAPTCHA_SITE_KEY';
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
