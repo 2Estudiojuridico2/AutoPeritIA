@@ -160,7 +160,7 @@ if (Object.values(firebaseConfig).some(value => !value || value.startsWith('COMP
   setStatus('La interfaz de inicio está preparada. Para activar el acceso real falta incorporar la configuración WEB del proyecto Firebase AutoPeritIA-Clientes.', 'warn');
 } else {
   try {
-    const app = initializeApp(firebaseConfig, 'AutoPeritIA-Identity');
+    const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     firestore = getFirestore(app);
     onAuthStateChanged(auth, handleUser);
