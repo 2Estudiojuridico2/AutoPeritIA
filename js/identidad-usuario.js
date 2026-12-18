@@ -47,7 +47,7 @@ function setStatus(message, type='info') {
 }
 function showGate(show=true) {
   gate.hidden = !show;
-  workspace.style.display = show ? 'none' : '';
+  document.body.classList.toggle('identity-pending', show);
 }
 function setFormValues(profile) {
   const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
