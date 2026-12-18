@@ -1141,64 +1141,68 @@
   }
 
   async function crearRegistrosCompactosDrive(registros, carpetaId) {
-    let archivosDatos = await listarDocumentosDatosPorPericias(registros);
-    const agruparPorPericia = archivos => {
-      const mapa = new Map();
-      archivos.forEach(archivo => {
-        const id = String(archivo.appProperties?.idPericia || '');
-        if (!id) return;
-        if (!mapa.has(id)) mapa.set(id, []);
-        mapa.get(id).push(archivo);
-      });
-      return mapa;
-    };
-    let indice = agruparPorPericia(archivosDatos);
-    const preparados = [];
-    const faltantes = [];
-    const huellasFaltantes = new Map();
+    const archivosDatos = await listarDocumentosDatosPorPericias(registros);
+    const compactos = [];
+
+    // Procesamiento individual: no se hidratan simultáneamente los originales
+    // de todas las pericias. Los estados remotos ya documentados reutilizan su
+    // referencia inmutable sin descargar fotografías nuevamente.
     for (const registroOriginal of registros) {
-      const registro = { ...registroOriginal };
-      delete registro._integridad;
-      registro.identidadRegistro = registro.identidadRegistro ||
-        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(registro) : '') || '';
-      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(registro));
-      if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
-      const archivos = indice.get(String(registro.id)) || [];
-      const coincidencias = archivos.filter(archivo =>
-        archivo.appProperties?.huellaCompleta === huellaCompleta);
+      let registro = registroOriginal;
+      let archivoExistente = null;
+      const referencia = registro?.referenciaDocumental;
+      if (referencia?.archivoDatosId && referencia?.huellaCompleta) {
+        archivoExistente = archivosDatos.find(archivo =>
+          String(archivo.id) === String(referencia.archivoDatosId) &&
+          archivo.appProperties?.huellaCompleta === referencia.huellaCompleta
+        ) || null;
+        if (archivoExistente) {
+          compactos.push(registroOriginal);
+          continue;
+        }
+        registro = await hidratarRegistroCompactoDrive(registroOriginal);
+      } else if (Number(registro?.versionAlmacenamientoAdjuntos) === 1) {
+        if (!db || !window.AutoPeritIAAdjuntosLocales) {
+          throw new Error('No se puede recuperar el original local de la pericia ' + registro.id + ' para publicarlo en Drive.');
+        }
+        registro = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(
+          db, registro, { incluirOriginales: true }
+        );
+      }
+
+      const datos = { ...registro };
+      delete datos._integridad;
+      datos.identidadRegistro = datos.identidadRegistro ||
+        (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(datos) : '') || '';
+      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(datos));
+      if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + datos.id + '.');
+
+      const coincidencias = archivosDatos.filter(archivo =>
+        String(archivo.appProperties?.idPericia || '') === String(datos.id) &&
+        archivo.appProperties?.huellaCompleta === huellaCompleta
+      );
       if (coincidencias.length > 1) {
-        throw new Error('Hay varios documentos con la misma versión de la pericia ' + registro.id +
+        throw new Error('Hay varios documentos con la misma versión de la pericia ' + datos.id +
           '. Se detuvo la publicación para evitar una referencia ambigua.');
       }
-      preparados.push({ registro, huellaCompleta, archivo: coincidencias[0] || null });
-      if (!coincidencias.length) {
-        faltantes.push(registro);
-        huellasFaltantes.set(String(registro.id), huellaCompleta);
+      let documento = coincidencias[0] || null;
+      if (!documento) {
+        await archivarPericiasEnDrive([datos], carpetaId, new Map([[String(datos.id), huellaCompleta]]));
+        const reconsultados = await listarDocumentosDatosPorPericias([datos]);
+        const verificados = reconsultados.filter(archivo =>
+          String(archivo.appProperties?.idPericia || '') === String(datos.id) &&
+          archivo.appProperties?.huellaCompleta === huellaCompleta && archivo.id
+        );
+        if (verificados.length !== 1) {
+          throw new Error('No se pudo identificar un documento único e inmutable para la pericia ' + datos.id + '.');
+        }
+        documento = verificados[0];
       }
-    }
-    if (faltantes.length) {
-      await archivarPericiasEnDrive(faltantes, carpetaId, huellasFaltantes);
-      const idsReconsultados = new Set(faltantes.map(registro => String(registro.id)));
-      const archivosReconsultados = await listarDocumentosDatosPorPericias(faltantes);
-      archivosDatos = archivosDatos.filter(archivo =>
-        !idsReconsultados.has(String(archivo.appProperties?.idPericia || ''))
-      );
-      archivosDatos.push(...archivosReconsultados);
-      indice = agruparPorPericia(archivosDatos);
-    }
-    const compactos = [];
-    for (const preparado of preparados) {
-      const { registro, huellaCompleta } = preparado;
-      const coincidencias = (indice.get(String(registro.id)) || []).filter(archivo =>
-        archivo.appProperties?.huellaCompleta === huellaCompleta);
-      if (coincidencias.length !== 1 || !coincidencias[0].id) {
-        throw new Error('No se pudo localizar un documento único e inmutable para la versión actual de la pericia ' +
-          registro.id + '. No se publicó el estado compacto.');
-      }
+
       const firmaCompleta = typeof obtenerFirmaPericia === 'function'
-        ? obtenerFirmaPericia(registro)
+        ? obtenerFirmaPericia(datos)
         : '';
-      const compacto = { ...registro, _firmaPericiaCompleta: firmaCompleta };
+      const compacto = { ...datos, _firmaPericiaCompleta: firmaCompleta };
       if (Array.isArray(compacto.fotos)) {
         compacto.fotos = compacto.fotos.map(foto => {
           const metadatos = { ...(foto || {}) };
@@ -1211,7 +1215,7 @@
       delete compacto.fondoPlanoDataUrl;
       compacto.referenciaDocumental = {
         version: 1,
-        archivoDatosId: coincidencias[0].id,
+        archivoDatosId: documento.id,
         huellaCompleta
       };
       const huellaCompacta = await calcularHuellaSHA256(JSON.stringify(compacto));
@@ -1585,10 +1589,7 @@
       if (!silencioso) mostrarEstado('Consultando los dispositivos vinculados y preparando la fusión segura…');
       const carpetaId = await buscarOCrearCarpeta();
       const registrosLocalesAlmacenados = await obtenerRegistrosLocales();
-      const registrosLocales = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(
-        db,
-        registrosLocalesAlmacenados
-      );
+      const registrosLocales = registrosLocalesAlmacenados;
       const dispositivoId = obtenerIdDispositivo();
       const archivosEstado = await listarEstadosDispositivos(carpetaId);
       const estados = [];
@@ -1845,14 +1846,11 @@
       // Preparar únicamente las pericias nuevas o modificadas. Las locales sin
       // cambios conservan sus Blob y referencias actuales, evitando recodificar
       // fotografías en cada sincronización.
-      const localesHidratadosPorId = new Map(registrosLocales.map(item => [String(item.id), item]));
       const localesAlmacenadosPorId = new Map(registrosLocalesAlmacenados.map(item => [String(item.id), item]));
       const paquetesFusion = [];
       for (const registro of fusionados) {
-        const anteriorHidratado = localesHidratadosPorId.get(String(registro.id));
         const anteriorAlmacenado = localesAlmacenadosPorId.get(String(registro.id));
-        if (anteriorHidratado && anteriorAlmacenado &&
-            JSON.stringify(anteriorHidratado) === JSON.stringify(registro)) {
+        if (anteriorAlmacenado && JSON.stringify(anteriorAlmacenado) === JSON.stringify(registro)) {
           paquetesFusion.push({ registro: anteriorAlmacenado, adjuntos: null, id: String(registro.id) });
         } else {
           const preparado = await window.AutoPeritIAAdjuntosLocales.prepararRegistroParaPersistencia(registro);
