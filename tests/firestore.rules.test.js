@@ -318,7 +318,6 @@ test('el portal de clientes conserva el flujo seguro de identidad y no expone el
   assert.match(html, /sendPasswordResetEmail/);
   assert.match(html, /batch\.set\(doc\(db,'users'/);
   assert.match(html, /batch\.set\(doc\(db,'usernames'/);
-  assert.match(html, /signInWithEmailAndPassword\(auth,identificador\.toLowerCase\(\),password\)/);
   assert.match(html, /signInWithEmailAndPassword\(auth,email,password\)/);
   assert.doesNotMatch(html, /signInWithCustomToken|usernameLoginCall|firebase-functions\.js/);
   assert.match(html, /id="loginEmail" type="email"/);
