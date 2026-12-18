@@ -848,7 +848,7 @@ test('la restauración valida sellos SHA-256 y mantiene compatibilidad heredada'
 });
 
 
-test('la hidratación documental verifica y reconstruye fotos originales y croquis', () => {
+test('la hidratación documental verifica originales Blob y conserva compatibilidad con respaldos históricos', () => {
   const source = fs.readFileSync('js/nube-drive.js', 'utf8');
   const inicio = source.indexOf('async function hidratarRegistroCompactoDrive(');
   const fin = source.indexOf('function escaparConsultaDrive(', inicio);
@@ -867,17 +867,22 @@ test('la hidratación documental verifica y reconstruye fotos originales y croqu
   assert.ok(hidratacion.includes('calcularHuellaSHA256(blob)') &&
     hidratacion.includes('blob.size !== Number(adjunto.tamano)'),
     'Cada anexo debe validarse por SHA-256 y tamaño antes de reconstruirse.');
-  assert.ok(hidratacion.includes("foto.dataUrlOriginal = dataUrl"),
-    'La fotografía original debe recuperarse separada de su vista previa.');
+  assert.ok(hidratacion.includes("foto.blobOriginal = blob") &&
+    hidratacion.includes("foto.sha256Original = huellaAdjunto") &&
+    hidratacion.includes("versionHuella >= 2"),
+    'Los respaldos nuevos deben conservar originales como Blob y su SHA, sin convertirlos a DataURL.');
+  assert.ok(hidratacion.includes("foto.dataUrlOriginal = await aDataUrl(blob)"),
+    'Los respaldos históricos deben seguir recuperándose con el formato anterior.');
   assert.ok(hidratacion.includes("registro.croquisFijadoDataUrl = dataUrl") &&
     hidratacion.includes("registro.fondoPlanoDataUrl = dataUrl"),
     'El croquis fijado y el fondo del plano deben recuperarse desde sus anexos.');
   assert.ok(hidratacion.includes('delete registro.referenciaAdjuntos') &&
     hidratacion.includes('huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()'),
     'El registro reconstruido debe recuperar su estructura original y superar la huella completa.');
-  assert.ok(archivo.includes("guardarAdjunto(foto.dataUrlOriginal, 'foto-original'") &&
+  assert.ok(archivo.includes("guardarAdjunto(contenidoOriginal, 'foto-original'") &&
+    archivo.includes("obtenerAdjuntoPorClave") &&
     archivo.includes("guardarAdjunto(registro.croquisFijadoDataUrl, 'croquis-fijado'"),
-    'El archivado debe publicar originales fotográficos y croquis en el manifiesto.');
+    'El archivado debe recuperar y publicar un original Blob por vez, además del croquis.');
 });
 
 
@@ -1363,6 +1368,7 @@ test('la preparación Blob convierte imágenes, conserva huellas y no persiste D
   assert.equal(preparado.registro.versionAlmacenamientoAdjuntos, 1);
   assert.equal(preparado.registro.fotos[0].dataUrl, undefined);
   assert.equal(preparado.registro.fotos[0].dataUrlOriginal, undefined);
+  assert.match(preparado.registro.fotos[0].sha256Original, /^[a-f0-9]{64}$/);
   assert.equal(preparado.registro.croquisFijadoDataUrl, undefined);
   assert.equal(preparado.adjuntos.length, 3);
   assert.ok(preparado.adjuntos.every(item => item.blob instanceof Blob));
