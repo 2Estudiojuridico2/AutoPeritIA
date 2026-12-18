@@ -48,7 +48,8 @@
       <form id="professionalProfileForm">
         <label>Nombre y apellido<input id="displayName" maxlength="120" required></label>
         <label>Jerarquía / cargo<input id="rank" maxlength="100" required></label>
-        <label>Legajo / matrícula / identificador<input id="license" maxlength="60"></label>
+        <label>Tipo de identificador<select id="licenseLabel"><option value="Legajo Nº">Legajo Nº</option><option value="LP Nº">LP Nº</option><option value="Matrícula Nº">Matrícula Nº</option><option value="Registro profesional Nº">Registro profesional Nº</option></select></label>
+        <label>Número de legajo / matrícula / registro<input id="license" maxlength="60"></label>
         <label>Título profesional<input id="professionalTitle" maxlength="160" required></label>
         <label>Especialidad<input id="specialty" maxlength="160"></label>
         <label>Sección / área<input id="section" maxlength="160" required></label>
@@ -56,7 +57,7 @@
         <label>Superintendencia / organismo superior<input id="superintendence" maxlength="160"></label>
         <label>Organismo / institución<input id="agency" maxlength="160" required></label>
         <label>Destinatario habitual<input id="addressee" maxlength="180" required></label>
-        <label class="wide">Membrete institucional (una línea por renglón)<textarea id="encabezado" maxlength="1200"></textarea></label>
+        <label class="wide">Membrete institucional (una línea por renglón)<textarea id="encabezado" maxlength="1200" required></textarea></label>
         <label class="wide">Firma profesional (una línea por renglón)<textarea id="firma" maxlength="1000" required></label>
         <div class="wide"><button type="submit">Guardar configuración y continuar</button></div>
       </form>
