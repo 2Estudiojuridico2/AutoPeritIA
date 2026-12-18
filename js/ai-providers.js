@@ -43,7 +43,7 @@
     return Object.prototype.hasOwnProperty.call(PROVIDERS, value) ? value : 'google';
   }
   function modelMap() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_MODELS) || '{}'); }
+    try { return JSON.parse(almacenamientoLocalIA().getItem(STORAGE_MODELS) || '{}'); }
     catch (_) { return {}; }
   }
   function getConfig() {
@@ -51,19 +51,19 @@
     const spec = PROVIDERS[provider];
     const model = document.getElementById('modeloSelect')?.value || modelMap()[provider] || spec.models[0].value;
     const inputKey = document.getElementById('apiKeyInput')?.value?.trim();
-    const legacy = provider === 'google' ? localStorage.getItem('gemini_api_key_caba') : '';
-    return { provider, providerLabel: spec.label, model, apiKey: inputKey || localStorage.getItem(STORAGE_PREFIX + provider) || legacy || '' };
+    const legacy = provider === 'google' ? almacenamientoLocalIA().getItem('gemini_api_key_caba') : '';
+    return { provider, providerLabel: spec.label, model, apiKey: inputKey || almacenamientoLocalIA().getItem(STORAGE_PREFIX + provider) || legacy || '' };
   }
   function initialize() {
     const providerSelect = document.getElementById('aiProviderSelect');
     const modelSelect = document.getElementById('modeloSelect');
     const keyInput = document.getElementById('apiKeyInput');
     if (!providerSelect || !modelSelect || !keyInput) return;
-    const provider = localStorage.getItem(STORAGE_PROVIDER) || 'google';
+    const provider = almacenamientoLocalIA().getItem(STORAGE_PROVIDER) || 'google';
     providerSelect.value = Object.prototype.hasOwnProperty.call(PROVIDERS, provider) ? provider : 'google';
     updateModels();
     const config = getConfig();
-    keyInput.value = localStorage.getItem(STORAGE_PREFIX + config.provider) || (config.provider === 'google' ? localStorage.getItem('gemini_api_key_caba') || '' : '');
+    keyInput.value = almacenamientoLocalIA().getItem(STORAGE_PREFIX + config.provider) || (config.provider === 'google' ? almacenamientoLocalIA().getItem('gemini_api_key_caba') || '' : '');
     keyInput.placeholder = PROVIDERS[config.provider].placeholder;
     const status = document.getElementById('apiStatus');
     if (status && keyInput.value) status.textContent = 'Clave local disponible · no verificada';
@@ -84,20 +84,20 @@
     const keyInput = document.getElementById('apiKeyInput');
     if (keyInput) {
       keyInput.placeholder = spec.placeholder;
-      keyInput.value = localStorage.getItem(STORAGE_PREFIX + provider) || (provider === 'google' ? localStorage.getItem('gemini_api_key_caba') || '' : '');
+      keyInput.value = almacenamientoLocalIA().getItem(STORAGE_PREFIX + provider) || (provider === 'google' ? almacenamientoLocalIA().getItem('gemini_api_key_caba') || '' : '');
     }
     const status = document.getElementById('apiStatus');
-    if (status) status.textContent = localStorage.getItem(STORAGE_PREFIX + provider) ? 'Clave guardada en este dispositivo' : 'Configurá una clave para este proveedor';
+    if (status) status.textContent = almacenamientoLocalIA().getItem(STORAGE_PREFIX + provider) ? 'Clave guardada en este dispositivo' : 'Configurá una clave para este proveedor';
   }
   function saveConfig() {
     const config = getConfig();
     if (!config.apiKey) throw new Error('Ingresá la clave API del proveedor seleccionado.');
     almacenamientoLocalIA().setItem(STORAGE_PREFIX + config.provider, config.apiKey);
-    localStorage.setItem(STORAGE_PROVIDER, config.provider);
+    almacenamientoLocalIA().setItem(STORAGE_PROVIDER, config.provider);
     const models = modelMap();
     models[config.provider] = config.model;
-    localStorage.setItem(STORAGE_MODELS, JSON.stringify(models));
-    if (config.provider === 'google') localStorage.setItem('gemini_api_key_caba', config.apiKey);
+    almacenamientoLocalIA().setItem(STORAGE_MODELS, JSON.stringify(models));
+    if (config.provider === 'google') almacenamientoLocalIA().setItem('gemini_api_key_caba', config.apiKey);
     return config;
   }
   async function readJson(response) {
