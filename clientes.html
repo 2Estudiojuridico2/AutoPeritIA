@@ -114,7 +114,7 @@
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged, reload } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
   import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
   import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js';
-  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, startAfter, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, collectionGroup, getDocs, query, orderBy, limit, startAfter, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
   const $ = id => document.getElementById(id);
   const globalStatus = $('globalStatus');
@@ -272,18 +272,24 @@
       const snapshot = await getDoc(doc(db,'accountPlans',uid));
       if (stateVersion !== authStateVersion || currentUser?.uid !== uid) return;
       if (!snapshot.exists()) {
-        target.textContent = 'Todavía no hay un plan asignado a esta cuenta.';
-        return;
+        target.textContent = 'Todavía no hay un período gratuito asignado. Solicitá autorización al administrador.';
+        return false;
       }
       const data = snapshot.data();
       const plan = typeof data.plan === 'string' ? data.plan : 'No especificado';
       const status = typeof data.status === 'string' ? data.status : 'Estado no informado';
+      const expires = data.expiresAt?.toDate ? data.expiresAt.toDate() : null;
       const updated = data.updatedAt?.toDate ? ' · Actualizado: ' + data.updatedAt.toDate().toLocaleDateString('es-AR') : '';
-      target.textContent = 'Plan asignado: ' + plan + ' · Estado: ' + status + updated;
+      const remaining = expires ? Math.ceil((expires.getTime() - Date.now()) / 86400000) : null;
+      const expiryText = expires ? ' · Vence: ' + expires.toLocaleString('es-AR') + (remaining > 0 ? ' · Restan ' + remaining + ' días' : ' · Vencido') : ' · Sin fecha de vencimiento válida';
+      target.textContent = 'Plan: ' + plan + ' · Estado: ' + status + expiryText + updated;
+      return status === 'active' && expires && expires.getTime() > Date.now() &&
+        (!data.startsAt?.toDate || data.startsAt.toDate().getTime() <= Date.now());
     } catch (error) {
       if (stateVersion === authStateVersion && currentUser?.uid === uid) {
         target.textContent = 'La información del plan no está disponible en este momento.';
       }
+      return false;
     }
   }
 
@@ -351,13 +357,13 @@
     const status = currentProfile.status || 'pending';
     $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Ya podés completar tu configuración profesional; el espacio individual se habilitará al finalizar el aislamiento de datos.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
     $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
-    await loadAccountPlan(user.uid,stateVersion);
+    const planVigente = await loadAccountPlan(user.uid,stateVersion);
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     const roleSnap = await getDoc(doc(db,'roles',user.uid));
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
-    show('openPlatform',adminActive || status === 'approved');
+    show('openPlatform',adminActive || (status === 'approved' && planVigente));
     if (adminActive) { await loadUsers(); await loadAudit(); }
   }
 
@@ -537,6 +543,32 @@
             loadUserActivity(item.id,activity,lastLogin);
           }
         });
+        const accessControls = document.createElement('div');
+        accessControls.className = 'user-actions';
+        const duration = document.createElement('select');
+        duration.setAttribute('aria-label', 'Duración del acceso gratuito');
+        [[7,'7 días'],[15,'15 días'],[30,'30 días'],[90,'90 días'],[180,'180 días'],[365,'365 días']].forEach(([value,label]) => {
+          const option = document.createElement('option'); option.value = String(value); option.textContent = label; duration.append(option);
+        });
+        const grant = document.createElement('button');
+        grant.textContent = 'Conceder acceso gratis';
+        grant.disabled = data.status !== 'approved';
+        grant.title = data.status !== 'approved' ? 'Primero aprobá la cuenta.' : 'Autorizar el espacio de trabajo por los días seleccionados.';
+        grant.addEventListener('click', () => {
+          if (data.status !== 'approved') return;
+          if (confirm('¿Autorizar a ' + (data.displayName || data.email || item.id) + ' por ' + duration.value + ' días?')) {
+            assignFreeAccess(item.id, Number(duration.value), grant);
+          }
+        });
+        const revoke = document.createElement('button');
+        revoke.textContent = 'Revocar acceso';
+        revoke.className = 'danger';
+        revoke.addEventListener('click', () => {
+          if (confirm('¿Revocar inmediatamente el acceso gratuito de ' + (data.displayName || data.email || item.id) + '?')) {
+            revokeFreeAccess(item.id, revoke);
+          }
+        });
+        accessControls.append(duration, grant, revoke);
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
           button.disabled = (data.status || 'pending') === status;
@@ -549,7 +581,7 @@
           });
           actions.append(button);
         });
-        card.append(info,actions,ficha); target.append(card);
+        card.append(info,actions,accessControls,ficha); target.append(card);
     });
   }
 
@@ -654,6 +686,58 @@
       return [item.id,data.action,data.targetUid,data.actorUid,data.previousStatus,data.newStatus,date];
     });
     downloadCsv('autoperitia-bitacora-administrativa.csv',['Evento','Acción','UID cuenta','UID administrador','Estado anterior','Estado nuevo','Fecha UTC'],rows);
+  }
+
+  async function assignFreeAccess(uid,days,button) {
+    if (!adminActive || !currentUser || ![7,15,30,90,180,365].includes(Number(days))) return;
+    const stateVersion = authStateVersion;
+    const actorUid = currentUser.uid;
+    button.disabled = true;
+    try {
+      const expiresAt = Timestamp.fromDate(new Date(Date.now() + Number(days) * 86400000));
+      const eventId = crypto.randomUUID();
+      const batch = writeBatch(db);
+      batch.set(doc(db,'accountPlans',uid),{
+        plan:'gratuito', status:'active', durationDays:Number(days),
+        startsAt:serverTimestamp(), expiresAt, assignedBy:actorUid,
+        updatedAt:serverTimestamp()
+      });
+      batch.set(doc(db,'accountPlanAudit',uid,'events',eventId),{
+        actorUid, targetUid:uid, action:'access_granted', plan:'gratuito',
+        durationDays:Number(days), expiresAt, createdAt:serverTimestamp()
+      });
+      await batch.commit();
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== actorUid) return;
+      await loadUsers(true);
+      message('Acceso gratuito autorizado por ' + days + ' días. El vencimiento también se aplica en las reglas de seguridad.', 'good');
+    } catch (error) {
+      if (stateVersion === authStateVersion && adminActive && currentUser?.uid === actorUid) message(errorText(error),'bad');
+    } finally { button.disabled = false; }
+  }
+
+  async function revokeFreeAccess(uid,button) {
+    if (!adminActive || !currentUser) return;
+    const stateVersion = authStateVersion;
+    const actorUid = currentUser.uid;
+    button.disabled = true;
+    try {
+      const eventId = crypto.randomUUID();
+      const batch = writeBatch(db);
+      batch.set(doc(db,'accountPlans',uid),{
+        plan:'gratuito', status:'revoked', revokedAt:serverTimestamp(),
+        revokedBy:actorUid, updatedAt:serverTimestamp()
+      },{merge:true});
+      batch.set(doc(db,'accountPlanAudit',uid,'events',eventId),{
+        actorUid, targetUid:uid, action:'access_revoked',
+        createdAt:serverTimestamp()
+      });
+      await batch.commit();
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== actorUid) return;
+      await loadUsers(true);
+      message('Acceso revocado. La sesión del usuario se bloqueará al recibir la actualización de autorización.', 'good');
+    } catch (error) {
+      if (stateVersion === authStateVersion && adminActive && currentUser?.uid === actorUid) message(errorText(error),'bad');
+    } finally { button.disabled = false; }
   }
 
   async function changeUserStatus(uid,previousStatus,status,button) {
