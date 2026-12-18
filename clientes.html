@@ -359,7 +359,7 @@
     $('accountSummary').textContent = (currentProfile.displayName || user.email) + ' · ' + user.email;
     const labels = {pending:'Pendiente de aprobación',approved:'Cuenta aprobada',suspended:'Cuenta suspendida',rejected:'Solicitud rechazada'};
     const status = currentProfile.status || 'pending';
-    $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Tu cuenta está habilitada.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
+    $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Ya podés completar tu configuración profesional; el espacio individual se habilitará al finalizar el aislamiento de datos.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
     $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
     await loadAccountPlan(user.uid,stateVersion);
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
@@ -367,7 +367,7 @@
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
-    show('openPlatform',adminActive);
+    show('openPlatform',adminActive || status === 'approved');
     if (adminActive) { await loadUsers(); await loadAudit(); }
   }
 
