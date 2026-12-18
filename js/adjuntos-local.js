@@ -456,6 +456,7 @@
     hidratarRegistroDesdeAdjuntos,
     hidratarRegistrosDesdeAdjuntos,
     obtenerAdjuntoPorClave,
+    estimarTamanoAdjuntos,
     eliminarAdjuntosEnTransaccion
   });
 })(window);
