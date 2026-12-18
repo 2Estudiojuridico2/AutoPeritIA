@@ -1,6 +1,7 @@
 /* Respaldo en Google Drive institucional mediante OAuth 2.0 y Drive API. */
 (function instalarRespaldoGoogleDrive() {
   'use strict';
+  const almacenamientoLocalDrive = () => window.AutoPeritIALocalStorage || localStorage;
   const CLAVE_CLIENTE = 'autoperitia_google_oauth_client_id';
   const CARPETA_RAIZ = 'autoperitia';
   const CARPETA_RAIZ_LEGADA = 'AutoPeritIA_Respaldo';
@@ -28,7 +29,7 @@
 
   function obtenerModoSincronizacion() {
     try {
-      const modo = localStorage.getItem(CLAVE_MODO_SINCRONIZACION);
+      const modo = almacenamientoLocalDrive().getItem(CLAVE_MODO_SINCRONIZACION);
       return MODOS_SINCRONIZACION.includes(modo) ? modo : 'manual';
     } catch (_) {
       return 'manual';
@@ -48,7 +49,7 @@
   function configurarModoSincronizacion(modo) {
     if (!MODOS_SINCRONIZACION.includes(modo)) modo = 'manual';
     try {
-      localStorage.setItem(CLAVE_MODO_SINCRONIZACION, modo);
+      almacenamientoLocalDrive().setItem(CLAVE_MODO_SINCRONIZACION, modo);
     } catch (error) {
       mostrarEstado('No se pudo guardar la preferencia de sincronización. Se mantiene el modo manual.', true);
       modo = 'manual';
@@ -500,7 +501,7 @@
   }
 
   function limpiarIndicadorBorradosLegados() {
-    try { localStorage.removeItem(CLAVE_DETECTAR_BORRADOS); } catch (_) {}
+    try { almacenamientoLocalDrive().removeItem(CLAVE_DETECTAR_BORRADOS); } catch (_) {}
   }
 
   async function listarEstadosDispositivos(carpetaId) {
