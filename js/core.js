@@ -32,7 +32,7 @@ function obtenerClavePlantillasActiva() {
   // Conserva las plantillas genéricas históricas del administrador al migrar
   // sus preferencias locales; nunca copia su membrete ni su firma a clientes.
   if (cuenta.role === 'admin' && !almacenamientoLocalCore().getItem(clave)) {
-    const legado = localStorage.getItem('pericias_caba_templates_v6');
+    const legado = almacenamientoLocalCore().getItem('pericias_caba_templates_v6');
     if (legado) almacenamientoLocalCore().setItem(clave, legado);
   }
   return clave;
@@ -41,7 +41,7 @@ function obtenerClavePlantillasActiva() {
 function getTemplates() {
   const identidad = window.AutoPeritIAIdentity?.getProfile?.() || null;
   const snapshotPericia = window.AutoPeritIAFirmaPericiaActual || null;
-  const guardadas = JSON.parse(localStorage.getItem(obtenerClavePlantillasActiva()) || 'null') || {};
+  const guardadas = JSON.parse(almacenamientoLocalCore().getItem(obtenerClavePlantillasActiva()) || 'null') || {};
   if (identidad) {
     return {
       ...DEFAULT_TEMPLATES,
@@ -74,7 +74,7 @@ function guardarPlantillasGenericas() {
     data.encabezado = identidad.encabezado || DEFAULT_TEMPLATES.encabezado;
     data.firma = identidad.firma || DEFAULT_TEMPLATES.firma;
   }
-  localStorage.setItem(obtenerClavePlantillasActiva(), JSON.stringify(data));
+  almacenamientoLocalCore().setItem(obtenerClavePlantillasActiva(), JSON.stringify(data));
   actualizarBanners();
   alert(identidad
     ? 'Textos genéricos guardados. Para modificar tu membrete o firma profesional, ingresá en «Mi perfil».'
@@ -246,7 +246,7 @@ function obtenerFechaFormateadaInforme() {
 window.onload = () => {
   document.getElementById('origenDispositivo').textContent = detectarOrigenDispositivo();
   window.AutoPeritIAAI?.initialize();
-  const syncCfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  const syncCfg = JSON.parse(almacenamientoLocalCore().getItem('pericias_caba_sync_cfg') || '{}');
   if (syncCfg.sala) document.getElementById('syncSalaInput').value = syncCfg.sala;
   if (syncCfg.url) document.getElementById('syncUrlInput').value = syncCfg.url;
   actualizarEstadoSyncUI();
