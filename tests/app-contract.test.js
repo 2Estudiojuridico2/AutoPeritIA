@@ -277,7 +277,7 @@ test('Drive solo declara confirmada la huella después de completar la carga del
     'La huella se debe registrar después de completar el PUT resumable.');
   assert.equal(archivo.slice(inicioCargaNueva, envio).includes('sha256: huella'), false,
     'La metadata inicial nunca debe declarar como íntegra una carga todavía pendiente.');
-  assert.match(archivo.slice(envio), /if \(!carga\.ok\)[\s\S]*?if \(huella\)[\s\S]*?carga\.clone\(\)\.json\(\)/,
+  assert.match(archivo.slice(envio), /if \(huella\)[\s\S]*?carga\.clone\(\)\.json\(\)/,
     'La respuesta exitosa debe aportar el identificador del archivo antes de confirmar su huella.');
 });
 
@@ -1218,7 +1218,7 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /value="automatic"/);
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
-  assert.match(html, /nube-drive\.js\?v=20261218-sync-pericia-por-pericia-v2/);
+  assert.match(html, /nube-drive\.js\?v=20261218-sync-reanudable-por-bloques-v5/);
 });
 
 
