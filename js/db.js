@@ -1,6 +1,7 @@
 // ==========================================
 // 4. BASE DE DATOS LOCAL (INDEXEDDB) Y SYNC
 // ==========================================
+const almacenamientoLocalPeritIA = () => window.AutoPeritIALocalStorage || localStorage;
 
 let identidadPericiaActual = null;
 let numeracionPericiaActual = null;
@@ -102,7 +103,7 @@ function obtenerPeriodoNumeracionCOP(registro, anio = obtenerAnioNumeracionCOP(r
     return String(registro.periodoNumeracionCOP).trim();
   }
   try {
-    return String(localStorage.getItem('autoperitia_periodo_cop_' + anio) || '1').trim() || '1';
+    return String(almacenamientoLocalPeritIA().getItem('autoperitia_periodo_cop_' + anio) || '1').trim() || '1';
   } catch (_) {
     return '1';
   }
@@ -350,55 +351,97 @@ function aplicarPreferenciasCaso(preferencias) {
   return true;
 }
 
-const requestDB = indexedDB.open("PericiasVialesCABA_DB", 3);
-requestDB.onupgradeneeded = (e) => {
-  db = e.target.result;
-  if (!db.objectStoreNames.contains("informes")) {
-    db.createObjectStore("informes", { keyPath: "id" });
+let uidBaseLocalActiva = null;
+let solicitudAperturaBase = null;
+
+function cerrarBaseLocalPorCambioDeCuenta() {
+  if (db) {
+    try { db.close(); } catch (_) {}
+    db = null;
   }
-  if (!db.objectStoreNames.contains("eliminaciones")) {
-    db.createObjectStore("eliminaciones", { keyPath: "identidadRegistro" });
-  }
-  // El almacén binario se crea vacío. La actualización de esquema no migra,
-  // elimina ni reescribe pericias existentes; la conversión será transaccional
-  // y progresiva desde la capa AutoPeritIAAdjuntosLocales.
-  if (!db.objectStoreNames.contains("adjuntos")) {
-    const adjuntos = db.createObjectStore("adjuntos", { keyPath: "clave" });
-    adjuntos.createIndex("periciaId", "periciaId", { unique: false });
-    adjuntos.createIndex("rol", "rol", { unique: false });
-  }
-};
-requestDB.onblocked = () => {
-  const texto = document.getElementById('syncTexto');
-  const punto = document.getElementById('syncDot');
-  if (texto) texto.textContent = 'Cerrá otras pestañas de AutoPeritIA para actualizar la base local';
-  if (punto) punto.className = 'dot warn';
-  console.warn('La apertura de IndexedDB está bloqueada por otra conexión de una versión anterior.');
-};
-requestDB.onerror = () => {
-  const texto = document.getElementById('syncTexto');
-  const punto = document.getElementById('syncDot');
-  if (texto) texto.textContent = 'No se pudo abrir la base de datos local';
-  if (punto) punto.className = 'dot warn';
-  console.error('No se pudo abrir IndexedDB:', requestDB.error);
-};
-requestDB.onsuccess = (e) => {
-  const conexion = e.target.result;
-  db = conexion;
-  conexion.onversionchange = () => {
-    conexion.close();
-    if (db === conexion) db = null;
+  uidBaseLocalActiva = null;
+  solicitudAperturaBase = null;
+}
+
+function abrirBaseLocalParaIdentidad(identidad) {
+  if (!identidad || !identidad.uid || !['admin', 'client'].includes(identidad.role)) return;
+  const uid = String(identidad.uid);
+  if (db && uidBaseLocalActiva === uid) return;
+  if (solicitudAperturaBase && uidBaseLocalActiva === uid) return;
+  if (db) cerrarBaseLocalPorCambioDeCuenta();
+
+  // La cuenta administradora conserva la base histórica sin migración destructiva.
+  // Cada cliente recibe una base IndexedDB independiente en el mismo navegador.
+  const sufijo = identidad.role === 'admin'
+    ? ''
+    : '_usuario_' + uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const nombreBase = 'PericiasVialesCABA_DB' + sufijo;
+  uidBaseLocalActiva = uid;
+  const requestDB = indexedDB.open(nombreBase, 3);
+  solicitudAperturaBase = requestDB;
+
+  requestDB.onupgradeneeded = event => {
+    const conexion = event.target.result;
+    if (!conexion.objectStoreNames.contains('informes')) {
+      conexion.createObjectStore('informes', { keyPath: 'id' });
+    }
+    if (!conexion.objectStoreNames.contains('eliminaciones')) {
+      conexion.createObjectStore('eliminaciones', { keyPath: 'identidadRegistro' });
+    }
+    if (!conexion.objectStoreNames.contains('adjuntos')) {
+      const adjuntos = conexion.createObjectStore('adjuntos', { keyPath: 'clave' });
+      adjuntos.createIndex('periciaId', 'periciaId', { unique: false });
+      adjuntos.createIndex('rol', 'rol', { unique: false });
+    }
+  };
+  requestDB.onblocked = () => {
     const texto = document.getElementById('syncTexto');
     const punto = document.getElementById('syncDot');
-    if (texto) texto.textContent = 'La base local se actualizó. Recargá AutoPeritIA para continuar';
+    if (texto) texto.textContent = 'Cerrá otras pestañas de AutoPeritIA para actualizar la base local';
     if (punto) punto.className = 'dot warn';
+    console.warn('La apertura de IndexedDB está bloqueada por otra conexión de una versión anterior.');
   };
+  requestDB.onerror = () => {
+    if (solicitudAperturaBase === requestDB) solicitudAperturaBase = null;
+    const texto = document.getElementById('syncTexto');
+    const punto = document.getElementById('syncDot');
+    if (texto) texto.textContent = 'No se pudo abrir la base de datos local';
+    if (punto) punto.className = 'dot warn';
+    console.error('No se pudo abrir IndexedDB:', requestDB.error);
+  };
+  requestDB.onsuccess = event => {
+    const conexion = event.target.result;
+    if (uidBaseLocalActiva !== uid) {
+      conexion.close();
+      return;
+    }
+    db = conexion;
+    solicitudAperturaBase = null;
+    conexion.onversionchange = () => {
+      conexion.close();
+      if (db === conexion) db = null;
+      const texto = document.getElementById('syncTexto');
+      const punto = document.getElementById('syncDot');
+      if (texto) texto.textContent = 'La base local se actualizó. Recargá AutoPeritIA para continuar';
+      if (punto) punto.className = 'dot warn';
+    };
 
-  actualizarEstadoSyncUI();
-  actualizarContadorBD();
-  actualizarEstadoAlmacenamientoLocal();
-  sincronizarAhora(true);
-};
+    actualizarEstadoSyncUI();
+    actualizarContadorBD();
+    actualizarEstadoAlmacenamientoLocal();
+    sincronizarAhora(true);
+    window.dispatchEvent(new CustomEvent('autoperitia:database-ready', {
+      detail: { uid, role: identidad.role, databaseName: nombreBase }
+    }));
+  };
+}
+
+window.addEventListener('autoperitia:identity-ready', event => {
+  abrirBaseLocalParaIdentidad(event.detail || null);
+});
+window.addEventListener('autoperitia:identity-logout', () => {
+  cerrarBaseLocalPorCambioDeCuenta();
+});
 
 async function actualizarEstadoAlmacenamientoLocal() {
   const contador = document.getElementById('dbCounter');
@@ -484,7 +527,7 @@ function guardarConfigSync() {
     sala: document.getElementById('syncSalaInput').value.trim(),
     url: document.getElementById('syncUrlInput').value.trim()
   };
-  localStorage.setItem('pericias_caba_sync_cfg', JSON.stringify(cfg));
+  almacenamientoLocalPeritIA().setItem('pericias_caba_sync_cfg', JSON.stringify(cfg));
   actualizarEstadoSyncUI();
   sincronizarAhora(false);
 }
