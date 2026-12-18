@@ -1,0 +1,11 @@
+// Configuración WEB pública compartida por el portal de cuentas y la plataforma.
+// No incluir claves privadas, credenciales de servicio ni contraseñas.
+export const firebaseConfig = {
+  apiKey: 'COMPLETAR_API_KEY',
+  authDomain: 'COMPLETAR_AUTH_DOMAIN',
+  projectId: 'COMPLETAR_PROJECT_ID',
+  appId: 'COMPLETAR_APP_ID'
+};
+
+// Clave pública de reCAPTCHA v3 registrada en Firebase App Check.
+export const recaptchaSiteKey = 'COMPLETAR_RECAPTCHA_SITE_KEY';
