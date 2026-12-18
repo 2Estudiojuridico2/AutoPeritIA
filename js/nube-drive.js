@@ -707,6 +707,9 @@
         ' está ausente o incompleta. No se incorporó el registro compacto.');
     }
     const versionHuella = Number(referencia.versionHuella || 1);
+    if (![1, 2].includes(versionHuella)) {
+      throw new Error('La versión de huella documental de la pericia ' + registroCompacto.id + ' no es compatible.');
+    }
     const respuesta = await driveFetch('https://www.googleapis.com/drive/v3/files/' +
       encodeURIComponent(referencia.archivoDatosId) + '?alt=media');
     const datos = JSON.parse(await respuesta.text());
@@ -1330,6 +1333,9 @@
       let registro = registroOriginal;
       let archivoExistente = null;
       const referencia = registro?.referenciaDocumental;
+      if (referencia?.versionHuella != null && ![1, 2].includes(Number(referencia.versionHuella))) {
+        throw new Error('La versión de huella documental de la pericia ' + registro.id + ' no es compatible.');
+      }
       if (referencia?.archivoDatosId && referencia?.huellaCompleta) {
         archivoExistente = archivosDatos.find(archivo =>
           String(archivo.id) === String(referencia.archivoDatosId) &&
