@@ -1383,9 +1383,6 @@
         documento = verificados[0];
       }
 
-      const firmaCompleta = typeof obtenerFirmaPericia === 'function'
-        ? obtenerFirmaPericia(datos)
-        : '';
       const compacto = { ...datos, _firmaPericiaCompleta: firmaCompleta };
       if (Array.isArray(compacto.fotos)) {
         compacto.fotos = compacto.fotos.map(foto => {
