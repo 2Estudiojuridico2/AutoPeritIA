@@ -86,6 +86,26 @@
     return adjunto;
   }
 
+  async function crearAdjuntoDesdeBlob(idPericia, rol, idElemento, blob, huellaExistente) {
+    if (!(blob instanceof Blob) || !MIME_PERMITIDOS.test(String(blob.type || ''))) {
+      throw new Error('El original fotográfico no es un Blob válido o utiliza un formato no admitido.');
+    }
+    const sha256 = /^[a-f0-9]{64}$/i.test(String(huellaExistente || ''))
+      ? String(huellaExistente).toLowerCase()
+      : await calcularHuellaBlob(blob);
+    return {
+      clave: claveAdjunto(idPericia, rol, idElemento),
+      periciaId: String(idPericia),
+      rol,
+      elementoId: String(idElemento ?? 'principal'),
+      mimeType: blob.type,
+      tamano: blob.size,
+      sha256,
+      actualizadoEn: Date.now(),
+      blob
+    };
+  }
+
   async function prepararRegistroParaPersistencia(registro) {
     if (!registro || registro.id == null) throw new Error('No se puede preparar un registro sin identificador.');
     if (Number(registro.versionAlmacenamientoAdjuntos) === 1) {
@@ -111,13 +131,25 @@
           const valor = foto[campo];
           if (valor == null || valor === '') {
             if (campo === 'dataUrl') throw new Error('La fotografía ' + (indice + 1) + ' no contiene su vista optimizada.');
-            if (rol === 'foto-original' && referenciasPrevias[rol]) refsFoto[rol] = referenciasPrevias[rol];
+            if (rol === 'foto-original' && foto.blobOriginal instanceof Blob) {
+              const adjunto = await crearAdjuntoDesdeBlob(registro.id, rol, fotoId, foto.blobOriginal, foto.sha256Original);
+              adjuntos.push(adjunto);
+              refsFoto[rol] = adjunto.clave;
+              foto.sha256Original = adjunto.sha256;
+              delete foto.blobOriginal;
+            } else if (rol === 'foto-original' && referenciasPrevias[rol]) {
+              refsFoto[rol] = referenciasPrevias[rol];
+            } else if (rol === 'foto-original') {
+              delete foto.sha256Original;
+            }
             continue;
           }
           const adjunto = await crearAdjunto(registro.id, rol, fotoId, valor);
           adjuntos.push(adjunto);
           refsFoto[rol] = adjunto.clave;
+          if (rol === 'foto-original') foto.sha256Original = adjunto.sha256;
           delete foto[campo];
+          if (rol === 'foto-original') delete foto.blobOriginal;
         }
         foto.referenciasAdjuntos = refsFoto;
         fotosPreparadas.push(foto);
@@ -312,13 +344,21 @@
         const refs = foto.referenciasAdjuntos || {};
         foto.dataUrl = await recuperar(refs['foto-preview']);
         if (!foto.dataUrl) throw new Error('Una fotografía no tiene vista optimizada asociada.');
-        if (refs['foto-original'] && incluirOriginales) {
-          foto.dataUrlOriginal = await recuperar(refs['foto-original']);
-          delete foto.referenciasAdjuntos;
+        if (refs['foto-original']) {
+          const adjuntoOriginal = mapa.get(refs['foto-original']);
+          if (!adjuntoOriginal || !(adjuntoOriginal.blob instanceof Blob)) {
+            throw new Error('El original de la fotografía ' + String(foto.id || '') + ' no está disponible en IndexedDB.');
+          }
+          foto.sha256Original = String(adjuntoOriginal.sha256 || '');
+          if (incluirOriginales) {
+            foto.dataUrlOriginal = await recuperar(refs['foto-original']);
+            delete foto.referenciasAdjuntos;
+          } else {
+            foto.referenciasAdjuntos = { 'foto-original': refs['foto-original'] };
+          }
         } else {
-          foto.referenciasAdjuntos = refs['foto-original']
-            ? { 'foto-original': refs['foto-original'] }
-            : {};
+          foto.referenciasAdjuntos = {};
+          delete foto.sha256Original;
         }
       }
     }
@@ -353,6 +393,28 @@
     return salida;
   }
 
+  async function obtenerAdjuntoPorClave(db, clave) {
+    if (!db || !clave) throw new Error('No se indicó una referencia de adjunto válida.');
+    const adjunto = await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE], 'readonly');
+      const request = tx.objectStore(STORE).get(String(clave));
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('No se pudo leer el original desde IndexedDB.'));
+      tx.onerror = () => reject(tx.error || new Error('Falló la lectura del original desde IndexedDB.'));
+    });
+    if (!adjunto || !(adjunto.blob instanceof Blob) ||
+        adjunto.blob.size !== Number(adjunto.tamano) ||
+        !MIME_PERMITIDOS.test(String(adjunto.mimeType || '')) ||
+        adjunto.blob.type !== adjunto.mimeType) {
+      throw new Error('El original fotográfico referenciado no existe o su metadata está dañada.');
+    }
+    const huella = await calcularHuellaBlob(adjunto.blob);
+    if (huella.toLowerCase() !== String(adjunto.sha256 || '').toLowerCase()) {
+      throw new Error('La verificación SHA-256 del original fotográfico falló.');
+    }
+    return adjunto.blob;
+  }
+
   function eliminarAdjuntosEnTransaccion(tx, idPericia) {
     const store = tx.objectStore(STORE);
     const req = store.index('periciaId').getAllKeys(IDBKeyRange.only(String(idPericia)));
@@ -370,6 +432,7 @@
     reubicarRegistroPreparado,
     hidratarRegistroDesdeAdjuntos,
     hidratarRegistrosDesdeAdjuntos,
+    obtenerAdjuntoPorClave,
     eliminarAdjuntosEnTransaccion
   });
 })(window);
