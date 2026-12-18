@@ -27,7 +27,7 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-reanudable-por-bloques-v4'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-reanudable-por-bloques-v5'));
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-lazy-v4'));
   assert.ok(html.includes('./js/db.js?v=20261218-base-uid-memoria-v3'));
   assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v4'));
