@@ -200,12 +200,36 @@
     });
   }
 
+  window.addEventListener('autoperitia:identity-ready', () => {
+    const clientId = String(window.AutoPeritIAConfig?.googleDriveClientId || '');
+    const input = document.getElementById('driveClientIdPeritIA');
+    if (input && clientId && !clientId.startsWith('COMPLETAR_')) {
+      input.value = clientId;
+      input.readOnly = true;
+      input.title = 'Identificador OAuth común de AutoPeritIA. Cada usuario autoriza su propia cuenta de Google.';
+    }
+  });
+  window.addEventListener('autoperitia:identity-logout', () => {
+    token = null;
+    tokenExpira = 0;
+    clienteToken = null;
+    clearInterval(temporizadorSync);
+    clearTimeout(temporizadorDebounce);
+    clearTimeout(temporizadorSync);
+    archivosRespaldo = [];
+  });
+
   async function obtenerToken() {
-    const clientId = String(document.getElementById('driveClientIdPeritIA')?.value || '').trim();
+    const clientIdConfigurado = String(window.AutoPeritIAConfig?.googleDriveClientId || '').trim();
+    const clientId = String((clientIdConfigurado && !clientIdConfigurado.startsWith('COMPLETAR_'))
+      ? clientIdConfigurado
+      : (document.getElementById('driveClientIdPeritIA')?.value || almacenamientoLocalDrive().getItem(CLAVE_CLIENTE) || '')).trim();
     if (!clientId || !clientId.endsWith('.apps.googleusercontent.com')) {
       throw new Error('Ingresá el ID de cliente OAuth de Google Cloud antes de conectar.');
     }
-    localStorage.setItem(CLAVE_CLIENTE, clientId);
+    if (!clientIdConfigurado || clientIdConfigurado.startsWith('COMPLETAR_')) {
+      almacenamientoLocalDrive().setItem(CLAVE_CLIENTE, clientId);
+    }
     if (token && Date.now() < tokenExpira - 60000) return token;
     await cargarBibliotecaGoogle();
     return new Promise((resolve, reject) => {
