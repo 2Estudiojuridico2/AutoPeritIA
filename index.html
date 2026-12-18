@@ -854,7 +854,7 @@ function imprimirAnexoFotosSolo() {
     // nunca deben crear una pericia. Tampoco cuenta el texto automático del modelo.
     const camposConContenido = [
       'consigna','lugarHecho','ocularCalzada','ocularLuz',
-      'ocularEscena','ocularDetalle','notasExtra','croquisActuante'
+      'ocularEscena','ocularDetalle','notasExtra'
     ];
     const hayCamposCompletados = camposConContenido.some(id =>
       String(document.getElementById(id)?.value || '').trim()
