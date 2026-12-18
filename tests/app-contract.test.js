@@ -31,7 +31,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-lazy-v4'));
   assert.ok(html.includes('./js/db.js?v=20261218-base-uid-memoria-v3'));
   assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v4'));
-  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-licencias-offline-v7'));
+  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-licencias-offline-v8'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
