@@ -5,6 +5,30 @@
 let identidadPericiaActual = null;
 let numeracionPericiaActual = null;
 
+function obtenerSnapshotProfesionalPericia() {
+  if (window.AutoPeritIAFirmaPericiaActual) return window.AutoPeritIAFirmaPericiaActual;
+  const perfil = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  if (!perfil) return null;
+  const snapshot = {
+    perfil: { ...perfil },
+    encabezado: String(perfil.encabezado || ''),
+    firma: String(perfil.firma || '')
+  };
+  window.AutoPeritIAFirmaPericiaActual = snapshot;
+  return snapshot;
+}
+
+function establecerSnapshotProfesionalPericia(snapshot) {
+  window.AutoPeritIAFirmaPericiaActual = snapshot
+    ? {
+        perfil: snapshot.perfil ? { ...snapshot.perfil } : null,
+        encabezado: String(snapshot.encabezado || ''),
+        firma: String(snapshot.firma || '')
+      }
+    : null;
+  if (typeof cargarPlantillasGenericas === 'function') cargarPlantillasGenericas();
+}
+
 function generarIdentificadorPericia() {
   const cryptoApi = window.crypto;
   if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return 'peritia-' + cryptoApi.randomUUID();
@@ -742,11 +766,15 @@ async function guardarEnBD(silencioso = false) {
   }
 
   const ahoraTs = Date.now();
+  const snapshotProfesional = obtenerSnapshotProfesionalPericia();
   const idRegistro = informeActualId == null ? generarIdentificadorPericia() : informeActualId;
   const registro = {
     id: idRegistro,
     identidadRegistro: identidadPericiaActual || (informeActualId == null ? idRegistro : null),
     actualizadoEn: ahoraTs,
+    perfilActuante: snapshotProfesional?.perfil || null,
+    membreteInforme: snapshotProfesional?.encabezado || '',
+    firmaInforme: snapshotProfesional?.firma || '',
     origen: detectarOrigenDispositivo(),
     estadoSync: detectarOrigenDispositivo().includes('Móvil') ? 'Borrador de campo' : 'Revisado en PC',
     fechaGuardado: new Date().toLocaleDateString('es-AR'),
@@ -962,6 +990,12 @@ async function cargarDesdeBD(id, mantenerTab = false) {
     };
 
     informeActualId = r.id;
+    const perfilProfesionalGuardado = r.perfilActuante || window.AutoPeritIAIdentity?.getProfile?.() || null;
+    establecerSnapshotProfesionalPericia(perfilProfesionalGuardado ? {
+      perfil: perfilProfesionalGuardado,
+      encabezado: r.membreteInforme || perfilProfesionalGuardado.encabezado || '',
+      firma: r.firmaInforme || perfilProfesionalGuardado.firma || ''
+    } : null);
     identidadPericiaActual = r.identidadRegistro || obtenerIdentidadLegadaPericia(r) || null;
     numeracionPericiaActual = {
       anio: obtenerAnioNumeracionCOP(r),
@@ -1119,6 +1153,7 @@ async function nuevoInforme() {
   informeActualId = null;
   identidadPericiaActual = null;
   numeracionPericiaActual = null;
+  establecerSnapshotProfesionalPericia(null);
   textoEditadoManualmente = false;
 
   // Limpiar datos propios del expediente.
