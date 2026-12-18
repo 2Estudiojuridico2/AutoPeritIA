@@ -51,14 +51,14 @@ Base: `f94fd5c23d817beecddd7d97fff996a31a6d479e`.
 
 - Cada cuenta tendrá un nombre de usuario obligatorio, elegido por la persona y único en toda la plataforma.
 - El correo electrónico también será obligatorio, verificado y quedará asociado a la cuenta.
-- El acceso admitirá nombre de usuario o correo electrónico, junto con la misma contraseña. Así, olvidar uno de los identificadores no deja a la persona sin una segunda vía de acceso.
+- El inicio de sesión inicial se realiza con correo electrónico verificado y contraseña. El nombre de usuario sigue siendo obligatorio, único y visible como identificador habitual dentro de la plataforma.
 - DNI, LP o Nick serán datos adicionales opcionales y no reemplazarán al nombre de usuario.
 - La contraseña olvidada se recuperará exclusivamente mediante el flujo seguro asociado al correo verificado; el administrador no podrá verla ni recuperarla en texto claro.
 - La colección de reservas de nombres de usuario será privada: no permitirá lecturas, listados ni consultas desde clientes. El alta reservará el nombre y creará el perfil en una operación atómica.
 - No se devolverá el correo asociado a un nombre de usuario a la aplicación cliente como mecanismo de resolución. La resolución del nombre se realizará en un servicio de confianza, con respuestas genéricas, limitación de intentos, protección contra automatización y sin registrar contraseñas ni tokens.
-- Firebase Authentication admite directamente correo y contraseña, no nombre de usuario y contraseña. Por ello, el acceso por nombre requiere un componente de servidor que resuelva la identidad y complete la autenticación sin exponer el correo.
-- Antes de seleccionar ese componente se compararán alternativas y costos vigentes. Cloud Functions/servicios administrados que requieran Blaze no se habilitarán sin autorización expresa y sin definir cómo se financian con los planes de clientes.
-- No se publicará el registro ni se prometerá acceso por nombre de usuario hasta que el flujo completo esté implementado y probado contra enumeración de cuentas, abuso de intentos y recuperación de credenciales.
+- Firebase Authentication admite directamente correo y contraseña, no nombre de usuario y contraseña. El ingreso por nombre queda diferido: exige un servicio confiable que valide la contraseña y emita un custom token. No se habilitará un servicio de ese tipo si obliga a pasar a Blaze o expone una clave de cuenta de servicio sin un diseño de seguridad revisado.
+- La etapa gratuita evita Cloud Functions y facturación: el usuario ingresa con su correo verificado. Si en el futuro se requiere inicio por nombre, se evaluará un gateway seguro separado, con gestión de claves de firma de mínimo privilegio y costos comprobados.
+- No se prometerá ingreso por nombre de usuario hasta que el flujo completo esté implementado y probado contra enumeración de cuentas, abuso de intentos y recuperación de credenciales.
 
 ## 4. Aislamiento de archivos
 
@@ -206,8 +206,12 @@ Hasta entonces, la implementación segura es mantener el aislamiento por UID y e
 - El encabezado administrativo, el destinatario, la identificación del actuante y el bloque de firma consultan el perfil activo.
 - Cada pericia nueva conserva una instantánea de identidad, membrete y firma al momento del primer guardado. La exportación posterior utiliza esa instantánea, aunque el usuario actualice su perfil para futuras actuaciones.\n- Los registros históricos anteriores a esta función no contienen una instantánea de firma; al abrirlos se utiliza el perfil vigente como compatibilidad, sin afirmar que pueda reconstruirse una firma histórica que nunca fue almacenada.
 
-### Restricción de seguridad vigente
+### Aislamiento local incorporado en la rama
 
-La base IndexedDB actual utiliza el nombre fijo `PericiasVialesCABA_DB`. Por lo tanto, no es seguro habilitar todavía a cuentas cliente dentro del mismo espacio de trabajo: dos usuarios del mismo navegador podrían compartir registros locales. La interfaz de inicio permite configurar la identidad del cliente, pero mantiene bloqueado el espacio de trabajo hasta completar y probar la partición de IndexedDB, las claves locales, la configuración de sincronización y la propiedad de los metadatos por UID.
+- La cuenta administradora conserva la base histórica `PericiasVialesCABA_DB`, sin migración ni sobrescritura.
+- Cada cliente abre `PericiasVialesCABA_DB_usuario_{uid}`.
+- Las preferencias de IA, plantillas y sincronización usan claves locales con prefijo por UID.
+- La apertura de la base espera a que la identidad y la autorización estén verificadas; la interfaz permanece bloqueada hasta recibir el evento de base lista.
+- El cierre de sesión cierra la conexión IndexedDB activa.
 
-No debe eliminarse este bloqueo ni habilitarse el ingreso de clientes hasta verificar, con dos cuentas de prueba, que cada una solo puede consultar, crear, exportar, restaurar y sincronizar sus propias pericias y adjuntos. La cuenta administradora conserva el acceso a su base privada actual.
+La implementación ya no depende de una base común para todos los usuarios. Sin embargo, no se habilita producción ni se declara completada la prueba de aislamiento hasta configurar Firebase y verificar dos cuentas reales en Android y PC, incluyendo guardado, exportación, restauración, sincronización y desconexión.
