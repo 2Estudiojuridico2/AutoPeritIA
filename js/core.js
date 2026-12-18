@@ -446,12 +446,12 @@ function aplicarConclusionDeAlcanceLimitado(texto) {
 function obtenerModeloGeminiSeleccionado() {
   const select = document.getElementById('modeloSelect');
   const modelos = [
+    { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (estable · rápido)' },
     { value: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview (modelo anterior)' },
-    { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (estable)' },
     { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview (razonamiento avanzado)' }
   ];
   const permitidos = new Set(modelos.map(item => item.value));
-  if (!select) return 'gemini-3-flash-preview';
+  if (!select) return 'gemini-3.8-flash';
 
   if (!permitidos.has(select.value)) {
     select.replaceChildren(...modelos.map(item => {
@@ -460,7 +460,7 @@ function obtenerModeloGeminiSeleccionado() {
       option.textContent = item.label;
       return option;
     }));
-    select.value = 'gemini-3-flash-preview';
+    select.value = 'gemini-3.8-flash';
   }
   return select.value;
 }
@@ -549,7 +549,8 @@ async function probarConexionGemini() {
       headers: { 'Content-Type': 'application/json' },
       signal: controlador.signal,
       body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }]
+        contents: [{ parts: [{ text: 'Respondé únicamente: CONEXIÓN OK.' }] }],
+        generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } }
       })
     });
     const data = await leerRespuestaGemini(response);
@@ -711,7 +712,8 @@ ${document.getElementById('notasExtra').value || 'Ninguna.'}
         signal: controlador.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ parts: [{ text: datosUsuario }] }]
+          contents: [{ parts: [{ text: datosUsuario }] }],
+          generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } }
         })
       });
       data = await leerRespuestaGemini(response);
