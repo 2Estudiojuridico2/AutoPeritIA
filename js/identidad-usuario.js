@@ -128,9 +128,14 @@ async function handleUser(user) {
       if (!cached || !isAdmin) throw error;
       activeProfile = cached;
       window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
-      setStatus('Sin conexión: se recuperó la configuración profesional guardada en este dispositivo. El espacio cliente requiere aislamiento de datos antes de habilitarse.', 'warn');
+      updateActuanteLabel(cached);
       formPanel.hidden = false;
       setFormValues(cached);
+      if (isAdmin) {
+        showGate(false);
+        if (editProfileButton) editProfileButton.hidden = false;
+        setStatus('Sin conexión: se recuperó tu configuración profesional local. El trabajo permanece en el dispositivo.', 'warn');
+      }
       return;
     }
     const saved = settingsSnap.exists() ? settingsSnap.data() : null;
