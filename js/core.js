@@ -243,6 +243,15 @@ function obtenerFechaFormateadaInforme() {
   return `${parseInt(dia, 10)} de ${meses[parseInt(mes, 10) - 1]} del ${anio}`;
 }
 
+window.addEventListener('autoperitia:identity-ready', () => {
+  const syncCfg = JSON.parse(almacenamientoLocalCore().getItem('pericias_caba_sync_cfg') || '{}');
+  const sala = document.getElementById('syncSalaInput');
+  const url = document.getElementById('syncUrlInput');
+  if (sala) sala.value = syncCfg.sala || '';
+  if (url) url.value = syncCfg.url || '';
+  cargarPlantillasGenericas();
+});
+
 window.onload = () => {
   document.getElementById('origenDispositivo').textContent = detectarOrigenDispositivo();
   window.AutoPeritIAAI?.initialize();
