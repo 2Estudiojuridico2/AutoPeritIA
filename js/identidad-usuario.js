@@ -63,7 +63,7 @@ function updateActuanteLabel(profile) {
   if (typeof cargarPlantillasGenericas === 'function') cargarPlantillasGenericas();
 }
 function readForm() {
-  const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
+  const fields = ['displayName','rank','licenseLabel','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
   return Object.fromEntries(fields.map(key => [key, $(key).value.trim()]));
 }
 function validProfile(p) {
