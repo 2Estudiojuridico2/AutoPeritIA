@@ -31,7 +31,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261217-blob-storage-foundation-v3'));
   assert.ok(html.includes('./js/db.js?v=20261218-snapshot-firma-pericia-v2'));
   assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v3'));
-  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-identidad-perfil-v3'));
+  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-identidad-perfil-v4'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -42,11 +42,16 @@ test('el acceso multiusuario configura y conserva la identidad profesional por p
   const identity = fs.readFileSync('js/identidad-usuario.js', 'utf8');
   const core = fs.readFileSync('js/core.js', 'utf8');
   const database = fs.readFileSync('js/db.js', 'utf8');
+  const firebaseConfig = fs.readFileSync('js/firebase-config.js', 'utf8');
+  const clientPortal = fs.readFileSync('clientes.html', 'utf8');
   assert.match(html, /id="identityGate"/);
   assert.match(html, /id="professionalProfileForm"/);
   assert.match(html, /id="editIdentityProfile"/);
   assert.match(identity, /tenants', activeUid, 'settings', 'professionalProfile'/);
   assert.match(identity, /status !== 'approved'/);
+  assert.match(identity, /from '\.\/firebase-config\.js\?v=/);
+  assert.match(clientPortal, /from '\.\/js\/firebase-config\.js\?v=/);
+  assert.match(firebaseConfig, /COMPLETAR_API_KEY/);
   assert.match(core, /snapshotPericia\?\.firma/);
   assert.match(core, /snapshotPericia\?\.encabezado/);
   assert.match(database, /perfilActuante: snapshotProfesional\?\.perfil/);
