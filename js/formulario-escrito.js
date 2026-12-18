@@ -170,7 +170,7 @@ async function generarInforme() {
     if (!seguir) return;
   }
 
-  const apiKey = document.getElementById('apiKeyInput').value.trim() || localStorage.getItem('gemini_api_key_caba');
+  const apiKey = document.getElementById('apiKeyInput').value.trim() || (window.AutoPeritIALocalStorage || localStorage).getItem('gemini_api_key_caba');
   if (!apiKey) return alert('Pegá tu API Key de Google AI Studio arriba.');
 
   const tpls = getTemplates();
