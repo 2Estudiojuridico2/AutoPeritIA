@@ -247,6 +247,83 @@
     return respuesta;
   }
 
+  async function subirBlobDriveReanudable(urlCarga, blob, tipoContenido, nombreArchivo) {
+    const accessToken = await obtenerToken();
+    const tamano = Number(blob?.size || 0);
+    if (!tamano) throw new Error('El archivo ' + nombreArchivo + ' está vacío y no puede subirse.');
+    const tamanoBloque = 5 * 1024 * 1024; // múltiplo de 256 KiB exigido por Drive
+    let desplazamiento = 0;
+    let reintentos = 0;
+
+    const consultarEstado = async () => {
+      const estado = await fetch(urlCarga, {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer ' + accessToken,
+          'Content-Range': 'bytes */' + tamano
+        },
+        body: new Blob([])
+      });
+      if (estado.status === 308) {
+        const rango = estado.headers.get('Range') || '';
+        const coincidencia = rango.match(/bytes=0-(\d+)/i);
+        return coincidencia ? Number(coincidencia[1]) + 1 : 0;
+      }
+      if (estado.ok) return tamano;
+      const detalle = await estado.text().catch(() => '');
+      throw new Error('No se pudo consultar el estado de carga de ' + nombreArchivo +
+        ' (' + estado.status + '). ' + detalle.slice(0, 200));
+    };
+
+    while (desplazamiento < tamano) {
+      const fin = Math.min(desplazamiento + tamanoBloque, tamano) - 1;
+      const bloque = blob.slice(desplazamiento, fin + 1, tipoContenido);
+      let respuesta;
+      try {
+        respuesta = await medirEtapaDrive(
+          'Subir bloque ' + (desplazamiento + 1) + '-' + (fin + 1) + ' de ' + nombreArchivo,
+          () => fetch(urlCarga, {
+            method: 'PUT',
+            headers: {
+              Authorization: 'Bearer ' + accessToken,
+              'Content-Type': tipoContenido,
+              'Content-Range': 'bytes ' + desplazamiento + '-' + fin + '/' + tamano
+            },
+            body: bloque
+          })
+        );
+      } catch (error) {
+        reintentos += 1;
+        if (reintentos > 4) throw error;
+        await new Promise(resolve => setTimeout(resolve, 250 * Math.pow(2, reintentos)));
+        desplazamiento = await consultarEstado();
+        continue;
+      }
+
+      if (respuesta.status === 308) {
+        const rango = respuesta.headers.get('Range') || '';
+        const coincidencia = rango.match(/bytes=0-(\d+)/i);
+        const siguiente = coincidencia ? Number(coincidencia[1]) + 1 : fin + 1;
+        if (siguiente <= desplazamiento) {
+          reintentos += 1;
+          if (reintentos > 4) throw new Error('Google Drive no confirmó el avance de carga de ' + nombreArchivo + '.');
+          desplazamiento = await consultarEstado();
+        } else {
+          desplazamiento = siguiente;
+          reintentos = 0;
+        }
+        continue;
+      }
+      if (!respuesta.ok) {
+        const detalle = await respuesta.text().catch(() => '');
+        throw new Error('No se pudo guardar ' + nombreArchivo + ' en Drive (' +
+          respuesta.status + '). ' + detalle.slice(0, 250));
+      }
+      return respuesta;
+    }
+    throw new Error('La carga de ' + nombreArchivo + ' terminó sin una confirmación final de Google Drive.');
+  }
+
   async function listarArchivosDrive(consulta, campos, opciones) {
     const archivos = [];
     let pageToken = '';
@@ -907,12 +984,19 @@
           'La huella SHA-256 coincide; se conservó el original sin transferirlo.');
         return null;
       }
-      const actualizacion = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
-        encodeURIComponent(archivoExistente.id) + '?uploadType=media', {
+      const inicioActualizacion = await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' +
+        encodeURIComponent(archivoExistente.id) + '?uploadType=resumable&fields=id,appProperties', {
           method: 'PATCH',
-          headers: { 'Content-Type': tipoContenido },
-          body: blob
+          headers: {
+            'Content-Type': 'application/json; charset=UTF-8',
+            'X-Upload-Content-Type': tipoContenido,
+            'X-Upload-Content-Length': String(blob.size)
+          },
+          body: JSON.stringify({})
         });
+      const urlActualizacion = inicioActualizacion.headers.get('Location');
+      if (!urlActualizacion) throw new Error('Drive no devolvió una sesión reanudable para actualizar ' + nombre + '.');
+      const actualizacion = await subirBlobDriveReanudable(urlActualizacion, blob, tipoContenido, nombre);
       // La huella se registra solo después de confirmar la transferencia del contenido.
       await guardarHuellaArchivoDrive(archivoExistente, huella);
       return actualizacion;
@@ -936,15 +1020,7 @@
     });
     const urlCarga = inicio.headers.get('Location');
     if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga para ' + nombre + '.');
-    const carga = await fetch(urlCarga, {
-      method: 'PUT',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': tipoContenido },
-      body: blob
-    });
-    if (!carga.ok) {
-      const detalle = await carga.text().catch(() => '');
-      throw new Error('No se pudo guardar ' + nombre + ' en Drive (' + carga.status + '). ' + detalle.slice(0, 200));
-    }
+    const carga = await subirBlobDriveReanudable(urlCarga, blob, tipoContenido, nombre);
     if (huella) {
       const archivoSubido = await carga.clone().json().catch(() => null);
       if (!archivoSubido?.id) {
@@ -1417,14 +1493,10 @@
       });
       const urlCarga = inicio.headers.get('Location');
       if (!urlCarga) throw new Error('Google Drive no devolvió la dirección de carga reanudable.');
-      const carga = await medirEtapaDrive('Subir archivo JSON integral a Google Drive', () => fetch(urlCarga, {
-        method: 'PUT',
-        headers: {
-          Authorization: 'Bearer ' + token,
-          'Content-Type': 'application/json'
-        },
-        body: new Blob([contenido], { type: 'application/json' })
-      }));
+      const carga = await subirBlobDriveReanudable(
+        urlCarga, new Blob([contenido], { type: 'application/json' }),
+        'application/json', nombre
+      );
       if (!carga.ok) {
         const detalle = await carga.text().catch(() => '');
         throw new Error('No se pudo completar la carga en Drive (' + carga.status + '). ' + detalle.slice(0, 250));
