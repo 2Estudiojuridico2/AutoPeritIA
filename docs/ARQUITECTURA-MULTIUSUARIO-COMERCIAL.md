@@ -204,7 +204,7 @@ Hasta entonces, la implementación segura es mantener el aislamiento por UID y e
 - Los campos configurables incluyen nombre, jerarquía/cargo, legajo o matrícula, título, especialidad, sección/área, división, organismo superior, institución, destinatario habitual, membrete y bloque de firma.
 - El informe conserva la estructura, tipografía, márgenes, jerarquía de títulos y composición de AutoPeritIA. Solo se sustituyen los datos profesionales configurados para la cuenta.
 - El encabezado administrativo, el destinatario, la identificación del actuante y el bloque de firma consultan el perfil activo.
-- La edición posterior de la identidad profesional no modifica informes históricos ya emitidos.
+- Cada pericia nueva conserva una instantánea de identidad, membrete y firma al momento del primer guardado. La exportación posterior utiliza esa instantánea, aunque el usuario actualice su perfil para futuras actuaciones.\n- Los registros históricos anteriores a esta función no contienen una instantánea de firma; al abrirlos se utiliza el perfil vigente como compatibilidad, sin afirmar que pueda reconstruirse una firma histórica que nunca fue almacenada.
 
 ### Restricción de seguridad vigente
 
