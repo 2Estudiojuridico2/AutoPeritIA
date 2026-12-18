@@ -117,7 +117,6 @@ async function handleUser(user) {
         : account.status === 'rejected'
           ? 'La solicitud de acceso no fue aprobada. Contactá al administrador.'
           : 'Tu cuenta está pendiente de aprobación administrativa. La plataforma se habilitará cuando sea aprobada.');
-      loginLink.hidden = true;
       return;
     }
 
