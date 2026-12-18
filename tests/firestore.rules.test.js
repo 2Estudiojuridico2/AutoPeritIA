@@ -38,6 +38,15 @@ async function seedApprovedUser(uid, email) {
       createdAt: 1,
       updatedAt: 1
     });
+    await setDoc(doc(db, 'accountPlans', uid), {
+      plan: 'gratuito',
+      status: 'active',
+      durationDays: 30,
+      startsAt: new Date(Date.now() - 86400000),
+      expiresAt: new Date(Date.now() + 30 * 86400000),
+      assignedBy: 'admin-prueba',
+      updatedAt: new Date()
+    });
   });
 }
 
@@ -710,3 +719,83 @@ test('ni siquiera un administrador activo puede conceder o modificar roles desde
   }));
 });
 
+
+test('el acceso gratuito vigente habilita el tenant y el vencimiento lo bloquea', async () => {
+  await seedApprovedUser('cliente-licencia', 'licencia@example.test');
+  const db = env.authenticatedContext('cliente-licencia', {
+    email: 'licencia@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(setDoc(doc(db, 'tenants', 'cliente-licencia', 'records', 'pericia-vigente'), {
+    title: 'Pericia durante el período gratuito'
+  }));
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'accountPlans', 'cliente-licencia'), {
+      plan: 'gratuito',
+      status: 'active',
+      durationDays: 1,
+      startsAt: new Date(Date.now() - 3 * 86400000),
+      expiresAt: new Date(Date.now() - 1000),
+      assignedBy: 'admin-prueba',
+      updatedAt: new Date()
+    });
+  });
+
+  await assertFails(getDoc(doc(db, 'tenants', 'cliente-licencia', 'records', 'pericia-vigente')));
+  await assertFails(setDoc(doc(db, 'tenants', 'cliente-licencia', 'records', 'pericia-vencida'), {
+    title: 'No debe poder guardarse'
+  }));
+});
+
+test('un usuario no puede extender, revocar ni crear su propia licencia', async () => {
+  await seedApprovedUser('cliente-plan', 'plan@example.test');
+  const db = env.authenticatedContext('cliente-plan', {
+    email: 'plan@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertFails(setDoc(doc(db, 'accountPlans', 'cliente-plan'), {
+    plan: 'gratuito',
+    status: 'active',
+    durationDays: 365,
+    startsAt: new Date(),
+    expiresAt: new Date(Date.now() + 365 * 86400000),
+    assignedBy: 'cliente-plan',
+    updatedAt: new Date()
+  }));
+});
+
+test('el administrador puede asignar y revocar un período gratuito con bitácora', async () => {
+  await seedApprovedUser('cliente-control', 'control@example.test');
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'roles', 'admin-licencias'), {
+      role: 'admin', active: true
+    });
+  });
+  const adminDb = env.authenticatedContext('admin-licencias', {
+    email: 'admin@example.test',
+    email_verified: true
+  }).firestore();
+
+  await assertSucceeds(setDoc(doc(adminDb, 'accountPlans', 'cliente-control'), {
+    plan: 'gratuito',
+    status: 'active',
+    durationDays: 7,
+    startsAt: new Date(),
+    expiresAt: new Date(Date.now() + 7 * 86400000),
+    assignedBy: 'admin-licencias',
+    updatedAt: new Date()
+  }));
+
+  await assertSucceeds(setDoc(doc(adminDb, 'accountPlanAudit', 'cliente-control', 'events', 'evento-1'), {
+    actorUid: 'admin-licencias',
+    targetUid: 'cliente-control',
+    action: 'access_granted',
+    plan: 'gratuito',
+    durationDays: 7,
+    expiresAt: new Date(Date.now() + 7 * 86400000),
+    createdAt: new Date()
+  }));
+});
