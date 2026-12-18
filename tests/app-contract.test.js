@@ -30,7 +30,7 @@ test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(html.includes('./js/nube-drive.js?v=20261218-diagnostico-heap-v13'));
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-blob-lazy-v6'));
   assert.ok(html.includes('./js/db.js?v=20261218-firma-original-sha-v6'));
-  assert.ok(html.includes('./js/core.js?v=20261218-aislamiento-local-v5'));
+  assert.ok(html.includes('./js/core.js?v=20261218-aislamiento-local-v6'));
   assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-sesion-segura-v11'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
@@ -78,6 +78,7 @@ test('cada usuario obtiene su propia base local y preferencias aisladas', () => 
   assert.match(fs.readFileSync('js/nube-drive.js', 'utf8'), /autoperitia:identity-logout/);
   assert.match(identity, /accountPlans/);
   assert.match(identity, /onSnapshot/);
+  assert.match(fs.readFileSync('js/core.js', 'utf8'), /autoperitia:identity-ready/);
   assert.match(identity, /if \(activeUid && activeUid !== user\.uid\)/);
   assert.match(identity, /if \(huboSesionEnPagina && !activeUid\)/);
   assert.match(rules, /expiresAt > request\.time/);
