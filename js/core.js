@@ -1,6 +1,8 @@
 // ==========================================
 // 1. PLANTILLAS, NAVEGACIÓN, VEHÍCULOS E IA
 // ==========================================
+const almacenamientoLocalCore = () => window.AutoPeritIALocalStorage || localStorage;
+
 const DEFAULT_TEMPLATES = {
   encabezado: `POLICÍA DE LA CIUDAD\nGOBIERNO DE LA CIUDAD AUTÓNOMA DE BUENOS AIRES\nMINISTERIO DE SEGURIDAD\n"2026 - Año del 30º Aniversario de la sanción de la Constitución de la Ciudad Autónoma de Buenos Aires."`,
   objetos: `Efectuar la inspección técnica detallada de los vehículos precedentemente identificados, consignando la descripción de daños estructurales, el relevamiento de vestigios accidentológicos y la inspección ocular del escenario del hecho, complementado con la correspondiente fijación fotográfica.\nSe hace constar que la ubicación analítica de los daños se consigna desde la posición del conductor (de atrás hacia adelante y de izquierda a derecha).-`,
@@ -29,9 +31,9 @@ function obtenerClavePlantillasActiva() {
   const clave = 'pericias_caba_templates_v6_' + cuenta.uid;
   // Conserva las plantillas genéricas históricas del administrador al migrar
   // sus preferencias locales; nunca copia su membrete ni su firma a clientes.
-  if (cuenta.role === 'admin' && !localStorage.getItem(clave)) {
+  if (cuenta.role === 'admin' && !almacenamientoLocalCore().getItem(clave)) {
     const legado = localStorage.getItem('pericias_caba_templates_v6');
-    if (legado) localStorage.setItem(clave, legado);
+    if (legado) almacenamientoLocalCore().setItem(clave, legado);
   }
   return clave;
 }
