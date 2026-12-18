@@ -747,7 +747,7 @@
         startsAt:serverTimestamp(), expiresAt:Timestamp.fromDate(new Date()),
         assignedBy:actorUid, revokedAt:serverTimestamp(),
         revokedBy:actorUid, updatedAt:serverTimestamp()
-      },{merge:true});
+      });
       batch.set(doc(db,'accountPlanAudit',uid,'events',eventId),{
         actorUid, targetUid:uid, action:'access_revoked',
         createdAt:serverTimestamp()
