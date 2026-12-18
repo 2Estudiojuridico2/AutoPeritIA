@@ -27,7 +27,7 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-pericia-por-pericia-v2'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-reanudable-por-bloques-v3'));
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-lazy-v4'));
   assert.ok(html.includes('./js/db.js?v=20261218-base-uid-memoria-v3'));
   assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v4'));
@@ -269,7 +269,7 @@ test('Drive solo declara confirmada la huella después de completar la carga del
     'La reutilización también debe comprobar el tamaño del contenido.');
 
   const inicioCargaNueva = archivo.indexOf('const propiedadesNuevas = { ...propiedades };');
-  const envio = archivo.indexOf('const carga = await fetch(urlCarga', inicioCargaNueva);
+  const envio = archivo.indexOf('const carga = await subirBlobDriveReanudable(urlCarga, blob, tipoContenido, nombre)', inicioCargaNueva);
   const confirmacion = archivo.indexOf('await guardarHuellaArchivoDrive(archivoSubido, huella)', envio);
   assert.ok(inicioCargaNueva >= 0 && envio > inicioCargaNueva && confirmacion > envio,
     'La huella se debe registrar después de completar el PUT resumable.');
@@ -277,6 +277,20 @@ test('Drive solo declara confirmada la huella después de completar la carga del
     'La metadata inicial nunca debe declarar como íntegra una carga todavía pendiente.');
   assert.match(archivo.slice(envio), /if \(!carga\.ok\)[\s\S]*?if \(huella\)[\s\S]*?carga\.clone\(\)\.json\(\)/,
     'La respuesta exitosa debe aportar el identificador del archivo antes de confirmar su huella.');
+});
+
+test('Drive reanuda cargas por bloques y consulta el avance tras una interrupción', () => {
+  const source = fs.readFileSync('js/nube-drive.js', 'utf8');
+  const inicio = source.indexOf('async function subirBlobDriveReanudable(');
+  const fin = source.indexOf('async function listarArchivosDrive(', inicio);
+  const upload = source.slice(inicio, fin);
+  assert.ok(inicio >= 0 && fin > inicio);
+  assert.match(upload, /5 \* 1024 \* 1024/);
+  assert.match(upload, /Content-Range/);
+  assert.match(upload, /bytes \*\//);
+  assert.match(upload, /estado\.status === 308/);
+  assert.match(upload, /consultarEstado\(\)/);
+  assert.match(source, /uploadType=resumable&fields=id,appProperties/);
 });
 
 test('la caché de estados Drive se invalida cuando cambia la huella SHA-256', () => {
