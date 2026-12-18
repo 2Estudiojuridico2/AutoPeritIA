@@ -870,7 +870,7 @@ async function guardarEnBD(silencioso = false) {
   const camposConContenido = [
     registro.consigna, registro.lugarHecho, registro.ocularCalzada,
     registro.ocularLuz, registro.ocularEscena, registro.ocularDetalle,
-    registro.notasExtra, registro.croquisActuante
+    registro.notasExtra
   ];
   const tieneContenidoReal = camposConContenido.some(valor => String(valor || '').trim()) ||
     (Array.isArray(registro.vehiculosList) && registro.vehiculosList.some(v =>
