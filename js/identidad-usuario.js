@@ -23,6 +23,7 @@ let activeRole = null;
 let activePlan = null;
 let unsubscribeAccess = [];
 let expiryTimer = null;
+let avisoEspacioPendiente = '';
 
 const $ = id => document.getElementById(id);
 const DEFAULT_ADMIN_PROFILE = {
@@ -116,12 +117,11 @@ function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
   window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
   updateActuanteLabel(profile);
   formPanel.hidden = true;
-  showGate(false);
+  avisoEspacioPendiente = aviso;
+  showGate(true);
+  setStatus('Acceso verificado. Preparando tu base local independiente…', 'info');
   if (editProfileButton) editProfileButton.hidden = false;
   if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
-  setStatus(aviso || (isAdmin
-    ? 'Cuenta administradora verificada. Configuración profesional aplicada.'
-    : 'Acceso gratuito vigente. Espacio de trabajo individual habilitado.'), aviso ? 'warn' : 'good');
   window.dispatchEvent(new CustomEvent('autoperitia:identity-ready', {
     detail: { uid: user.uid, role: activeRole, expiresAt: activePlan?.expiresAtMs || null }
   }));
@@ -140,6 +140,19 @@ function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
     }));
   }
 }
+window.addEventListener('autoperitia:database-ready', event => {
+  if (!activeUid || event.detail?.uid !== activeUid) return;
+  showGate(false);
+  setStatus(avisoEspacioPendiente || (activeRole === 'admin'
+    ? 'Cuenta administradora verificada. Configuración profesional aplicada.'
+    : 'Acceso gratuito vigente. Espacio de trabajo individual habilitado.'), avisoEspacioPendiente ? 'warn' : 'good');
+});
+window.addEventListener('autoperitia:database-error', event => {
+  if (!activeUid || event.detail?.uid !== activeUid) return;
+  showGate(true);
+  setStatus(event.detail?.message || 'No se pudo preparar el espacio local. Tus datos existentes no fueron modificados.', 'bad');
+});
+
 function stopForAccount(message, type='warn') {
   limpiarControlDeAcceso();
   window.dispatchEvent(new CustomEvent('autoperitia:identity-logout'));
