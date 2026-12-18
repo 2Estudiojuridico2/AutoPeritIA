@@ -484,8 +484,46 @@
     });
   }
 
+  async function estimarTamanoDataUrlLegadoDrive() {
+    return new Promise((resolve, reject) => {
+      let bytes = 0;
+      const tx = db.transaction(['informes'], 'readonly');
+      const request = tx.objectStore('informes').openCursor();
+      const sumarDataUrl = valor => {
+        if (typeof valor === 'string' && valor.startsWith('data:')) {
+          bytes += Math.ceil(valor.length * 0.75);
+        }
+      };
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const registro = cursor.value || {};
+        for (const foto of (Array.isArray(registro.fotos) ? registro.fotos : [])) {
+          sumarDataUrl(foto?.dataUrl);
+          sumarDataUrl(foto?.dataUrlOriginal);
+        }
+        sumarDataUrl(registro.croquisFijadoDataUrl);
+        sumarDataUrl(registro.fondoPlanoDataUrl);
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error || new Error('No se pudo estimar el tamaño de los registros históricos.'));
+      tx.oncomplete = () => resolve(bytes);
+      tx.onerror = () => reject(tx.error || new Error('Falló la estimación de registros históricos.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la estimación de registros históricos.'));
+    });
+  }
+
   async function obtenerInstantaneaLocalDrive() {
     if (!db) throw new Error('La base local todavía se está inicializando.');
+    const estimacionAdjuntos = await window.AutoPeritIAAdjuntosLocales.estimarTamanoAdjuntos(db);
+    const estimacionLegada = await estimarTamanoDataUrlLegadoDrive();
+    const bytesEstimados = estimacionAdjuntos.bytes + estimacionLegada;
+    const limiteRespaldoIntegral = 48 * 1024 * 1024;
+    if (bytesEstimados > limiteRespaldoIntegral) {
+      const mb = (bytesEstimados / (1024 * 1024)).toFixed(1);
+      throw new Error('Respaldo integral cancelado preventivamente: los originales y datos fotográficos ocupan aproximadamente ' + mb +
+        ' MB. Para evitar que el navegador se quede sin memoria, mantené la sincronización automática por pericia y realizá exportaciones individuales. Los archivos locales no se modificaron.');
+    }
     const tx = db.transaction(['informes', 'eliminaciones'], 'readonly');
     const instantanea = { informes: null, eliminaciones: null };
     await new Promise((resolve, reject) => {
