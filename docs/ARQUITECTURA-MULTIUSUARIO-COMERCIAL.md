@@ -191,3 +191,23 @@ Antes de implementar roles delegados o cuotas efectivas deberán existir:
 - Procedimiento de advertencia y apelación sin pérdida de datos.
 
 Hasta entonces, la implementación segura es mantener el aislamiento por UID y el rol raíz único, sin simular controles que todavía no existen.
+
+## 13. Inicio de sesión y configuración profesional individual
+
+### Implementación en la rama de evolución
+
+- La aplicación principal presenta una pantalla de acceso antes de mostrar el espacio de trabajo.
+- La autenticación utiliza el mismo proyecto Firebase y la misma sesión persistente del portal de cuentas.
+- El perfil de cuenta debe existir, el correo debe estar verificado y la cuenta cliente debe estar aprobada.
+- El primer ingreso presenta un asistente de configuración profesional individual.
+- La configuración se guarda en `/tenants/{uid}/settings/professionalProfile`, protegida por las reglas de Firestore.
+- Los campos configurables incluyen nombre, jerarquía/cargo, legajo o matrícula, título, especialidad, sección/área, división, organismo superior, institución, destinatario habitual, membrete y bloque de firma.
+- El informe conserva la estructura, tipografía, márgenes, jerarquía de títulos y composición de AutoPeritIA. Solo se sustituyen los datos profesionales configurados para la cuenta.
+- El encabezado administrativo, el destinatario, la identificación del actuante y el bloque de firma consultan el perfil activo.
+- La edición posterior de la identidad profesional no modifica informes históricos ya emitidos.
+
+### Restricción de seguridad vigente
+
+La base IndexedDB actual utiliza el nombre fijo `PericiasVialesCABA_DB`. Por lo tanto, no es seguro habilitar todavía a cuentas cliente dentro del mismo espacio de trabajo: dos usuarios del mismo navegador podrían compartir registros locales. La interfaz de inicio permite configurar la identidad del cliente, pero mantiene bloqueado el espacio de trabajo hasta completar y probar la partición de IndexedDB, las claves locales, la configuración de sincronización y la propiedad de los metadatos por UID.
+
+No debe eliminarse este bloqueo ni habilitarse el ingreso de clientes hasta verificar, con dos cuentas de prueba, que cada una solo puede consultar, crear, exportar, restaurar y sincronizar sus propias pericias y adjuntos. La cuenta administradora conserva el acceso a su base privada actual.
