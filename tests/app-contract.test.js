@@ -27,7 +27,7 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-reanudable-por-bloques-v3'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-reanudable-por-bloques-v4'));
   assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-lazy-v4'));
   assert.ok(html.includes('./js/db.js?v=20261218-base-uid-memoria-v3'));
   assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v4'));
@@ -290,6 +290,8 @@ test('Drive reanuda cargas por bloques y consulta el avance tras una interrupci�
   assert.match(upload, /bytes \*\//);
   assert.match(upload, /estado\.status === 308/);
   assert.match(upload, /consultarEstado\(\)/);
+  assert.match(upload, /coincidencia \? Number\(coincidencia\[1\]\) \+ 1 : 0/);
+  assert.match(upload, /respuesta\.status === 401/);
   assert.match(source, /uploadType=resumable&fields=id,appProperties/);
 });
 
