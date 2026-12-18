@@ -182,6 +182,20 @@ test('el guardado protege la identidad y evita expedientes vacíos o duplicados'
   assert.match(capa, /preparado\.adjuntos\.forEach\(adjunto => storeAdjuntos\.put\(adjunto\)\)/);
   assert.match(capa, /tx\.oncomplete = \(\) => resolve\(\{ guardado: true/);
   assert.match(db, /await guardarEnBD\(true\)/);
+  const html = fs.readFileSync('index.html', 'utf8');
+  const inicioHayDatos = html.indexOf('function hayDatos()');
+  const finHayDatos = html.indexOf('async function guardarPendiente()', inicioHayDatos);
+  assert.ok(inicioHayDatos >= 0 && finHayDatos > inicioHayDatos);
+  const guardiaUI = html.slice(inicioHayDatos, finHayDatos);
+  assert.match(guardiaUI, /const camposConContenido = \[/);
+  assert.doesNotMatch(guardiaUI, /numInforme|sumario|comisaria|horaArribo/);
+  assert.match(guardiaUI, /textoEditadoManualmente && texto/);
+  const inicioGuardiaDB = db.indexOf('const camposConContenido = [');
+  const finGuardiaDB = db.indexOf('if (!tieneContenidoReal)', inicioGuardiaDB);
+  assert.ok(inicioGuardiaDB >= 0 && finGuardiaDB > inicioGuardiaDB);
+  const guardiaDB = db.slice(inicioGuardiaDB, finGuardiaDB);
+  assert.doesNotMatch(guardiaDB, /registro\.numInforme|registro\.sumario|registro\.comisaria|registro\.horaArribo/);
+  assert.match(guardiaDB, /textoEditadoManualmente && textoFinalReal/);
 });
 
 test('el procesamiento fotográfico conserva originales y bloquea acciones durante la cola', () => {
