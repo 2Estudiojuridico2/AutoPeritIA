@@ -107,75 +107,82 @@ En tal sentido se adjunta un Informe Técnico, el cual consta de ${numeroALetras
   document.getElementById('vistaNotaElevacion').innerText = nota;
 }
 function cargarFotos(event, sectorTomaForzado = null) {
-  const files = Array.from(event.target.files || []);
+  const files = Array.from(event?.target?.files || []).filter(file =>
+    file && /^image\/(jpeg|png|webp)$/i.test(file.type || '')
+  );
   const sectorToma = sectorTomaForzado === null
     ? obtenerSectorTomaFotografica()
     : String(sectorTomaForzado || '').trim();
   const vehiculoId = obtenerVehiculoActivoParaProximasTomas();
-
-  // La carga desde archivos debe bloquear cambios de pericia igual que la cámara.
   fotosPendientesProcesamiento += files.length;
   actualizarEstadoColaFotos();
 
   files.forEach(file => {
     let finalizado = false;
-    const finalizarProcesamiento = () => {
+    const finalizar = () => {
       if (finalizado) return;
       finalizado = true;
       fotosPendientesProcesamiento = Math.max(0, fotosPendientesProcesamiento - 1);
       actualizarEstadoColaFotos();
     };
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const originalDataUrl = e.target.result;
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          const maxW = 720;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext('2d');
-          if (!ctx) throw new Error('No se pudo preparar la vista optimizada de la fotografía.');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
-
-          fotosAnexo.push({
-            id: Date.now() + Math.random(),
-            dataUrl: compressedUrl,
-            dataUrlOriginal: originalDataUrl,
-            sectorToma,
-            vehiculoId,
-            epigrafe: construirEpigrafeFoto(sectorToma)
+    const procesarImagen = async () => {
+      let objectUrl = null;
+      try {
+        let imagen;
+        if (typeof createImageBitmap === 'function') imagen = await createImageBitmap(file);
+        else {
+          objectUrl = URL.createObjectURL(file);
+          imagen = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('No se pudo decodificar la fotografía.'));
+            img.src = objectUrl;
           });
-          recalcularFojasTotales();
-          renderizarGaleria();
-        } catch (error) {
-          console.error('No se pudo incorporar la fotografía seleccionada:', error);
-          const estado = document.getElementById('estadoCapturaCamara');
-          if (estado) estado.textContent = 'No se pudo procesar una fotografía seleccionada. El archivo original no fue descartado; intentá incorporarlo nuevamente.';
-        } finally {
-          finalizarProcesamiento();
         }
-      };
-      img.onerror = () => {
-        console.error('No se pudo decodificar una fotografía seleccionada.');
+        const maxW = 1600;
+        const escala = imagen.width > maxW ? maxW / imagen.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(imagen.width * escala));
+        canvas.height = Math.max(1, Math.round(imagen.height * escala));
+        const contexto = canvas.getContext('2d');
+        if (!contexto) throw new Error('No se pudo preparar la copia optimizada.');
+        contexto.drawImage(imagen, 0, 0, canvas.width, canvas.height);
+        if (typeof imagen.close === 'function') imagen.close();
+        const blobOptimizado = await new Promise((resolve, reject) => {
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo comprimir la fotografía.')), 'image/jpeg', 0.82);
+        });
+        const dataUrlOptimizada = await convertirBlobFotoADataURL(blobOptimizado);
+        fotosAnexo.push({
+          id: (window.crypto?.randomUUID?.() || (Date.now() + '-' + Math.random())),
+          dataUrl: dataUrlOptimizada,
+          nombreOriginal: String(file.name || 'fotografia'),
+          tipoOriginal: String(file.type || ''),
+          tamanoOriginal: Number(file.size || 0),
+          fechaCapturaArchivo: Number(file.lastModified || Date.now()),
+          origenCaptura: 'archivo-dispositivo',
+          sectorToma,
+          vehiculoId,
+          epigrafe: construirEpigrafeFoto(sectorToma)
+        });
+        recalcularFojasTotales();
+        renderizarGaleria();
         const estado = document.getElementById('estadoCapturaCamara');
-        if (estado) estado.textContent = 'No se pudo abrir una de las fotografías seleccionadas. El archivo original permanece en tu dispositivo.';
-        finalizarProcesamiento();
-      };
-      img.src = originalDataUrl;
+        if (estado) estado.textContent = 'Copia optimizada incorporada. El archivo original no se modifica; conservá el original en el dispositivo.';
+      } catch (error) {
+        console.error('No se pudo procesar la fotografía:', error);
+        const estado = document.getElementById('estadoCapturaCamara');
+        if (estado) estado.textContent = 'No se pudo procesar la fotografía. El archivo fuente no fue modificado; intentá incorporarlo nuevamente.';
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        finalizar();
+      }
     };
-    reader.onerror = () => {
-      console.error('No se pudo leer una fotografía seleccionada:', reader.error);
-      const estado = document.getElementById('estadoCapturaCamara');
-      if (estado) estado.textContent = 'No se pudo leer una de las fotografías seleccionadas. El archivo original permanece en tu dispositivo.';
-      finalizarProcesamiento();
-    };
-    reader.onabort = finalizarProcesamiento;
-    reader.readAsDataURL(file);
+    procesarImagen();
   });
+  if (files.length === 0) {
+    const estado = document.getElementById('estadoCapturaCamara');
+    if (estado && event?.target?.files?.length) estado.textContent = 'Formato no admitido. Utilizá JPEG, PNG o WebP.';
+  }
 }
 
 // Cámara desplegable para captura directa desde dispositivos móviles.
@@ -288,19 +295,14 @@ function encolarProcesamientoFoto(
   fotosPendientesProcesamiento += 1;
   actualizarEstadoColaFotos();
 
-  // Se conserva una captura de máxima resolución disponible y otra liviana para la interfaz.
-  const blobOriginalPendiente = new Promise(resolve => {
-    if (typeof canvas.toBlob !== 'function') {
-      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.95) });
-      return;
-    }
-    canvas.toBlob(blob => resolve({ blob }), 'image/jpeg', 0.95);
-  });
+  // La cámara nativa es la vía principal. Esta cámara integrada queda como compatibilidad y solo genera copia optimizada.
   const canvasVista = document.createElement('canvas');
-  const escalaVista = canvas.width > 720 ? 720 / canvas.width : 1;
+  const escalaVista = canvas.width > 1600 ? 1600 / canvas.width : 1;
   canvasVista.width = Math.max(1, Math.round(canvas.width * escalaVista));
   canvasVista.height = Math.max(1, Math.round(canvas.height * escalaVista));
-  canvasVista.getContext('2d').drawImage(canvas, 0, 0, canvasVista.width, canvasVista.height);
+  const contextoVista = canvasVista.getContext('2d');
+  if (!contextoVista) throw new Error('No se pudo preparar la copia optimizada.');
+  contextoVista.drawImage(canvas, 0, 0, canvasVista.width, canvasVista.height);
   const blobVistaPendiente = new Promise(resolve => {
     if (typeof canvasVista.toBlob !== 'function') {
       resolve({ dataUrl: canvasVista.toDataURL('image/jpeg', 0.82) });
@@ -312,22 +314,15 @@ function encolarProcesamientoFoto(
   // La cola serializa la conversión final y conserva el orden exacto de las tomas.
   colaProcesamientoFotos = colaProcesamientoFotos.then(async () => {
     try {
-      const [resultadoOriginal, resultadoVista] = await Promise.all([
-        blobOriginalPendiente, blobVistaPendiente
-      ]);
-      const dataUrlOriginal = resultadoOriginal.dataUrl || (resultadoOriginal.blob
-        ? await convertirBlobFotoADataURL(resultadoOriginal.blob)
-        : null);
+      const resultadoVista = await blobVistaPendiente;
       const dataUrl = resultadoVista.dataUrl || (resultadoVista.blob
         ? await convertirBlobFotoADataURL(resultadoVista.blob)
         : null);
-
-      if (!dataUrl || !dataUrlOriginal) throw new Error('El navegador no pudo conservar la fotografía original y su vista optimizada.');
-
+      if (!dataUrl) throw new Error('El navegador no pudo preparar la copia optimizada.');
       fotosAnexo.push({
         id: Date.now() + Math.random(),
         dataUrl,
-        dataUrlOriginal,
+        origenCaptura: 'camara-integrada',
         sectorToma,
         vehiculoId,
         epigrafe: construirEpigrafeFoto(sectorToma)
@@ -389,8 +384,8 @@ function inicializarCamaraFotografica() {
       <small style="display:block;margin-top:6px;color:var(--muted);">Las próximas fotos de cámara y archivos quedarán asociadas a este vehículo. Podés corregir cada placa individualmente en la galería.</small>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <button type="button" id="btnAbrirCamara" class="btn-primary" style="min-width:0;">📷 Abrir cámara del celular</button>
-      <small style="color:var(--muted);">Usa preferentemente la cámara trasera. Requiere permiso del navegador y conexión HTTPS.</small>
+      <button type="button" id="btnAbrirCamara" class="btn-primary" style="min-width:0;">📷 Abrir cámara nativa del equipo</button>
+      <small style="color:var(--muted);">Abre la cámara del dispositivo cuando el navegador lo permite. La conservación del original depende del sistema y sus ajustes.</small>
     </div>
     <div id="visorCamaraFotografica" hidden style="margin-top:12px;">
       <video id="videoCamaraFotografica" autoplay muted playsinline
@@ -425,7 +420,9 @@ function inicializarCamaraFotografica() {
   detalleSector.addEventListener('input', actualizarSectorVisible);
   actualizarSectorVisible();
 
-  document.getElementById('btnAbrirCamara').addEventListener('click', abrirCamaraFotografica);
+  document.getElementById('btnAbrirCamara').addEventListener('click', () => {
+    document.getElementById('inputCamaraNativa')?.click();
+  });
   document.getElementById('btnCapturarFoto').addEventListener('click', capturarFotoDesdeCamara);
   document.getElementById('btnCerrarCamara').addEventListener('click', cerrarCamaraFotografica);
   document.getElementById('btnCamaraNativa').addEventListener('click', () => {
