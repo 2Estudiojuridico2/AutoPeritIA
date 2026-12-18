@@ -27,8 +27,8 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261218-diagnostico-heap-v13'));
-  assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-blob-lazy-v6'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261218-respaldo-seguro-oom-v14'));
+  assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-estimacion-adjuntos-v7'));
   assert.ok(html.includes('./js/db.js?v=20261218-firma-original-sha-v6'));
   assert.ok(html.includes('./js/core.js?v=20261218-aislamiento-local-v6'));
   assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-sesion-segura-v11'));
@@ -1242,7 +1242,7 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /value="automatic"/);
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
-  assert.match(html, /nube-drive\.js\?v=20261218-diagnostico-heap-v13/);
+  assert.match(html, /nube-drive\.js\?v=20261218-respaldo-seguro-oom-v14/);
 });
 
 
