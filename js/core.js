@@ -24,6 +24,14 @@ function detectarOrigenDispositivo() {
 }
 
 function getTemplates() {
+  const identidad = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  if (identidad) {
+    return {
+      ...DEFAULT_TEMPLATES,
+      encabezado: String(identidad.encabezado || DEFAULT_TEMPLATES.encabezado),
+      firma: String(identidad.firma || DEFAULT_TEMPLATES.firma)
+    };
+  }
   return JSON.parse(localStorage.getItem('pericias_caba_templates_v6') || 'null') || DEFAULT_TEMPLATES;
 }
 
@@ -338,6 +346,24 @@ function toggleDictado() {
   }
 }
 
+function construirIdentificacionProfesionalActuante() {
+  const perfil = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  if (!perfil) {
+    return 'Oficial Mayor, Legajo Nº 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES';
+  }
+  const partes = [];
+  if (perfil.rank) partes.push(perfil.rank);
+  if (perfil.license) partes.push('Legajo / Identificador Nº ' + perfil.license);
+  if (perfil.displayName) partes.push(perfil.displayName);
+  if (perfil.professionalTitle) partes.push(perfil.professionalTitle);
+  if (perfil.specialty) partes.push('con ' + perfil.specialty);
+  if (perfil.section) partes.push('numerario de ' + perfil.section);
+  if (perfil.division) partes.push('dependiente de ' + perfil.division);
+  if (perfil.superintendence) partes.push(perfil.superintendence);
+  if (perfil.agency) partes.push(perfil.agency);
+  return partes.join(', ');
+}
+
 function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const leer = id => document.getElementById(id)?.value ?? '';
   const numInforme = leer('numInforme').trim() || '[Completar]';
@@ -390,7 +416,7 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
     '',
     'S…………./…………….D.',
     '',
-    'Quien suscribe, Oficial Mayor, Legajo Nº 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES, tiene el agrado de dirigirse a Ud., en el marco de las actuaciones sumariales N° ' + sumario + ', instruidas por la ' + comisaria + ', de la Policía de la Ciudad de Buenos Aires, caratuladas: “' + caratula + '”, con intervención de la ' + fiscalia + '. Atento a lo ordenado por el magistrado actuante, se procede a efectuar el Informe Técnico de los siguientes rodados: ' + descripcionRodados + '.'
+    'Quien suscribe, ' + construirIdentificacionProfesionalActuante() + ', tiene el agrado de dirigirse a Ud., en el marco de las actuaciones sumariales N° ' + sumario + ', instruidas por la ' + comisaria + ', caratuladas: “' + caratula + '”, con intervención de la ' + fiscalia + '. Atento a lo ordenado por el magistrado actuante, se procede a efectuar el Informe Técnico de los siguientes rodados: ' + descripcionRodados + '.'
   ];
 
   return lineas.join('\n');
