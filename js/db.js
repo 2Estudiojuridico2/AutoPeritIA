@@ -907,6 +907,19 @@ async function guardarEnBD(silencioso = false) {
     // El identificador solo queda asignado después de confirmar la escritura.
     informeActualId = registro.id;
     identidadPericiaActual = registro.identidadRegistro || null;
+    // Una vez persistidos los originales como Blob en IndexedDB, liberar los DataURL
+    // de la interfaz. La vista optimizada permanece disponible y la referencia al
+    // original se conserva para autoguardados posteriores sin volver a cargarlo.
+    if (Array.isArray(resultadoGuardado.registro?.fotos)) {
+      const fotosActuales = fotosAnexo;
+      const porId = new Map(fotosActuales.map((foto, indice) => [String(foto?.id ?? ('indice-' + indice)), foto]));
+      fotosAnexo = resultadoGuardado.registro.fotos.map((foto, indice) => {
+        const actual = porId.get(String(foto?.id ?? ('indice-' + indice))) || fotosActuales[indice] || {};
+        const referenciaOriginal = foto?.referenciasAdjuntos?.['foto-original'];
+        const referenciasAdjuntos = referenciaOriginal ? { 'foto-original': referenciaOriginal } : {};
+        return { ...foto, dataUrl: actual.dataUrl || foto.dataUrl || '', referenciasAdjuntos };
+      });
+    }
     numeracionPericiaActual = {
       anio: obtenerAnioNumeracionCOP(registro),
       periodo: obtenerPeriodoNumeracionCOP(registro)
@@ -1341,7 +1354,7 @@ async function exportarPericiaIndividual(id) {
       alert('No se encontró la pericia seleccionada en la base local.');
       return;
     }
-    const registro = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, registroLeido);
+    const registro = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(db, registroLeido, { incluirOriginales: true });
 
     // La huella se calcula sobre el contenido completo de una sola pericia.
     // No se incorpora a IndexedDB: pertenece únicamente al archivo exportado.
@@ -1596,7 +1609,7 @@ async function compartirBackupMovil() {
       tx.onerror = () => reject(tx.error || new Error("No se pudo completar la lectura del respaldo móvil."));
       tx.onabort = () => reject(tx.error || new Error("Se canceló la lectura del respaldo móvil."));
     });
-    const informesCompletos = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(db, datosLocales.informes);
+    const informesCompletos = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(db, datosLocales.informes, { incluirOriginales: true });
     if (typeof window.autoperitiaNormalizarEliminaciones !== "function") {
       throw new Error("No está disponible el validador de eliminaciones. Actualizá AutoPeritIA y volvé a intentar.");
     }
