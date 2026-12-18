@@ -479,8 +479,12 @@ test('los planes son legibles solo por su titular y administrables únicamente p
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, 'accountPlans', 'cliente-a'), {
-      plan: 'inicial',
+      plan: 'gratuito',
       status: 'active',
+      durationDays: 30,
+      startsAt: new Date(Date.now() - 86400000),
+      expiresAt: new Date(Date.now() + 30 * 86400000),
+      assignedBy: 'admin-planes',
       updatedAt: new Date()
     });
     await setDoc(doc(db, 'roles', 'admin-planes'), {
@@ -515,12 +519,20 @@ test('los planes son legibles solo por su titular y administrables únicamente p
     status: 'active'
   }));
   await assertSucceeds(updateDoc(doc(admin, 'accountPlans', 'cliente-a'), {
-    plan: 'profesional',
+    plan: 'gratuito',
+    durationDays: 60,
+    startsAt: new Date(),
+    expiresAt: new Date(Date.now() + 60 * 86400000),
+    assignedBy: 'admin-planes',
     updatedAt: new Date()
   }));
   await assertSucceeds(setDoc(doc(admin, 'accountPlans', 'cliente-b'), {
-    plan: 'inicial',
+    plan: 'gratuito',
     status: 'active',
+    durationDays: 30,
+    startsAt: new Date(),
+    expiresAt: new Date(Date.now() + 30 * 86400000),
+    assignedBy: 'admin-planes',
     updatedAt: new Date()
   }));
 });
@@ -539,6 +551,12 @@ test('el acceso al tenant exige simultáneamente identidad propia, correo verifi
     await setDoc(doc(db, 'users', 'cliente-suspendido'), {
       uid: 'cliente-suspendido', displayName: 'Suspendido', username: 'suspendido',
       email: 'suspendido@example.test', status: 'suspended', createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, 'accountPlans', 'cliente-aprobado'), {
+      plan: 'gratuito', status: 'active', durationDays: 30,
+      startsAt: new Date(Date.now() - 86400000),
+      expiresAt: new Date(Date.now() + 30 * 86400000),
+      assignedBy: 'admin-activo', updatedAt: new Date()
     });
     await setDoc(doc(db, 'roles', 'admin-activo'), { role: 'admin', active: true });
     await setDoc(doc(db, 'roles', 'admin-inactivo'), { role: 'admin', active: false });
