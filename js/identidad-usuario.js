@@ -59,6 +59,7 @@ function updateActuanteLabel(profile) {
   if (!target) return;
   const parts = [profile?.rank, profile?.displayName, profile?.license ? '(LP ' + profile.license + ')' : ''].filter(Boolean);
   target.textContent = 'Perito actuante: ' + (parts.join(' ') || 'cuenta activa');
+  if (typeof cargarPlantillasGenericas === 'function') cargarPlantillasGenericas();
 }
 function readForm() {
   const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
@@ -150,8 +151,8 @@ async function handleUser(user) {
     }
     activeProfile = saved;
     cacheProfile(user.uid, saved);
-    updateActuanteLabel(saved);
     window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
+    updateActuanteLabel(saved);
     formPanel.hidden = false;
     setFormValues(saved);
 
@@ -205,8 +206,8 @@ form.addEventListener('submit', async event => {
     }, { merge: true });
     activeProfile = profile;
     cacheProfile(activeUid, profile);
-    updateActuanteLabel(profile);
     window.AutoPeritIAIdentity = { uid: activeUid, role: activeRole, getProfile: () => activeProfile };
+    updateActuanteLabel(profile);
     if (activeRole === 'admin') {
       showGate(false);
       if (editProfileButton) editProfileButton.hidden = false;
