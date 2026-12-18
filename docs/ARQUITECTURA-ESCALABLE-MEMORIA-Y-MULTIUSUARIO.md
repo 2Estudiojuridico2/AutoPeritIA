@@ -69,7 +69,7 @@ El Worker gratuito tiene un límite publicado de 100.000 solicitudes por día y 
 2. Evitar volver a calcular huellas de documentos ya confirmados cuando no cambió su metadata local.
 3. Mantener miniaturas locales y descargar originales solo al exportar o inspeccionar.
 4. Usar Web Worker para hash y preparación de imágenes cuando la compatibilidad del navegador lo permita.
-5. Mostrar mediciones de bytes, duración, errores y memoria disponible, sin depender de una API de memoria no estándar.
+5. Mostrar mediciones de bytes, duración, errores y heap cuando el navegador exponga `performance.memory`; la aplicación no depende de esa API para funcionar.
 6. Incorporar límites administrativos de almacenamiento por cuenta y alertas de consumo.
 7. Añadir cifrado local de expedientes y política de cierre de sesión para dispositivos compartidos.
 
