@@ -161,7 +161,7 @@ function obtenerFirmaPericia(registro) {
   if (typeof registro?._firmaPericiaCompleta === 'string') return registro._firmaPericiaCompleta;
   const campos = [
     'numInforme', 'sumario', 'comisaria', 'fiscalia', 'caratula', 'horaArribo',
-    'fechaInformeInput', 'usarFechaSistema', 'consigna', 'lugarHecho',
+    'fechaInformeInput', 'usarFechaSistema', 'perfilActuante', 'membreteInforme', 'firmaInforme', 'consigna', 'lugarHecho',
     'ocularCalzada', 'ocularLuz', 'ocularEscena', 'ocularDetalle',
     'notasExtra', 'textoFinal', 'croquisCondicion', 'croquisCooperacion',
     'croquisActuante', 'croquisOrientacion', 'croquisPapel'
