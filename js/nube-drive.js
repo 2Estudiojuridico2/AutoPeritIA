@@ -1326,15 +1326,20 @@
           throw new Error('No se puede recuperar el original local de la pericia ' + registro.id + ' para publicarlo en Drive.');
         }
         registro = await window.AutoPeritIAAdjuntosLocales.hidratarRegistroDesdeAdjuntos(
-          db, registro, { incluirOriginales: true }
+          db, registro
         );
       }
 
       const datos = { ...registro };
       delete datos._integridad;
+      if (Number(referencia?.versionHuella || 1) < 2) delete datos._firmaPericiaCompleta;
       datos.identidadRegistro = datos.identidadRegistro ||
         (typeof obtenerIdentidadLegadaPericia === 'function' ? obtenerIdentidadLegadaPericia(datos) : '') || '';
-      const huellaCompleta = await calcularHuellaSHA256(JSON.stringify(datos));
+      await asegurarHuellasOriginalesRegistro(datos);
+      const firmaCompleta = typeof obtenerFirmaPericia === 'function'
+        ? obtenerFirmaPericia(datos)
+        : JSON.stringify(datos);
+      const huellaCompleta = await calcularHuellaSHA256(firmaCompleta);
       if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + datos.id + '.');
 
       const coincidencias = archivosDatos.filter(archivo =>
@@ -1377,6 +1382,7 @@
       delete compacto.fondoPlanoDataUrl;
       compacto.referenciaDocumental = {
         version: 1,
+        versionHuella: 2,
         archivoDatosId: documento.id,
         huellaCompleta
       };
