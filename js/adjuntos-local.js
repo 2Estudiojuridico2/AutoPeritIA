@@ -393,6 +393,29 @@
     return salida;
   }
 
+  async function estimarTamanoAdjuntos(db) {
+    if (!db) throw new Error('La base local no está disponible para estimar el respaldo.');
+    return new Promise((resolve, reject) => {
+      let bytes = 0;
+      let cantidad = 0;
+      const tx = db.transaction([STORE], 'readonly');
+      const request = tx.objectStore(STORE).openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const valor = cursor.value || {};
+        const tamano = Number(valor.tamano || valor.blob?.size || 0);
+        if (Number.isFinite(tamano) && tamano > 0) bytes += tamano;
+        cantidad += 1;
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error || new Error('No se pudo estimar el tamaño de los adjuntos.'));
+      tx.oncomplete = () => resolve({ bytes, cantidad });
+      tx.onerror = () => reject(tx.error || new Error('Falló la estimación de adjuntos.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló la estimación de adjuntos.'));
+    });
+  }
+
   async function obtenerAdjuntoPorClave(db, clave) {
     if (!db || !clave) throw new Error('No se indicó una referencia de adjunto válida.');
     const adjunto = await new Promise((resolve, reject) => {
