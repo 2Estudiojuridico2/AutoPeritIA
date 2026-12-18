@@ -118,7 +118,7 @@ test('el portal de usuarios está enlazado desde el centro de trabajo y permite 
   assert.match(html, /window\.location\.href='\.\/clientes\.html'/);
   assert.match(portal, /class="brand-home" href="\.\/index\.html"/);
   assert.match(portal, /Crear una cuenta/);
-  assert.match(portal, /Correo electrónico o nombre de usuario/);
+  assert.match(portal, /Correo electrónico<\/label><input id="loginEmail" type="email"/);
   assert.match(portal, /Administración de cuentas/);
   assert.match(fs.readFileSync('js/firebase-config.js', 'utf8'), /COMPLETAR_API_KEY/);
   assert.match(portal, /\.brand-home/);
@@ -1264,29 +1264,15 @@ test('la capa binaria rechaza formatos no admitidos y exige referencias e integr
 });
 
 
-test('el acceso por nombre de usuario usa un backend verificado y no expone el correo', () => {
+test('el acceso gratuito utiliza correo verificado y conserva el nombre de usuario único', () => {
   const portal = fs.readFileSync('clientes.html', 'utf8');
-  const backend = fs.readFileSync('functions/index.js', 'utf8');
-  const firebase = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
-  const functionsPackage = JSON.parse(fs.readFileSync('functions/package.json', 'utf8'));
-
-  assert.match(portal, /initializeAppCheck/);
-  assert.match(portal, /ReCaptchaV3Provider/);
-  assert.match(portal, /httpsCallable\(getFunctions\(app\), 'loginWithUsername'\)/);
-  assert.match(portal, /signInWithCustomToken\(auth,resultado\.data\.customToken\)/);
+  const rules = fs.readFileSync('firebase/firestore.rules', 'utf8');
+  assert.match(portal, /id="loginEmail" type="email"/);
+  assert.match(portal, /signInWithEmailAndPassword\(auth,email,password\)/);
+  assert.match(portal, /username/);
+  assert.doesNotMatch(portal, /signInWithCustomToken|usernameLoginCall|firebase-functions\.js/);
+  assert.match(rules, /match \/usernames\//);
   assert.match(portal, /Para recuperar la contraseña ingresá el correo electrónico registrado/);
-  assert.match(backend, /enforceAppCheck:\s*true/);
-  assert.match(backend, /accounts:signInWithPassword/);
-  assert.match(backend, /accounts:lookup/);
-  assert.match(backend, /authenticatedUser\?\.emailVerified !== true/);
-  assert.match(backend, /profile\.status !== 'approved'/);
-  assert.match(backend, /createCustomToken\(uid\)/);
-  assert.match(backend, /No se pudo validar el acceso o la cuenta no está habilitada/);
-  assert.doesNotMatch(backend, /return\s*\{\s*email\s*[,}]/);
-  assert.equal(firebase.functions.source, 'functions');
-  assert.equal(functionsPackage.engines.node, '22');
-  assert.ok(functionsPackage.dependencies['firebase-admin']);
-  assert.ok(functionsPackage.dependencies['firebase-functions']);
 });
 
 
