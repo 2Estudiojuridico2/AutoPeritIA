@@ -389,7 +389,8 @@
     }
     const registrosCompletos = await window.AutoPeritIAAdjuntosLocales.hidratarRegistrosDesdeAdjuntos(
       db,
-      instantanea.informes || []
+      instantanea.informes || [],
+      { incluirOriginales: true }
     );
     return {
       registros: registrosCompletos,
