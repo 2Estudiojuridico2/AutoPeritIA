@@ -545,6 +545,13 @@
             assignFreeAccess(item.id, Number(duration.value), grant);
           }
         });
+        const planInfo = document.createElement('span');
+        planInfo.className = 'hint';
+        planInfo.textContent = 'Vigencia no consultada.';
+        const inspectPlan = document.createElement('button');
+        inspectPlan.textContent = 'Ver vigencia';
+        inspectPlan.className = 'secondary';
+        inspectPlan.addEventListener('click', () => loadAdminPlanSummary(item.id, planInfo, inspectPlan));
         const revoke = document.createElement('button');
         revoke.textContent = 'Revocar acceso';
         revoke.className = 'danger';
@@ -553,7 +560,7 @@
             revokeFreeAccess(item.id, revoke);
           }
         });
-        accessControls.append(duration, grant, revoke);
+        accessControls.append(duration, grant, inspectPlan, revoke, planInfo);
         [['approved','Aprobar',''],['suspended','Suspender','danger'],['rejected','Rechazar','danger'],['pending','Pendiente','secondary']].forEach(([status,label,style]) => {
           const button = document.createElement('button'); button.textContent = label; if(style) button.className = style;
           button.disabled = (data.status || 'pending') === status;
@@ -671,6 +678,33 @@
       return [item.id,data.action,data.targetUid,data.actorUid,data.previousStatus,data.newStatus,date];
     });
     downloadCsv('autoperitia-bitacora-administrativa.csv',['Evento','Acción','UID cuenta','UID administrador','Estado anterior','Estado nuevo','Fecha UTC'],rows);
+  }
+
+  async function loadAdminPlanSummary(uid,target,button) {
+    if (!adminActive || !currentUser) return;
+    const stateVersion = authStateVersion;
+    const adminUid = currentUser.uid;
+    if (button) button.disabled = true;
+    try {
+      const snapshot = await getDoc(doc(db,'accountPlans',uid));
+      if (stateVersion !== authStateVersion || !adminActive || currentUser?.uid !== adminUid) return;
+      if (!snapshot.exists()) {
+        target.textContent = 'Sin período gratuito asignado.';
+        return;
+      }
+      const plan = snapshot.data();
+      const expiresAt = plan.expiresAt?.toDate ? plan.expiresAt.toDate() : null;
+      const remaining = expiresAt ? Math.ceil((expiresAt.getTime() - Date.now()) / 86400000) : null;
+      target.textContent = 'Acceso: ' + (plan.status || 'sin estado') +
+        (expiresAt ? ' · Vence ' + expiresAt.toLocaleString('es-AR') +
+          (remaining > 0 ? ' · Restan ' + remaining + ' días' : ' · Vencido') : ' · Sin vencimiento válido');
+    } catch (error) {
+      if (stateVersion === authStateVersion && adminActive && currentUser?.uid === adminUid) {
+        target.textContent = 'No se pudo consultar la vigencia.';
+      }
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   async function assignFreeAccess(uid,days,button) {
