@@ -4,7 +4,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
 import { firebaseConfig } from './firebase-config.js?v=20261218-firebase-config-v1';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
 const gate = document.getElementById('identityGate');
 const workspace = document.querySelector('.container');
@@ -20,6 +20,9 @@ let firestore = null;
 let activeUid = null;
 let activeProfile = null;
 let activeRole = null;
+let activePlan = null;
+let unsubscribeAccess = [];
+let expiryTimer = null;
 
 const $ = id => document.getElementById(id);
 const DEFAULT_ADMIN_PROFILE = {
@@ -71,9 +74,80 @@ function getCachedProfile(uid) {
 function cacheProfile(uid, profile) {
   try { localStorage.setItem('autoperitia_profesional_' + uid, JSON.stringify(profile)); } catch (_) {}
 }
+function getCachedPlan(uid) {
+  try { return JSON.parse(localStorage.getItem('autoperitia_plan_' + uid) || 'null'); }
+  catch (_) { return null; }
+}
+function cachePlan(uid, plan) {
+  try { localStorage.setItem('autoperitia_plan_' + uid, JSON.stringify(plan)); } catch (_) {}
+}
+function fechaMillis(value) {
+  if (value?.toMillis) return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  const parsed = value == null ? NaN : new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+function normalizarPlan(plan) {
+  if (!plan) return null;
+  return {
+    plan: String(plan.plan || 'gratuito'),
+    status: String(plan.status || ''),
+    startsAtMs: fechaMillis(plan.startsAt ?? plan.startsAtMs),
+    expiresAtMs: fechaMillis(plan.expiresAt ?? plan.expiresAtMs)
+  };
+}
+function planVigente(plan) {
+  const normalized = normalizarPlan(plan);
+  return Boolean(normalized && normalized.status === 'active' &&
+    Number.isFinite(normalized.expiresAtMs) && normalized.expiresAtMs > Date.now() &&
+    (!Number.isFinite(normalized.startsAtMs) || normalized.startsAtMs <= Date.now()));
+}
+function limpiarControlDeAcceso() {
+  unsubscribeAccess.forEach(unsubscribe => { try { unsubscribe(); } catch (_) {} });
+  unsubscribeAccess = [];
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+}
+function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
+  activeUid = user.uid;
+  activeRole = isAdmin ? 'admin' : 'client';
+  activeProfile = profile;
+  window.AutoPeritIALocalStorage?.setIdentity(user.uid, activeRole);
+  window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
+  updateActuanteLabel(profile);
+  formPanel.hidden = true;
+  showGate(false);
+  if (editProfileButton) editProfileButton.hidden = false;
+  if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
+  setStatus(aviso || (isAdmin
+    ? 'Cuenta administradora verificada. Configuración profesional aplicada.'
+    : 'Acceso gratuito vigente. Espacio de trabajo individual habilitado.'), aviso ? 'warn' : 'good');
+  window.dispatchEvent(new CustomEvent('autoperitia:identity-ready', {
+    detail: { uid: user.uid, role: activeRole, expiresAt: activePlan?.expiresAtMs || null }
+  }));
+  if (!isAdmin && activePlan?.expiresAtMs) {
+    const remaining = activePlan.expiresAtMs - Date.now();
+    expiryTimer = setTimeout(() => stopForAccount('El período gratuito de acceso finalizó. Contactá al administrador para solicitar una renovación.'), Math.max(0, remaining));
+    unsubscribeAccess.push(onSnapshot(doc(firestore, 'users', user.uid), snapshot => {
+      if (activeUid === user.uid && (!snapshot.exists() || snapshot.data().status !== 'approved')) {
+        stopForAccount('El administrador suspendió o revocó la autorización de esta cuenta.', 'warn');
+      }
+    }));
+    unsubscribeAccess.push(onSnapshot(doc(firestore, 'accountPlans', user.uid), snapshot => {
+      if (activeUid === user.uid && (!snapshot.exists() || !planVigente(snapshot.data()))) {
+        stopForAccount('El acceso gratuito fue vencido o revocado por el administrador.', 'warn');
+      }
+    }));
+  }
+}
 function stopForAccount(message, type='warn') {
+  limpiarControlDeAcceso();
+  window.dispatchEvent(new CustomEvent('autoperitia:identity-logout'));
+  window.AutoPeritIALocalStorage?.setIdentity(null, null);
   activeUid = null;
   activeProfile = null;
+  activeRole = null;
+  activePlan = null;
   window.AutoPeritIAIdentity = null;
   showGate(true);
   formPanel.hidden = true;
@@ -117,22 +191,30 @@ async function handleUser(user) {
       return;
     }
 
+    activePlan = null;
+    if (!isAdmin) {
+      try {
+        const planSnap = await getDoc(doc(firestore, 'accountPlans', user.uid));
+        activePlan = planSnap.exists() ? normalizarPlan(planSnap.data()) : null;
+        if (activePlan) cachePlan(user.uid, activePlan);
+      } catch (_) {
+        activePlan = getCachedPlan(user.uid);
+      }
+      if (!planVigente(activePlan)) {
+        stopForAccount(activePlan?.status === 'revoked' || activePlan?.status === 'suspended'
+          ? 'El acceso fue revocado o suspendido por el administrador.'
+          : 'La cuenta está aprobada, pero no tiene un período gratuito vigente. Solicitá al administrador que autorice los días de acceso.', 'warn');
+        return;
+      }
+    }
+
     const settingsRef = doc(firestore, 'tenants', user.uid, 'settings', 'professionalProfile');
     let settingsSnap;
     try { settingsSnap = await getDoc(settingsRef); }
     catch (error) {
       const cached = getCachedProfile(user.uid);
-      if (!cached || !isAdmin) throw error;
-      activeProfile = cached;
-      window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
-      updateActuanteLabel(cached);
-      formPanel.hidden = false;
-      setFormValues(cached);
-      if (isAdmin) {
-        showGate(false);
-        if (editProfileButton) editProfileButton.hidden = false;
-        setStatus('Sin conexión: se recuperó tu configuración profesional local. El trabajo permanece en el dispositivo.', 'warn');
-      }
+      if (!cached || (!isAdmin && !planVigente(activePlan))) throw error;
+      activarEspacioProfesional(user, cached, isAdmin, 'Sin conexión: se recuperó la configuración profesional local. Los cambios se sincronizarán cuando vuelva la conexión.');
       return;
     }
     const saved = settingsSnap.exists() ? settingsSnap.data() : null;
@@ -145,21 +227,9 @@ async function handleUser(user) {
       setStatus('Antes de comenzar, configurá tus datos profesionales y el texto de firma. Se aplicará el mismo diseño de informe de AutoPeritIA.', 'info');
       return;
     }
-    activeProfile = saved;
     cacheProfile(user.uid, saved);
-    window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
-    updateActuanteLabel(saved);
-    formPanel.hidden = false;
     setFormValues(saved);
-
-    if (!isAdmin) {
-      stopForAccount('Tu perfil profesional está configurado y tu cuenta aprobada. El espacio de trabajo individual se habilitará cuando finalice la separación técnica de bases por usuario. Tus datos no se expondrán a otros usuarios.', 'warn');
-      return;
-    }
-    showGate(false);
-    if (editProfileButton) editProfileButton.hidden = false;
-    if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
-    setStatus('Cuenta administradora verificada. Configuración profesional aplicada.', 'good');
+    activarEspacioProfesional(user, saved, isAdmin);
   } catch (error) {
     stopForAccount('No se pudo verificar la cuenta o recuperar su configuración. Revisá la conexión y las reglas de seguridad de Firebase.', 'bad');
   }
@@ -205,14 +275,7 @@ form.addEventListener('submit', async event => {
     cacheProfile(activeUid, profile);
     window.AutoPeritIAIdentity = { uid: activeUid, role: activeRole, getProfile: () => activeProfile };
     updateActuanteLabel(profile);
-    if (activeRole === 'admin') {
-      showGate(false);
-      if (editProfileButton) editProfileButton.hidden = false;
-      if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
-      setStatus('Configuración guardada. Tu identidad profesional se aplicará a los informes sin alterar su diseño.', 'good');
-    } else {
-      stopForAccount('Configuración guardada. Tu espacio individual se habilitará cuando esté terminada la separación de datos por usuario.', 'good');
-    }
+    activarEspacioProfesional(auth.currentUser, profile, activeRole === 'admin', 'Configuración profesional guardada. Se aplicará a las próximas pericias.');
   } catch (error) {
     setStatus('No se pudo guardar la configuración en tu cuenta. Verificá la conexión y los permisos de Firestore.', 'bad');
   } finally {
@@ -242,7 +305,7 @@ if (logoutWorkspaceButton) {
 
 if (editProfileButton) {
   editProfileButton.addEventListener('click', () => {
-    if (!activeProfile || activeRole !== 'admin') return;
+    if (!activeProfile || !['admin', 'client'].includes(activeRole)) return;
     setFormValues(activeProfile);
     formPanel.hidden = false;
     showGate(true);
