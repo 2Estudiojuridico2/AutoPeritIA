@@ -496,7 +496,7 @@
 
     let textoLegado = null;
     try {
-      textoLegado = localStorage.getItem(CLAVE_ELIMINACIONES);
+      textoLegado = almacenamientoLocalDrive().getItem(CLAVE_ELIMINACIONES);
     } catch (_) {
       throw new Error('No se pudo consultar el registro histórico de eliminaciones. Se canceló el respaldo para evitar una copia incompleta.');
     }
@@ -520,12 +520,12 @@
   }
 
   function obtenerIdDispositivo() {
-    let id = localStorage.getItem(CLAVE_DISPOSITIVO);
+    let id = almacenamientoLocalDrive().getItem(CLAVE_DISPOSITIVO);
     if (!id) {
       id = window.crypto?.randomUUID
         ? window.crypto.randomUUID()
         : 'dispositivo-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem(CLAVE_DISPOSITIVO, id);
+      almacenamientoLocalDrive().setItem(CLAVE_DISPOSITIVO, id);
     }
     return id;
   }
@@ -581,7 +581,7 @@
     const persistidas = await obtenerEliminacionesPersistidas();
     let texto = null;
     try {
-      texto = localStorage.getItem(CLAVE_ELIMINACIONES);
+      texto = almacenamientoLocalDrive().getItem(CLAVE_ELIMINACIONES);
     } catch (error) {
       throw new Error('No se pudo consultar el registro histórico de eliminaciones del navegador. Se detuvo la sincronización para evitar resucitar pericias.');
     }
@@ -618,7 +618,7 @@
   }
 
   function hayBorradosLegadosPendientes() {
-    try { return localStorage.getItem(CLAVE_DETECTAR_BORRADOS) === '1'; }
+    try { return almacenamientoLocalDrive().getItem(CLAVE_DETECTAR_BORRADOS) === '1'; }
     catch (_) { return false; }
   }
 
@@ -2253,7 +2253,7 @@
       <small style="display:block;color:var(--muted);margin-top:8px;">La conexión requiere Google Drive API y un ID OAuth de tipo «Aplicación web». El ID de cliente no es una contraseña; el permiso se solicita mediante la ventana oficial de Google. La autorización se mantiene en memoria durante la sesión y debe renovarse cuando caduque.</small>
     `;
     panelAnterior.insertAdjacentElement('afterend', panel);
-    document.getElementById('driveClientIdPeritIA').value = localStorage.getItem(CLAVE_CLIENTE) || '';
+    document.getElementById('driveClientIdPeritIA').value = almacenamientoLocalDrive().getItem(CLAVE_CLIENTE) || '';
     const selectorModo = document.getElementById('modoSincronizacionDrivePeritIA');
     selectorModo.value = obtenerModoSincronizacion();
     selectorModo.addEventListener('change', () => configurarModoSincronizacion(selectorModo.value));
@@ -2336,7 +2336,7 @@
     if (evento.detail?.origen === 'eliminacion') {
       // El tombstone ya quedó confirmado en la misma transacción IndexedDB que el borrado.
       // Este indicador solo conserva compatibilidad con eliminaciones históricas.
-      try { localStorage.setItem(CLAVE_DETECTAR_BORRADOS, '1'); }
+      try { almacenamientoLocalDrive().setItem(CLAVE_DETECTAR_BORRADOS, '1'); }
       catch (_) {
         mostrarEstado('La eliminación quedó protegida en la base local, pero no se pudo guardar el indicador histórico de sincronización.', true);
       }
