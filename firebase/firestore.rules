@@ -45,10 +45,24 @@ service cloud.firestore {
         && get(userPath(uid)).data.status == 'approved';
     }
 
+    function accountPlanPath(uid) {
+      return /databases/$(database)/documents/accountPlans/$(uid);
+    }
+
+    function accountPlanActive(uid) {
+      return exists(accountPlanPath(uid))
+        && get(accountPlanPath(uid)).data.status == 'active'
+        && get(accountPlanPath(uid)).data.expiresAt is timestamp
+        && get(accountPlanPath(uid)).data.expiresAt > request.time
+        && (!get(accountPlanPath(uid)).data.keys().hasAny(['startsAt'])
+          || get(accountPlanPath(uid)).data.startsAt <= request.time);
+    }
+
     function canUseAccount(uid) {
       return isAdmin() || (owns(uid)
         && request.auth.token.email_verified == true
-        && accountApproved(uid));
+        && accountApproved(uid)
+        && accountPlanActive(uid));
     }
 
     function validOptionalIdentifier(data) {
@@ -229,10 +243,31 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
-    // Plans and quotas are administrator-controlled, never client-editable.
+    // Plans and free-access periods are controlled only by the administrator.
+    // Expiration is checked server-side on every protected tenant operation.
     match /accountPlans/{uid} {
       allow read: if owns(uid) || isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'plan', 'status', 'durationDays', 'startsAt', 'expiresAt',
+          'assignedBy', 'updatedAt', 'revokedAt', 'revokedBy'
+        ])
+        && request.resource.data.plan == 'gratuito'
+        && request.resource.data.status in ['active', 'revoked', 'suspended']
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.assignedBy is string;
+      allow delete: if isAdmin();
+    }
+
+    match /accountPlanAudit/{uid}/events/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.targetUid == uid
+        && request.resource.data.action in ['access_granted', 'access_revoked']
+        && request.resource.data.createdAt is timestamp;
+      allow update, delete: if false;
     }
 
     // Default deny: no collection is public by omission.
