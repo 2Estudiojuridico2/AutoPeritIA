@@ -90,7 +90,8 @@ test('la hidratación normal no convierte originales a DataURL y Drive procesa c
   const database = fs.readFileSync('js/db.js', 'utf8');
   const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
   assert.match(attachments, /opciones\.incluirOriginales === true/);
-  assert.match(attachments, /refs\['foto-original'\] && incluirOriginales/);
+  assert.match(attachments, /if \(refs\['foto-original'\]\)/);
+  assert.match(attachments, /foto\.sha256Original = String\(adjuntoOriginal\.sha256 \|\| ''\)/);
   assert.match(attachments, /for \(let inicio = 0; inicio < registros\.length; inicio \+= 1\)/);
   assert.match(database, /hidratarRegistroDesdeAdjuntos\(db, registroLeido, \{ incluirOriginales: true \}\)/);
   assert.match(drive, /hidratarRegistroDesdeAdjuntos\(\s*db, registro\s*\)/);
@@ -876,8 +877,8 @@ test('la hidratación documental verifica originales Blob y conserva compatibili
     'Los respaldos nuevos deben conservar originales como Blob y su SHA, sin convertirlos a DataURL.');
   assert.ok(hidratacion.includes("foto.dataUrlOriginal = await aDataUrl(blob)"),
     'Los respaldos históricos deben seguir recuperándose con el formato anterior.');
-  assert.ok(hidratacion.includes("registro.croquisFijadoDataUrl = dataUrl") &&
-    hidratacion.includes("registro.fondoPlanoDataUrl = dataUrl"),
+  assert.ok(hidratacion.includes("registro.croquisFijadoDataUrl = await aDataUrl(blob)") &&
+    hidratacion.includes("registro.fondoPlanoDataUrl = await aDataUrl(blob)"),
     'El croquis fijado y el fondo del plano deben recuperarse desde sus anexos.');
   assert.ok(hidratacion.includes('delete registro.referenciaAdjuntos') &&
     hidratacion.includes('huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()'),
@@ -1234,7 +1235,7 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /value="automatic"/);
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
-  assert.match(html, /nube-drive\.js\?v=20261218-drive-oauth-por-usuario-v6/);
+  assert.match(html, /nube-drive\.js\?v=20261218-huella-v2-blob-drive-v12/);
 });
 
 
@@ -1321,7 +1322,8 @@ test('la hidratación por lotes recupera adjuntos antes de abrir, exportar o tra
   assert.match(capa, /db\.transaction\(\[STORE\], 'readonly'\)/);
   assert.match(capa, /async function hidratarRegistrosDesdeAdjuntos\(db, registros, opciones = \{\}\)/);
   assert.match(capa, /inicio \+= 1/);
-  assert.match(capa, /refs\['foto-original'\] && incluirOriginales/);
+  assert.match(capa, /if \(refs\['foto-original'\]\)/);
+  assert.match(capa, /foto\.sha256Original = String\(adjuntoOriginal\.sha256 \|\| ''\)/);
   assert.match(capa, /hidratarRegistrosDesdeAdjuntos,/);
   assert.match(db, /req\.onsuccess = async \(\) => \{\s*let r;\s*try \{\s*r = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos/);
   assert.match(db, /registro = await window\.AutoPeritIAAdjuntosLocales\.hidratarRegistroDesdeAdjuntos\(db, registroLeido, \{ incluirOriginales: true \}\)/);
