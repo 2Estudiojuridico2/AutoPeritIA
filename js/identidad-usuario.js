@@ -25,6 +25,7 @@ let activePlan = null;
 let unsubscribeAccess = [];
 let expiryTimer = null;
 let avisoEspacioPendiente = '';
+let huboSesionEnPagina = false;
 
 const $ = id => document.getElementById(id);
 const DEFAULT_ADMIN_PROFILE = {
@@ -207,6 +208,18 @@ async function handleUser(user) {
     stopForAccount('Ingresá con tu cuenta AutoPeritIA para acceder a tu espacio profesional.');
     return;
   }
+  if (activeUid && activeUid !== user.uid) {
+    stopForAccount('La sesión cambió de usuario. Se recargará la aplicación para separar los datos en memoria.');
+    location.reload();
+    return;
+  }
+  if (huboSesionEnPagina && !activeUid) {
+    // Después de cerrar sesión, vencer o revocar una cuenta, no reutilizar
+    // objetos que pudieran seguir en memoria al ingresar otra cuenta.
+    location.reload();
+    return;
+  }
+  huboSesionEnPagina = true;
   activeUid = user.uid;
   showGate(true);
   loginLink.hidden = true;
