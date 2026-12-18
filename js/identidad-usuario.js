@@ -129,6 +129,17 @@ function limpiarControlDeAcceso() {
   if (expiryTimer) clearTimeout(expiryTimer);
   expiryTimer = null;
 }
+function programarVencimiento(uid, expiresAtMs) {
+  if (activeUid !== uid) return;
+  const restante = expiresAtMs - Date.now();
+  if (restante <= 0) {
+    stopForAccount('El período gratuito de acceso finalizó. Contactá al administrador para solicitar una renovación.');
+    return;
+  }
+  // Reprogramar en intervalos de hasta 24 horas evita desbordes de setTimeout
+  // cuando el administrador concede licencias de varios meses.
+  expiryTimer = setTimeout(() => programarVencimiento(uid, expiresAtMs), Math.min(restante, 86400000));
+}
 function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
   activeUid = user.uid;
   activeRole = isAdmin ? 'admin' : 'client';
@@ -146,8 +157,7 @@ function activarEspacioProfesional(user, profile, isAdmin, aviso = '') {
     detail: { uid: user.uid, role: activeRole, expiresAt: activePlan?.expiresAtMs || null }
   }));
   if (!isAdmin && activePlan?.expiresAtMs) {
-    const remaining = activePlan.expiresAtMs - Date.now();
-    expiryTimer = setTimeout(() => stopForAccount('El período gratuito de acceso finalizó. Contactá al administrador para solicitar una renovación.'), Math.max(0, remaining));
+    programarVencimiento(user.uid, activePlan.expiresAtMs);
     unsubscribeAccess.push(onSnapshot(doc(firestore, 'users', user.uid), snapshot => {
       if (activeUid === user.uid && (!snapshot.exists() || snapshot.data().status !== 'approved')) {
         try { localStorage.removeItem('autoperitia_cuenta_' + user.uid); localStorage.removeItem('autoperitia_plan_' + user.uid); } catch (_) {}
