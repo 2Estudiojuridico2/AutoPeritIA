@@ -357,7 +357,7 @@ function construirIdentificacionProfesionalActuante() {
   if (perfil.displayName) partes.push(perfil.displayName);
   if (perfil.professionalTitle) partes.push(perfil.professionalTitle);
   if (perfil.specialty) partes.push('con ' + perfil.specialty);
-  if (perfil.section) partes.push('numerario de ' + perfil.section);
+  if (perfil.section) partes.push('con desempeño en ' + perfil.section);
   if (perfil.division) partes.push('dependiente de ' + perfil.division);
   if (perfil.superintendence) partes.push(perfil.superintendence);
   if (perfil.agency) partes.push(perfil.agency);
@@ -371,6 +371,8 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const comisariaRaw = leer('comisaria').trim() || '[Completar]';
   const caratula = leer('caratula').trim() || '[Completar]';
   const fiscaliaRaw = leer('fiscalia').trim() || '[Completar]';
+  const perfilProfesional = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  const destinatarioHabitual = String(perfilProfesional?.addressee || 'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL').trim();
   // El encabezado administrativo no incorpora el sello aclaratorio;
   // ese bloque se agrega únicamente al pie del informe durante la exportación.
   const fechaModelo = String(fechaEscrito || '').replace(/^(\d{1,2}) de /, '$1 ');
@@ -412,7 +414,7 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
     '',
     'INFORME TECNICO Nº ' + numInforme + '.',
     '',
-    'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL.',
+    destinatarioHabitual + '.',
     '',
     'S…………./…………….D.',
     '',
