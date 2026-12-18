@@ -366,7 +366,10 @@ function cerrarBaseLocalPorCambioDeCuenta() {
 function abrirBaseLocalParaIdentidad(identidad) {
   if (!identidad || !identidad.uid || !['admin', 'client'].includes(identidad.role)) return;
   const uid = String(identidad.uid);
-  if (db && uidBaseLocalActiva === uid) return;
+  if (db && uidBaseLocalActiva === uid) {
+    window.dispatchEvent(new CustomEvent('autoperitia:database-ready', { detail: { uid, role: identidad.role } }));
+    return;
+  }
   if (solicitudAperturaBase && uidBaseLocalActiva === uid) return;
   if (db) cerrarBaseLocalPorCambioDeCuenta();
 
@@ -400,6 +403,7 @@ function abrirBaseLocalParaIdentidad(identidad) {
     if (texto) texto.textContent = 'Cerrá otras pestañas de AutoPeritIA para actualizar la base local';
     if (punto) punto.className = 'dot warn';
     console.warn('La apertura de IndexedDB está bloqueada por otra conexión de una versión anterior.');
+    window.dispatchEvent(new CustomEvent('autoperitia:database-error', { detail: { uid, message: 'Cerrá otras pestañas de AutoPeritIA para liberar la base local.' } }));
   };
   requestDB.onerror = () => {
     if (solicitudAperturaBase === requestDB) solicitudAperturaBase = null;
@@ -408,6 +412,7 @@ function abrirBaseLocalParaIdentidad(identidad) {
     if (texto) texto.textContent = 'No se pudo abrir la base de datos local';
     if (punto) punto.className = 'dot warn';
     console.error('No se pudo abrir IndexedDB:', requestDB.error);
+    window.dispatchEvent(new CustomEvent('autoperitia:database-error', { detail: { uid, message: 'No se pudo abrir la base de datos local de esta cuenta.' } }));
   };
   requestDB.onsuccess = event => {
     const conexion = event.target.result;
