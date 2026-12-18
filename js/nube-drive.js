@@ -794,9 +794,18 @@
         !validarEstructuraRegistroPericia(registro)) {
       throw new Error('El documento asociado a la pericia ' + registro.id + ' está incompleto o tiene una estructura inválida.');
     }
-    const contenidoHuella = versionHuella >= 2 && typeof obtenerFirmaPericia === 'function'
-      ? obtenerFirmaPericia(registro)
-      : JSON.stringify(registro);
+    let contenidoHuella;
+    if (versionHuella >= 2 && typeof obtenerFirmaPericia === 'function') {
+      const firmaDeclarada = String(registro._firmaPericiaCompleta || '');
+      delete registro._firmaPericiaCompleta;
+      contenidoHuella = obtenerFirmaPericia(registro);
+      if (firmaDeclarada && firmaDeclarada !== contenidoHuella) {
+        throw new Error('La firma fotográfica y los metadatos SHA-256 no coinciden en la pericia ' + registro.id + '.');
+      }
+      registro._firmaPericiaCompleta = contenidoHuella;
+    } else {
+      contenidoHuella = JSON.stringify(registro);
+    }
     const huella = await calcularHuellaSHA256(contenidoHuella);
     if (!huella || huella.toLowerCase() !== referencia.huellaCompleta.toLowerCase()) {
       throw new Error('Falló la verificación SHA-256 del documento asociado a la pericia ' + registro.id + '. No se incorporó.');
