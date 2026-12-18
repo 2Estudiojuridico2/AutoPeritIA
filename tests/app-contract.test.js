@@ -1237,7 +1237,7 @@ test('Google Drive ofrece sincronización manual por defecto y modos automático
   assert.match(drive, /value="automatic"/);
   assert.match(drive, /addEventListener\('click', sincronizarConDrive\)/,
     'La sincronización manual debe seguir disponible independientemente de la preferencia.');
-  assert.match(html, /nube-drive\.js\?v=20261218-huella-v2-blob-drive-v12/);
+  assert.match(html, /nube-drive\.js\?v=20261218-diagnostico-heap-v13/);
 });
 
 
