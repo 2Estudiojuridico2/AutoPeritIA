@@ -270,7 +270,7 @@
     target.textContent = 'Consultando plan de cuenta…';
     try {
       const snapshot = await getDoc(doc(db,'accountPlans',uid));
-      if (stateVersion !== authStateVersion || currentUser?.uid !== uid) return;
+      if (stateVersion !== authStateVersion || currentUser?.uid !== uid) return false;
       if (!snapshot.exists()) {
         target.textContent = 'Todavía no hay un período gratuito asignado. Solicitá autorización al administrador.';
         return false;
@@ -355,7 +355,7 @@
     $('accountSummary').textContent = (currentProfile.displayName || user.email) + ' · ' + user.email;
     const labels = {pending:'Pendiente de aprobación',approved:'Cuenta aprobada',suspended:'Cuenta suspendida',rejected:'Solicitud rechazada'};
     const status = currentProfile.status || 'pending';
-    $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. Ya podés completar tu configuración profesional; el espacio individual se habilitará al finalizar el aislamiento de datos.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
+    $('accountState').textContent = (labels[status] || status) + (status === 'approved' ? '. El acceso al espacio individual requiere además un período gratuito vigente asignado por el administrador.' : '. El acceso a los datos de trabajo permanece bloqueado hasta la aprobación.');
     $('accountState').className = 'status ' + (status === 'approved' ? 'good' : 'warn');
     const planVigente = await loadAccountPlan(user.uid,stateVersion);
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
@@ -724,7 +724,9 @@
       const eventId = crypto.randomUUID();
       const batch = writeBatch(db);
       batch.set(doc(db,'accountPlans',uid),{
-        plan:'gratuito', status:'revoked', revokedAt:serverTimestamp(),
+        plan:'gratuito', status:'revoked', durationDays:0,
+        startsAt:serverTimestamp(), expiresAt:Timestamp.fromDate(new Date()),
+        assignedBy:actorUid, revokedAt:serverTimestamp(),
         revokedBy:actorUid, updatedAt:serverTimestamp()
       },{merge:true});
       batch.set(doc(db,'accountPlanAudit',uid,'events',eventId),{
