@@ -248,7 +248,7 @@
   }
 
   async function subirBlobDriveReanudable(urlCarga, blob, tipoContenido, nombreArchivo) {
-    const accessToken = await obtenerToken();
+    let accessToken = await obtenerToken();
     const tamano = Number(blob?.size || 0);
     if (!tamano) throw new Error('El archivo ' + nombreArchivo + ' está vacío y no puede subirse.');
     const tamanoBloque = 5 * 1024 * 1024; // múltiplo de 256 KiB exigido por Drive
@@ -303,7 +303,7 @@
       if (respuesta.status === 308) {
         const rango = respuesta.headers.get('Range') || '';
         const coincidencia = rango.match(/bytes=0-(\d+)/i);
-        const siguiente = coincidencia ? Number(coincidencia[1]) + 1 : fin + 1;
+        const siguiente = coincidencia ? Number(coincidencia[1]) + 1 : 0;
         if (siguiente <= desplazamiento) {
           reintentos += 1;
           if (reintentos > 4) throw new Error('Google Drive no confirmó el avance de carga de ' + nombreArchivo + '.');
@@ -312,6 +312,13 @@
           desplazamiento = siguiente;
           reintentos = 0;
         }
+        continue;
+      }
+      if (respuesta.status === 401 && reintentos < 4) {
+        token = null;
+        tokenExpira = 0;
+        accessToken = await obtenerToken();
+        reintentos += 1;
         continue;
       }
       if (!respuesta.ok) {
