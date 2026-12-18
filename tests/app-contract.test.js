@@ -27,11 +27,11 @@ const declaredFunctions = new Set([
 test('todos los módulos locales cargados por index.html existen', () => {
   assert.ok(localModules.length > 0, 'No se encontraron módulos locales activos.');
   assert.ok(html.includes('./js/dispositivos.js?v=20261216-limite-transferencia-v1'));
-  assert.ok(html.includes('./js/nube-drive.js?v=20261217-drive-blob-atomic-v1'));
-  assert.ok(html.includes('./js/adjuntos-local.js?v=20261217-blob-storage-foundation-v3'));
-  assert.ok(html.includes('./js/db.js?v=20261218-snapshot-firma-pericia-v2'));
-  assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v3'));
-  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-identidad-perfil-v4'));
+  assert.ok(html.includes('./js/nube-drive.js?v=20261218-sync-pericia-por-pericia-v2'));
+  assert.ok(html.includes('./js/adjuntos-local.js?v=20261218-originales-lazy-v4'));
+  assert.ok(html.includes('./js/db.js?v=20261218-base-uid-memoria-v3'));
+  assert.ok(html.includes('./js/core.js?v=20261218-perfil-profesional-dinamico-v4'));
+  assert.ok(html.includes('./js/identidad-usuario.js?v=20261218-licencias-y-aislamiento-v6'));
   for (const file of localModules) {
     assert.ok(fs.existsSync(file), 'Falta el módulo activo: ' + file);
   }
@@ -57,6 +57,34 @@ test('el acceso multiusuario configura y conserva la identidad profesional por p
   assert.match(database, /perfilActuante: snapshotProfesional\?\.perfil/);
   assert.match(database, /firmaInforme: snapshotProfesional\?\.firma/);
   assert.match(database, /establecerSnapshotProfesionalPericia\(/);
+});
+
+test('cada usuario obtiene su propia base local y preferencias aisladas', () => {
+  const identity = fs.readFileSync('js/identidad-usuario.js', 'utf8');
+  const database = fs.readFileSync('js/db.js', 'utf8');
+  const storage = fs.readFileSync('js/usuario-storage.js', 'utf8');
+  const rules = fs.readFileSync('firebase/firestore.rules', 'utf8');
+  const portal = fs.readFileSync('clientes.html', 'utf8');
+  assert.match(database, /PericiasVialesCABA_DB_usuario_/);
+  assert.match(database, /autoperitia:identity-ready/);
+  assert.match(storage, /autoperitia:usuario:/);
+  assert.match(identity, /accountPlans/);
+  assert.match(identity, /onSnapshot/);
+  assert.match(rules, /expiresAt > request\.time/);
+  assert.match(portal, /Conceder acceso gratis/);
+  assert.match(portal, /Revocar acceso/);
+});
+
+test('la hidratación normal no convierte originales a DataURL y Drive procesa cada pericia por separado', () => {
+  const attachments = fs.readFileSync('js/adjuntos-local.js', 'utf8');
+  const database = fs.readFileSync('js/db.js', 'utf8');
+  const drive = fs.readFileSync('js/nube-drive.js', 'utf8');
+  assert.match(attachments, /opciones\.incluirOriginales === true/);
+  assert.match(attachments, /refs\['foto-original'\] && incluirOriginales/);
+  assert.match(attachments, /for \(let inicio = 0; inicio < registros\.length; inicio \+= 1\)/);
+  assert.match(database, /hidratarRegistroDesdeAdjuntos\(db, registroLeido, \{ incluirOriginales: true \}\)/);
+  assert.match(drive, /hidratarRegistroDesdeAdjuntos\(\s*db, registro, \{ incluirOriginales: true \}\s*\)/);
+  assert.match(drive, /const registrosLocales = registrosLocalesAlmacenados/);
 });
 
 test('el centro de trabajo presenta accesos funcionales y comunica el modo local primero', () => {
