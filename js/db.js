@@ -538,7 +538,7 @@ function guardarConfigSync() {
 }
 
 function actualizarEstadoSyncUI() {
-  const cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+  const cfg = JSON.parse(almacenamientoLocalPeritIA().getItem('pericias_caba_sync_cfg') || '{}');
   const dot = document.getElementById('syncDot');
   const txt = document.getElementById('syncTexto');
   if (cfg.url && cfg.sala) {
@@ -559,7 +559,7 @@ async function sincronizarAhora(silencioso = false) {
   try {
     let cfg = {};
     try {
-      cfg = JSON.parse(localStorage.getItem('pericias_caba_sync_cfg') || '{}');
+      cfg = JSON.parse(almacenamientoLocalPeritIA().getItem('pericias_caba_sync_cfg') || '{}');
     } catch (_) {
       throw new Error('La configuración de sincronización local está dañada. No se modificó ninguna base.');
     }
