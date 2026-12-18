@@ -92,7 +92,7 @@ test('el portal de usuarios está enlazado desde el centro de trabajo y permite 
   assert.match(portal, /Crear una cuenta/);
   assert.match(portal, /Correo electrónico o nombre de usuario/);
   assert.match(portal, /Administración de cuentas/);
-  assert.match(portal, /COMPLETAR_API_KEY/);
+  assert.match(fs.readFileSync('js/firebase-config.js', 'utf8'), /COMPLETAR_API_KEY/);
   assert.match(portal, /\.brand-home/);
 });
 
