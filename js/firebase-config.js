@@ -9,3 +9,7 @@ export const firebaseConfig = {
 
 // Clave pública de reCAPTCHA v3 registrada en Firebase App Check.
 export const recaptchaSiteKey = 'COMPLETAR_RECAPTCHA_SITE_KEY';
+
+// ID público de cliente OAuth de Google Drive. Se comparte como configuración de la aplicación;
+// cada profesional autoriza su propia cuenta de Google y mantiene su token separado en sesión.
+export const googleDriveClientId = 'COMPLETAR_GOOGLE_OAUTH_CLIENT_ID';
