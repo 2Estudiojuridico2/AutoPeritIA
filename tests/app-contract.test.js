@@ -93,7 +93,9 @@ test('la hidratación normal no convierte originales a DataURL y Drive procesa c
   assert.match(attachments, /refs\['foto-original'\] && incluirOriginales/);
   assert.match(attachments, /for \(let inicio = 0; inicio < registros\.length; inicio \+= 1\)/);
   assert.match(database, /hidratarRegistroDesdeAdjuntos\(db, registroLeido, \{ incluirOriginales: true \}\)/);
-  assert.match(drive, /hidratarRegistroDesdeAdjuntos\(\s*db, registro, \{ incluirOriginales: true \}\s*\)/);
+  assert.match(drive, /hidratarRegistroDesdeAdjuntos\(\s*db, registro\s*\)/);
+  assert.match(drive, /await asegurarHuellasOriginalesRegistro\(datos\)/);
+  assert.match(drive, /obtenerAdjuntoPorClave/);
   assert.match(drive, /const registrosLocales = registrosLocalesAlmacenados/);
 });
 
@@ -251,7 +253,8 @@ test('la sincronización prepara documentos una sola vez antes de publicar refer
   const compactos = source.slice(inicioCompactos, finCompactos);
   assert.ok(compactos.includes('await archivarPericiasEnDrive([datos], carpetaId, new Map([[String(datos.id), huellaCompleta]]))'),
     'Los documentos faltantes deben archivarse individualmente antes de crear referencias compactas.');
-  assert.match(compactos, /hidratarRegistroDesdeAdjuntos\([\s\S]*?incluirOriginales: true/);
+  assert.match(compactos, /hidratarRegistroDesdeAdjuntos\(\s*db, registro\s*\)/);
+  assert.match(compactos, /await asegurarHuellasOriginalesRegistro\(datos\)/);
 
   const finPublicacion = source.indexOf('function programarSincronizacionAutomatica(', finCompactos);
   const publicacion = source.slice(finCompactos, finPublicacion);
