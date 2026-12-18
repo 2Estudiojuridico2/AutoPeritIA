@@ -375,7 +375,7 @@ function construirIdentificacionProfesionalActuante() {
   }
   const partes = [];
   if (perfil.rank) partes.push(perfil.rank);
-  if (perfil.license) partes.push('Legajo / Identificador Nº ' + perfil.license);
+  if (perfil.license) partes.push((perfil.licenseLabel || 'Legajo Nº') + ' ' + perfil.license);
   if (perfil.displayName) partes.push(perfil.displayName);
   if (perfil.professionalTitle) partes.push(perfil.professionalTitle);
   if (perfil.specialty) partes.push('con ' + perfil.specialty);
