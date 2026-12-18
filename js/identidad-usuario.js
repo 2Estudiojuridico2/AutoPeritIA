@@ -20,6 +20,7 @@ const formPanel = document.getElementById('professionalSetup');
 const loginLink = document.getElementById('identityLoginLink');
 const logoutButton = document.getElementById('identityLogout');
 const editProfileButton = document.getElementById('editIdentityProfile');
+const logoutWorkspaceButton = document.getElementById('logoutWorkspace');
 let auth = null;
 let firestore = null;
 let activeUid = null;
@@ -163,6 +164,7 @@ async function handleUser(user) {
     }
     showGate(false);
     if (editProfileButton) editProfileButton.hidden = false;
+    if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
     setStatus('Cuenta administradora verificada. Configuración profesional aplicada.', 'good');
   } catch (error) {
     stopForAccount('No se pudo verificar la cuenta o recuperar su configuración. Revisá la conexión y las reglas de seguridad de Firebase.', 'bad');
@@ -212,6 +214,7 @@ form.addEventListener('submit', async event => {
     if (activeRole === 'admin') {
       showGate(false);
       if (editProfileButton) editProfileButton.hidden = false;
+      if (logoutWorkspaceButton) logoutWorkspaceButton.hidden = false;
       setStatus('Configuración guardada. Tu identidad profesional se aplicará a los informes sin alterar su diseño.', 'good');
     } else {
       stopForAccount('Configuración guardada. Tu espacio individual se habilitará cuando esté terminada la separación de datos por usuario.', 'good');
@@ -235,6 +238,13 @@ window.AutoPeritIAIdentity = {
   role: null,
   getProfile: () => activeProfile
 };
+
+if (logoutWorkspaceButton) {
+  logoutWorkspaceButton.addEventListener('click', async () => {
+    if (!auth?.currentUser) return;
+    try { await signOut(auth); } finally { location.href = './clientes.html'; }
+  });
+}
 
 if (editProfileButton) {
   editProfileButton.addEventListener('click', () => {
