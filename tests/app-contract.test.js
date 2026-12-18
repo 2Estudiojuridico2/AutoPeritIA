@@ -99,6 +99,10 @@ test('la hidratación normal no convierte originales a DataURL y Drive procesa c
   assert.match(drive, /await asegurarHuellasOriginalesRegistro\(datos\)/);
   assert.match(drive, /obtenerAdjuntoPorClave/);
   assert.match(drive, /const registrosLocales = registrosLocalesAlmacenados/);
+  assert.match(drive, /estimarTamanoAdjuntos\(db\)/);
+  assert.match(drive, /limiteRespaldoIntegral = 48 \* 1024 \* 1024/);
+  assert.match(drive, /Respaldo integral cancelado preventivamente/);
+  assert.match(attachments, /async function estimarTamanoAdjuntos\(db\)/);
 });
 
 test('el centro de trabajo presenta accesos funcionales y comunica el modo local primero', () => {
