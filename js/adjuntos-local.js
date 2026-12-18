@@ -14,7 +14,7 @@
     cacheAdjuntosMemoria.set(clave, { dataUrl, adjunto });
     // El caché solo evita recalcular hashes durante autoguardados recientes;
     // limita su tamaño para no retener indefinidamente originales fotográficos.
-    while (cacheAdjuntosMemoria.size > 50) {
+    while (cacheAdjuntosMemoria.size > 12) {
       cacheAdjuntosMemoria.delete(cacheAdjuntosMemoria.keys().next().value);
     }
   }
@@ -82,7 +82,7 @@
       actualizadoEn: Date.now(),
       blob
     };
-    cachearAdjunto(clave, dataUrl, adjunto);
+    if (rol === 'foto-preview' && blob.size <= 1024 * 1024) cachearAdjunto(clave, dataUrl, adjunto);
     return adjunto;
   }
 
@@ -106,10 +106,12 @@
         if (idsFoto.has(fotoId)) fotoId = fotoId + '-indice-' + indice;
         idsFoto.add(fotoId);
         const refsFoto = {};
+        const referenciasPrevias = foto.referenciasAdjuntos || {};
         for (const [campo, rol] of [['dataUrl', 'foto-preview'], ['dataUrlOriginal', 'foto-original']]) {
           const valor = foto[campo];
           if (valor == null || valor === '') {
             if (campo === 'dataUrl') throw new Error('La fotografía ' + (indice + 1) + ' no contiene su vista optimizada.');
+            if (rol === 'foto-original' && referenciasPrevias[rol]) refsFoto[rol] = referenciasPrevias[rol];
             continue;
           }
           const adjunto = await crearAdjunto(registro.id, rol, fotoId, valor);
@@ -201,7 +203,19 @@
           try { tx.abort(); } catch (_) {}
           return;
         }
-        (anteriores.result || []).forEach(adjunto => storeAdjuntos.delete(adjunto.clave));
+        const clavesNuevas = new Set(preparado.adjuntos.map(adjunto => adjunto.clave));
+        const clavesOriginalesConservadas = new Set(
+          (preparado.registro.fotos || [])
+            .map(foto => foto && foto.referenciasAdjuntos && foto.referenciasAdjuntos['foto-original'])
+            .filter(clave => clave && !clavesNuevas.has(clave))
+        );
+        const clavesAnteriores = new Set((anteriores.result || []).map(adjunto => adjunto.clave));
+        for (const clave of clavesOriginalesConservadas) {
+          if (!clavesAnteriores.has(clave)) throw new Error('No se pudo conservar el original de una fotografía: falta su adjunto binario local.');
+        }
+        (anteriores.result || []).forEach(adjunto => {
+          if (!clavesOriginalesConservadas.has(adjunto.clave)) storeAdjuntos.delete(adjunto.clave);
+        });
         preparado.adjuntos.forEach(adjunto => storeAdjuntos.put(adjunto));
         storeInformes.put(preparado.registro);
       } catch (error) {
@@ -264,10 +278,11 @@
     return resultado;
   }
 
-  async function hidratarRegistroConAdjuntos(registro, adjuntos) {
+  async function hidratarRegistroConAdjuntos(registro, adjuntos, opciones = {}) {
     if (!registro) return null;
     if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
     const mapa = new Map((adjuntos || []).map(adjunto => [adjunto.clave, adjunto]));
+    const incluirOriginales = opciones.incluirOriginales === true;
     const recuperar = async clave => {
       if (!clave) return null;
       const adjunto = mapa.get(clave);
@@ -282,7 +297,9 @@
         throw new Error('La verificación SHA-256 de un anexo falló. La pericia no se abrió parcialmente.');
       }
       const dataUrl = await leerBlobComo(adjunto.blob, 'dataurl');
-      cachearAdjunto(adjunto.clave, dataUrl, adjunto);
+      if (adjunto.rol === 'foto-preview' && adjunto.blob.size <= 1024 * 1024) {
+        cachearAdjunto(adjunto.clave, dataUrl, adjunto);
+      }
       return dataUrl;
     };
 
@@ -295,8 +312,14 @@
         const refs = foto.referenciasAdjuntos || {};
         foto.dataUrl = await recuperar(refs['foto-preview']);
         if (!foto.dataUrl) throw new Error('Una fotografía no tiene vista optimizada asociada.');
-        if (refs['foto-original']) foto.dataUrlOriginal = await recuperar(refs['foto-original']);
-        delete foto.referenciasAdjuntos;
+        if (refs['foto-original'] && incluirOriginales) {
+          foto.dataUrlOriginal = await recuperar(refs['foto-original']);
+          delete foto.referenciasAdjuntos;
+        } else {
+          foto.referenciasAdjuntos = refs['foto-original']
+            ? { 'foto-original': refs['foto-original'] }
+            : {};
+        }
       }
     }
     const refs = resultado.referenciasAdjuntos;
@@ -307,27 +330,25 @@
     return resultado;
   }
 
-  async function hidratarRegistroDesdeAdjuntos(db, registro) {
+  async function hidratarRegistroDesdeAdjuntos(db, registro, opciones = {}) {
     if (!registro) return null;
     if (Number(registro.versionAlmacenamientoAdjuntos) !== 1) return clonarRegistro(registro);
     const adjuntos = await leerAdjuntosPorPericia(db, [registro]);
-    return hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || []);
+    return hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || [], opciones);
   }
 
-  async function hidratarRegistrosDesdeAdjuntos(db, registros) {
+  async function hidratarRegistrosDesdeAdjuntos(db, registros, opciones = {}) {
     if (!Array.isArray(registros)) throw new Error('La lista de pericias para hidratar no es válida.');
-    const adjuntos = await leerAdjuntosPorPericia(db, registros);
     const salida = [];
-    // Limita la lectura/hash simultánea para no disparar el consumo de memoria
-    // cuando se exporta o transfiere una base con muchas pericias.
-    for (let inicio = 0; inicio < registros.length; inicio += 3) {
-      const bloque = registros.slice(inicio, inicio + 3);
-      const hidratados = await Promise.all(bloque.map(registro =>
-        Number(registro?.versionAlmacenamientoAdjuntos) === 1
-          ? hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || [])
-          : clonarRegistro(registro)
-      ));
-      salida.push(...hidratados);
+    for (let inicio = 0; inicio < registros.length; inicio += 1) {
+      const bloque = registros.slice(inicio, inicio + 1);
+      const adjuntos = await leerAdjuntosPorPericia(db, bloque);
+      const registro = bloque[0];
+      const hidratado = Number(registro?.versionAlmacenamientoAdjuntos) === 1
+        ? await hidratarRegistroConAdjuntos(registro, adjuntos.get(String(registro.id)) || [], opciones)
+        : clonarRegistro(registro);
+      salida.push(hidratado);
+      adjuntos.clear();
     }
     return salida;
   }
