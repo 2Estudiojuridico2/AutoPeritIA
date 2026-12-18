@@ -7,11 +7,64 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
   <link rel="stylesheet" href="./css/styles.css?v=20261205-informe-saltos-linea" />
   <style>
+    body.identity-pending .container{display:none!important}
+    #identityGate{min-height:100vh;padding:24px 14px;display:grid;place-items:center;background:radial-gradient(circle at 15% 10%,#1d3855 0,#0b1422 48%,#080e18 100%);color:#eef4fb;font-family:system-ui,Segoe UI,sans-serif}
+    #identityGate[hidden]{display:none!important}
+    .identity-card{width:min(900px,100%);padding:clamp(18px,4vw,34px);border:1px solid #314b68;border-radius:18px;background:linear-gradient(145deg,#172a40,#101c2d);box-shadow:0 22px 65px #0006}
+    .identity-brand{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+    .identity-brand-mark{width:54px;height:54px;border:1px solid #5b7795;border-radius:14px;display:grid;place-items:center;font-size:25px;background:#14263b}
+    .identity-brand h1{font-size:clamp(1.3rem,4vw,1.9rem);margin:0}.identity-brand p{margin:3px 0;color:#aebed0}
+    #identityStatus{padding:12px 14px;border:1px solid #40546c;border-radius:10px;margin:16px 0;color:#d6e5f5;line-height:1.5}
+    #identityStatus[data-type="good"]{border-color:#397d61;color:#a9ebc9}
+    #identityStatus[data-type="warn"]{border-color:#8a6c34;color:#ffdc9b}
+    #identityStatus[data-type="bad"]{border-color:#8b4650;color:#ffb4b4}
+    #professionalProfileForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+    #professionalProfileForm label{display:block;font-size:.86rem;color:#b8c8da}
+    #professionalProfileForm input,#professionalProfileForm textarea{width:100%;margin-top:5px;padding:10px 11px;border:1px solid #405a76;border-radius:8px;background:#0b1726;color:#f2f6fb;font:inherit}
+    #professionalProfileForm textarea{min-height:84px;resize:vertical}
+    #professionalProfileForm .wide{grid-column:1/-1}
+    #professionalProfileForm button,#identityLoginLink,#identityLogout{padding:11px 15px;border:0;border-radius:9px;background:#2867ad;color:white;font-weight:700;cursor:pointer}
+    #professionalProfileForm button:disabled{opacity:.6}
+    .identity-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+    #identityLogout{background:#35485e}#identityLoginLink{display:inline-block;text-decoration:none}
+    .identity-note{font-size:.83rem;color:#aebed0;line-height:1.5;margin:14px 0 0}
+    @media(max-width:620px){#professionalProfileForm{grid-template-columns:1fr}#professionalProfileForm .wide{grid-column:auto}.identity-card{padding:18px}}
+  </style>
+  <style>
     /* Evita el pull-to-refresh accidental en navegadores móviles sin bloquear el scroll normal. */
     html, body { overscroll-behavior-y: none; }
   </style>
 </head>
-<body>
+<body class="identity-pending">
+
+<div id="identityGate">
+  <section class="identity-card" aria-labelledby="identityTitle">
+    <div class="identity-brand"><div class="identity-brand-mark" aria-hidden="true">✦</div><div><h1 id="identityTitle">AutoPeritIA</h1><p>Entorno profesional · acceso por usuario</p></div></div>
+    <p>Tu cuenta conserva sus propios datos profesionales. El diseño, la estructura y la presentación de los informes son comunes para toda la plataforma.</p>
+    <div id="identityStatus" role="status" aria-live="polite">Comprobando el acceso…</div>
+    <section id="professionalSetup" hidden>
+      <h2>Configuración profesional inicial</h2>
+      <p class="identity-note">Completá estos datos antes de comenzar. Se utilizarán en el encabezado administrativo y en el bloque de firma de cada informe, respetando el formato institucional de AutoPeritIA.</p>
+      <form id="professionalProfileForm">
+        <label>Nombre y apellido<input id="displayName" maxlength="120" required></label>
+        <label>Jerarquía / cargo<input id="rank" maxlength="100" required></label>
+        <label>Legajo / matrícula / identificador<input id="license" maxlength="60"></label>
+        <label>Título profesional<input id="professionalTitle" maxlength="160" required></label>
+        <label>Especialidad<input id="specialty" maxlength="160"></label>
+        <label>Sección / área<input id="section" maxlength="160" required></label>
+        <label>División / departamento<input id="division" maxlength="160"></label>
+        <label>Superintendencia / organismo superior<input id="superintendence" maxlength="160"></label>
+        <label>Organismo / institución<input id="agency" maxlength="160" required></label>
+        <label>Destinatario habitual<input id="addressee" maxlength="180" required></label>
+        <label class="wide">Membrete institucional (una línea por renglón)<textarea id="encabezado" maxlength="1200"></textarea></label>
+        <label class="wide">Firma profesional (una línea por renglón)<textarea id="firma" maxlength="1000" required></label>
+        <div class="wide"><button type="submit">Guardar configuración y continuar</button></div>
+      </form>
+    </section>
+    <div class="identity-actions"><a id="identityLoginLink" href="./clientes.html">Ingresar / Crear cuenta</a><button id="identityLogout" type="button" hidden>Cerrar sesión</button></div>
+    <p class="identity-note">La configuración se guarda en el espacio privado de tu cuenta. Ningún usuario puede modificar la firma o los datos profesionales de otro.</p>
+  </section>
+</div>
 
 <div class="container">
   <header>
