@@ -30,6 +30,7 @@ const $ = id => document.getElementById(id);
 const DEFAULT_ADMIN_PROFILE = {
   displayName: 'Lionel Nicolás Zurita',
   rank: 'Oficial Mayor',
+  licenseLabel: 'Legajo Nº',
   license: '11500',
   professionalTitle: 'Técnico Superior en Criminalística',
   specialty: 'especialización en Accidentología Vial',
@@ -51,13 +52,13 @@ function showGate(show=true) {
   document.body.classList.toggle('identity-pending', show);
 }
 function setFormValues(profile) {
-  const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
+  const fields = ['displayName','rank','licenseLabel','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
   fields.forEach(key => { $(key).value = profile?.[key] || ''; });
 }
 function updateActuanteLabel(profile) {
   const target = document.getElementById('peritoActuanteLabel');
   if (!target) return;
-  const parts = [profile?.rank, profile?.displayName, profile?.license ? '(LP ' + profile.license + ')' : ''].filter(Boolean);
+  const parts = [profile?.rank, profile?.displayName, profile?.license ? '(' + (profile.licenseLabel || 'Nº') + ' ' + profile.license + ')' : ''].filter(Boolean);
   target.textContent = 'Perito actuante: ' + (parts.join(' ') || 'cuenta activa');
   if (typeof cargarPlantillasGenericas === 'function') cargarPlantillasGenericas();
 }
@@ -66,7 +67,7 @@ function readForm() {
   return Object.fromEntries(fields.map(key => [key, $(key).value.trim()]));
 }
 function validProfile(p) {
-  return ['displayName','rank','professionalTitle','section','agency','addressee','firma'].every(key => Boolean(p[key]));
+  return ['displayName','rank','professionalTitle','section','agency','addressee','encabezado','firma'].every(key => Boolean(p[key]));
 }
 function getCachedProfile(uid) {
   try { return JSON.parse(localStorage.getItem('autoperitia_profesional_' + uid) || 'null'); }
