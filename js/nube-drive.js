@@ -1086,6 +1086,23 @@
       .slice(0, 55) || String(alternativa || 'Sin-dato');
   }
 
+  async function asegurarHuellasOriginalesRegistro(registro) {
+    for (const foto of (Array.isArray(registro?.fotos) ? registro.fotos : [])) {
+      if (/^[a-f0-9]{64}$/i.test(String(foto?.sha256Original || ''))) continue;
+      let blob = foto?.blobOriginal instanceof Blob ? foto.blobOriginal : null;
+      if (!blob && typeof foto?.dataUrlOriginal === 'string' &&
+          /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(foto.dataUrlOriginal)) {
+        blob = window.AutoPeritIAAdjuntosLocales.dataUrlABlob(foto.dataUrlOriginal);
+      }
+      if (!blob && foto?.referenciasAdjuntos?.['foto-original']) {
+        blob = await window.AutoPeritIAAdjuntosLocales.obtenerAdjuntoPorClave(
+          db, foto.referenciasAdjuntos['foto-original']
+        );
+      }
+      if (blob) foto.sha256Original = await calcularHuellaSHA256(blob);
+    }
+  }
+
   async function archivarPericiasEnDrive(registros, carpetaRaizId, huellasPrecalculadas) {
     for (const registroOriginal of registros) {
       const registro = { ...registroOriginal };
@@ -1095,9 +1112,14 @@
       const huellaPrecalculada = huellasPrecalculadas instanceof Map
         ? huellasPrecalculadas.get(String(registro.id))
         : '';
+      if (Number(registroOriginal?.referenciaDocumental?.versionHuella || 1) < 2) {
+        delete registro._firmaPericiaCompleta;
+      }
+      await asegurarHuellasOriginalesRegistro(registro);
+      const firmaCompleta = typeof obtenerFirmaPericia === 'function' ? obtenerFirmaPericia(registro) : JSON.stringify(registro);
       const huellaCompleta = /^[a-f0-9]{64}$/i.test(String(huellaPrecalculada || ''))
         ? String(huellaPrecalculada).toLowerCase()
-        : await calcularHuellaSHA256(JSON.stringify(registro));
+        : await calcularHuellaSHA256(firmaCompleta);
       if (!huellaCompleta) throw new Error('No se pudo calcular la huella documental de la pericia ' + registro.id + '.');
       const cop = limpiarNombreDrive(registro.numInforme, 'Sin-COP');
       const sumario = limpiarNombreDrive(registro.sumario, 'Sin-sumario');
@@ -1117,12 +1139,21 @@
       const indiceCroquis = await listarArchivosDrive("'" + escaparConsultaDrive(carpetaCroquisId) + "' in parents and trashed = false",
         'id,name,mimeType,appProperties,size');
       const adjuntos = [];
-      const guardarAdjunto = async (dataUrl, rol, nombre, carpetaId, indice, extra) => {
-        if (typeof dataUrl !== 'string' || !/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(dataUrl)) return null;
-        const respuesta = await fetch(dataUrl);
-        if (!respuesta.ok) throw new Error('No se pudo preparar el anexo ' + nombre + '.');
-        const blob = await respuesta.blob();
-        const sha256 = await calcularHuellaSHA256(blob);
+      const guardarAdjunto = async (contenido, rol, nombre, carpetaId, indice, extra, huellaPrecalculada) => {
+        let blob = null;
+        if (contenido instanceof Blob) {
+          blob = contenido;
+        } else if (typeof contenido === 'string' &&
+            /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(contenido)) {
+          const respuesta = await fetch(contenido);
+          if (!respuesta.ok) throw new Error('No se pudo preparar el anexo ' + nombre + '.');
+          blob = await respuesta.blob();
+        } else {
+          return null;
+        }
+        const sha256 = /^[a-f0-9]{64}$/i.test(String(huellaPrecalculada || ''))
+          ? String(huellaPrecalculada).toLowerCase()
+          : await calcularHuellaSHA256(blob);
         const idAdjunto = await calcularHuellaSHA256(String(registro.id) + '|' + rol + '|' +
           String(extra?.fotoId ?? '') + '|' + String(extra?.indice ?? '') + '|' + sha256);
         if (!sha256 || !idAdjunto) throw new Error('No se pudo calcular la identidad del anexo ' + nombre + '.');
@@ -1156,14 +1187,23 @@
         const extra = { fotoId, indice: i };
         const vista = await guardarAdjunto(foto.dataUrl, 'foto-preview', base + '_' +
           String(i + 1).padStart(3, '0') + '_vista', carpetaFotosId, indiceFotos, extra);
-        const tieneOriginal = typeof foto.dataUrlOriginal === 'string' &&
-          /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(foto.dataUrlOriginal);
-        if (foto.dataUrlOriginal && !tieneOriginal) {
-          throw new Error('La fotografía ' + (i + 1) + ' contiene una versión original con formato inválido.');
+        let contenidoOriginal = foto.blobOriginal instanceof Blob ? foto.blobOriginal :
+          (foto.dataUrlOriginal || null);
+        if (!contenidoOriginal && foto.referenciasAdjuntos?.['foto-original']) {
+          contenidoOriginal = await window.AutoPeritIAAdjuntosLocales.obtenerAdjuntoPorClave(
+            db, foto.referenciasAdjuntos['foto-original']
+          );
+        }
+        const tieneOriginal = contenidoOriginal instanceof Blob ||
+          (typeof contenidoOriginal === 'string' &&
+            /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(contenidoOriginal));
+        if ((foto.dataUrlOriginal && !tieneOriginal) ||
+            (foto.referenciasAdjuntos?.['foto-original'] && !contenidoOriginal)) {
+          throw new Error('La fotografía ' + (i + 1) + ' contiene una versión original ausente o con formato inválido.');
         }
         const original = tieneOriginal
-          ? await guardarAdjunto(foto.dataUrlOriginal, 'foto-original',
-            base + '_original', carpetaFotosId, indiceFotos, { fotoId, indice: i })
+          ? await guardarAdjunto(contenidoOriginal, 'foto-original',
+            base + '_original', carpetaFotosId, indiceFotos, { fotoId, indice: i }, foto.sha256Original)
           : null;
         if (!vista || (tieneOriginal && !original)) throw new Error('La fotografía ' + (i + 1) +
           ' de la pericia ' + registro.id + ' no contiene una versión de imagen válida.');
@@ -1197,7 +1237,7 @@
       if (archivoManifiesto.length !== 1 || !archivoManifiesto[0].id) {
         throw new Error('No se pudo identificar un manifiesto único de anexos para la pericia ' + registro.id + '.');
       }
-      const datosPericia = { ...registro };
+      const datosPericia = { ...registro, _firmaPericiaCompleta: firmaCompleta };
       delete datosPericia._integridad;
       if (Array.isArray(datosPericia.fotos)) {
         datosPericia.fotos = datosPericia.fotos.map(foto => {
@@ -1328,6 +1368,8 @@
           const metadatos = { ...(foto || {}) };
           delete metadatos.dataUrl;
           delete metadatos.dataUrlOriginal;
+          delete metadatos.blobOriginal;
+          delete metadatos.referenciasAdjuntos;
           return metadatos;
         });
       }
