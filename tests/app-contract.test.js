@@ -188,13 +188,13 @@ test('el guardado protege la identidad y evita expedientes vacíos o duplicados'
   assert.ok(inicioHayDatos >= 0 && finHayDatos > inicioHayDatos);
   const guardiaUI = html.slice(inicioHayDatos, finHayDatos);
   assert.match(guardiaUI, /const camposConContenido = \[/);
-  assert.doesNotMatch(guardiaUI, /['\"](?:numInforme|sumario|comisaria|horaArribo)['\"]/);
+  assert.doesNotMatch(guardiaUI, /['\"](?:numInforme|sumario|comisaria|horaArribo|croquisActuante)['\"]/);
   assert.match(guardiaUI, /textoEditadoManualmente && texto/);
   const inicioGuardiaDB = db.indexOf('const camposConContenido = [');
   const finGuardiaDB = db.indexOf('if (!tieneContenidoReal)', inicioGuardiaDB);
   assert.ok(inicioGuardiaDB >= 0 && finGuardiaDB > inicioGuardiaDB);
   const guardiaDB = db.slice(inicioGuardiaDB, finGuardiaDB);
-  assert.doesNotMatch(guardiaDB, /registro\.numInforme|registro\.sumario|registro\.comisaria|registro\.horaArribo/);
+  assert.doesNotMatch(guardiaDB, /registro\.numInforme|registro\.sumario|registro\.comisaria|registro\.horaArribo|registro\.croquisActuante/);
   assert.match(guardiaDB, /textoEditadoManualmente && textoFinalReal/);
 });
 
