@@ -68,6 +68,8 @@ test('cada usuario obtiene su propia base local y preferencias aisladas', () => 
   assert.match(database, /const sufijo = identidad\.role === 'admin'[\s\S]*?'_usuario_/);
   assert.match(database, /autoperitia:identity-ready/);
   assert.match(storage, /autoperitia:usuario:/);
+  assert.match(fs.readFileSync('js/firebase-config.js', 'utf8'), /googleDriveClientId/);
+  assert.match(fs.readFileSync('js/nube-drive.js', 'utf8'), /autoperitia:identity-logout/);
   assert.match(identity, /accountPlans/);
   assert.match(identity, /onSnapshot/);
   assert.match(rules, /expiresAt > request\.time/);
