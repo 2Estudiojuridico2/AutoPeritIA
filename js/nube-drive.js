@@ -1109,12 +1109,16 @@
 
   async function asegurarHuellasOriginalesRegistro(registro) {
     for (const foto of (Array.isArray(registro?.fotos) ? registro.fotos : [])) {
+      // Un DataURL original puede haber cambiado desde el último guardado:
+      // recalcular su SHA para que la huella documental represente el contenido real.
+      if (typeof foto?.dataUrlOriginal === 'string' &&
+          /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(foto.dataUrlOriginal)) {
+        const blob = window.AutoPeritIAAdjuntosLocales.dataUrlABlob(foto.dataUrlOriginal);
+        foto.sha256Original = await calcularHuellaSHA256(blob);
+        continue;
+      }
       if (/^[a-f0-9]{64}$/i.test(String(foto?.sha256Original || ''))) continue;
       let blob = foto?.blobOriginal instanceof Blob ? foto.blobOriginal : null;
-      if (!blob && typeof foto?.dataUrlOriginal === 'string' &&
-          /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(foto.dataUrlOriginal)) {
-        blob = window.AutoPeritIAAdjuntosLocales.dataUrlABlob(foto.dataUrlOriginal);
-      }
       if (!blob && foto?.referenciasAdjuntos?.['foto-original']) {
         blob = await window.AutoPeritIAAdjuntosLocales.obtenerAdjuntoPorClave(
           db, foto.referenciasAdjuntos['foto-original']
