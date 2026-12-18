@@ -82,7 +82,7 @@
 
   <section id="accountArea" class="panel hidden">
     <div class="account"><div><h2>Mi cuenta</h2><div id="accountSummary" class="user"></div></div><button id="logoutAccount" class="secondary">Cerrar sesión</button></div>
-    <div id="accountState" class="status"></div><p id="accountPlanSummary" class="hint" aria-live="polite">Consultando plan de cuenta…</p><div class="row"><button id="resendVerification" class="secondary hidden" type="button">Reenviar verificación</button><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button></div>
+    <div id="accountState" class="status"></div><p id="accountPlanSummary" class="hint" aria-live="polite">Consultando plan de cuenta…</p><div class="row"><button id="resendVerification" class="secondary hidden" type="button">Reenviar verificación</button><button id="checkVerification" class="secondary hidden" type="button">Ya verifiqué mi correo</button><a id="openPlatform" class="brand-home hidden" href="./index.html">Abrir AutoPeritIA</a></div>
   </section>
 
   <section id="adminArea" class="panel hidden">
@@ -367,6 +367,7 @@
     if (stateVersion !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     adminActive = roleSnap.exists() && roleSnap.data().role === 'admin' && roleSnap.data().active === true;
     show('adminArea',adminActive);
+    show('openPlatform',adminActive);
     if (adminActive) { await loadUsers(); await loadAudit(); }
   }
 
