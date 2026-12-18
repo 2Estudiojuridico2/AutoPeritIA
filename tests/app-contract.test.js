@@ -1574,3 +1574,26 @@ test('el laboratorio IA ofrece OpenAI, Claude y Gemini con claves y modelos inde
   assert.match(core, /AutoPeritIAAI\.generate/);
   assert.match(html, /No se envían datos del informe al probar conexión/);
 });
+
+
+test('la captura fotográfica prioriza cámara nativa y solo incorpora copias optimizadas sin duplicar originales', () => {
+  const exportador = fs.readFileSync('js/export.js', 'utf8');
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(exportador, /btnAbrirCamara').addEventListener\('click', \(\) => \{[\s\S]*?inputCamaraNativa/);
+  assert.match(exportador, /capture="environment"/);
+  const inicio = exportador.indexOf('function cargarFotos(event, sectorTomaForzado = null)');
+  const fin = exportador.indexOf('// Cámara desplegable', inicio);
+  assert.ok(inicio >= 0 && fin > inicio);
+  const carga = exportador.slice(inicio, fin);
+  assert.match(carga, /createImageBitmap\(file\)/);
+  assert.match(carga, /const maxW = 1600/);
+  assert.match(carga, /canvas\.toBlob/);
+  assert.doesNotMatch(carga, /dataUrlOriginal|readAsDataURL\(file\)/);
+  assert.match(carga, /origenCaptura: 'archivo-dispositivo'/);
+  const colaInicio = exportador.indexOf('function encolarProcesamientoFoto(');
+  const colaFin = exportador.indexOf('function inicializarCamaraFotografica()', colaInicio);
+  const cola = exportador.slice(colaInicio, colaFin);
+  assert.doesNotMatch(cola, /dataUrlOriginal|blobOriginalPendiente/);
+  assert.match(cola, /origenCaptura: 'camara-integrada'/);
+  assert.match(html, /export\.js\?v=20261218-camara-nativa-copia-optimizada-v1/);
+});
