@@ -1240,7 +1240,7 @@ test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar dat
   assert.match(db, /indexedDB\.open\(nombreBase, 3\)/);
   assert.match(db, /const nombreBase = 'PericiasVialesCABA_DB' \+ sufijo/);
   assert.match(db, /PericiasVialesCABA_DB/);
-  assert.match(db, /createObjectStore\("adjuntos", \{ keyPath: "clave" \}\)/);
+  assert.match(db, /createObjectStore\('adjuntos', \{ keyPath: 'clave' \}\)/);
   assert.match(db, /createIndex\("periciaId", "periciaId"/);
   assert.match(db, /no migra,[\s\S]*?elimina ni reescribe pericias existentes/);
   assert.ok(html.indexOf('adjuntos-local.js') < html.indexOf('js/db.js'),
