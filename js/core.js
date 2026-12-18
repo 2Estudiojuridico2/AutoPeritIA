@@ -38,13 +38,14 @@ function obtenerClavePlantillasActiva() {
 
 function getTemplates() {
   const identidad = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  const snapshotPericia = window.AutoPeritIAFirmaPericiaActual || null;
   const guardadas = JSON.parse(localStorage.getItem(obtenerClavePlantillasActiva()) || 'null') || {};
   if (identidad) {
     return {
       ...DEFAULT_TEMPLATES,
       ...guardadas,
-      encabezado: String(identidad.encabezado || DEFAULT_TEMPLATES.encabezado),
-      firma: String(identidad.firma || DEFAULT_TEMPLATES.firma)
+      encabezado: String(snapshotPericia?.encabezado || identidad.encabezado || DEFAULT_TEMPLATES.encabezado),
+      firma: String(snapshotPericia?.firma || identidad.firma || DEFAULT_TEMPLATES.firma)
     };
   }
   return { ...DEFAULT_TEMPLATES, ...guardadas };
@@ -369,7 +370,7 @@ function toggleDictado() {
 }
 
 function construirIdentificacionProfesionalActuante() {
-  const perfil = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  const perfil = window.AutoPeritIAFirmaPericiaActual?.perfil || window.AutoPeritIAIdentity?.getProfile?.() || null;
   if (!perfil) {
     return 'Oficial Mayor, Legajo Nº 11500, Lionel Nicolás ZURITA, Técnico Superior en Criminalística con especialización en Accidentología Vial, numerario de la Sección Investigación Científica Vial, dependiente de la División Ingeniería Vial, Superintendencia de Policía Científica POLICÍA DE LA CIUDAD DE BUENOS AIRES';
   }
@@ -393,7 +394,7 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const comisariaRaw = leer('comisaria').trim() || '[Completar]';
   const caratula = leer('caratula').trim() || '[Completar]';
   const fiscaliaRaw = leer('fiscalia').trim() || '[Completar]';
-  const perfilProfesional = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  const perfilProfesional = window.AutoPeritIAFirmaPericiaActual?.perfil || window.AutoPeritIAIdentity?.getProfile?.() || null;
   const destinatarioHabitual = String(perfilProfesional?.addressee || 'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL').trim().replace(/[.]+$/, '');
   // El encabezado administrativo no incorpora el sello aclaratorio;
   // ese bloque se agrega únicamente al pie del informe durante la exportación.
