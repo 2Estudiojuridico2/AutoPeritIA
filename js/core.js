@@ -66,9 +66,16 @@ function guardarPlantillasGenericas() {
     remision: document.getElementById('tplRemision').value.trim(),
     firma: document.getElementById('tplFirma').value.trim()
   };
+  const identidad = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  if (identidad) {
+    data.encabezado = identidad.encabezado || DEFAULT_TEMPLATES.encabezado;
+    data.firma = identidad.firma || DEFAULT_TEMPLATES.firma;
+  }
   localStorage.setItem(obtenerClavePlantillasActiva(), JSON.stringify(data));
   actualizarBanners();
-  alert('Configuración guardada.');
+  alert(identidad
+    ? 'Textos genéricos guardados. Para modificar tu membrete o firma profesional, ingresá en «Mi perfil».'
+    : 'Configuración guardada.');
 }
 
 function actualizarBanners() {
