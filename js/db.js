@@ -177,6 +177,7 @@ function obtenerFirmaPericia(registro) {
         return [
           String(f?.id ?? ''), String(f?.sectorToma || ''),
           String(f?.vehiculoId || ''), String(f?.epigrafe || ''),
+          String(f?.sha256Original || ''),
           data.length, data.slice(0, 80), data.slice(-80)
         ];
       })
