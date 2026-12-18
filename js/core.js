@@ -23,16 +23,31 @@ function detectarOrigenDispositivo() {
   return esMovil ? 'Móvil (Vía Pública)' : 'PC (Oficina)';
 }
 
+function obtenerClavePlantillasActiva() {
+  const cuenta = window.AutoPeritIAIdentity || null;
+  if (!cuenta?.uid) return 'pericias_caba_templates_v6';
+  const clave = 'pericias_caba_templates_v6_' + cuenta.uid;
+  // Conserva las plantillas genéricas históricas del administrador al migrar
+  // sus preferencias locales; nunca copia su membrete ni su firma a clientes.
+  if (cuenta.role === 'admin' && !localStorage.getItem(clave)) {
+    const legado = localStorage.getItem('pericias_caba_templates_v6');
+    if (legado) localStorage.setItem(clave, legado);
+  }
+  return clave;
+}
+
 function getTemplates() {
   const identidad = window.AutoPeritIAIdentity?.getProfile?.() || null;
+  const guardadas = JSON.parse(localStorage.getItem(obtenerClavePlantillasActiva()) || 'null') || {};
   if (identidad) {
     return {
       ...DEFAULT_TEMPLATES,
+      ...guardadas,
       encabezado: String(identidad.encabezado || DEFAULT_TEMPLATES.encabezado),
       firma: String(identidad.firma || DEFAULT_TEMPLATES.firma)
     };
   }
-  return JSON.parse(localStorage.getItem('pericias_caba_templates_v6') || 'null') || DEFAULT_TEMPLATES;
+  return { ...DEFAULT_TEMPLATES, ...guardadas };
 }
 
 function cargarPlantillasGenericas() {
@@ -51,7 +66,7 @@ function guardarPlantillasGenericas() {
     remision: document.getElementById('tplRemision').value.trim(),
     firma: document.getElementById('tplFirma').value.trim()
   };
-  localStorage.setItem('pericias_caba_templates_v6', JSON.stringify(data));
+  localStorage.setItem(obtenerClavePlantillasActiva(), JSON.stringify(data));
   actualizarBanners();
   alert('Configuración guardada.');
 }
