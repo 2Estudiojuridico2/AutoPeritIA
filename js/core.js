@@ -372,7 +372,7 @@ function construirEncabezadoAdministrativoInforme(fechaEscrito) {
   const caratula = leer('caratula').trim() || '[Completar]';
   const fiscaliaRaw = leer('fiscalia').trim() || '[Completar]';
   const perfilProfesional = window.AutoPeritIAIdentity?.getProfile?.() || null;
-  const destinatarioHabitual = String(perfilProfesional?.addressee || 'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL').trim();
+  const destinatarioHabitual = String(perfilProfesional?.addressee || 'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL').trim().replace(/[.]+$/, '');
   // El encabezado administrativo no incorpora el sello aclaratorio;
   // ese bloque se agrega únicamente al pie del informe durante la exportación.
   const fechaModelo = String(fechaEscrito || '').replace(/^(\d{1,2}) de /, '$1 ');
