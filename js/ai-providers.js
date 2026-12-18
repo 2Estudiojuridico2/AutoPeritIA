@@ -32,13 +32,14 @@
       placeholder: 'API Key de Anthropic'
     }
   };
+  const almacenamientoLocalIA = () => window.AutoPeritIALocalStorage || localStorage;
   const STORAGE_PREFIX = 'autoperitia_ai_key_';
   const STORAGE_PROVIDER = 'autoperitia_ai_provider';
   const STORAGE_MODELS = 'autoperitia_ai_models';
 
   function providerId() {
     const select = document.getElementById('aiProviderSelect');
-    const value = select?.value || localStorage.getItem(STORAGE_PROVIDER) || 'google';
+    const value = select?.value || almacenamientoLocalIA().getItem(STORAGE_PROVIDER) || 'google';
     return Object.prototype.hasOwnProperty.call(PROVIDERS, value) ? value : 'google';
   }
   function modelMap() {
@@ -91,7 +92,7 @@
   function saveConfig() {
     const config = getConfig();
     if (!config.apiKey) throw new Error('Ingresá la clave API del proveedor seleccionado.');
-    localStorage.setItem(STORAGE_PREFIX + config.provider, config.apiKey);
+    almacenamientoLocalIA().setItem(STORAGE_PREFIX + config.provider, config.apiKey);
     localStorage.setItem(STORAGE_PROVIDER, config.provider);
     const models = modelMap();
     models[config.provider] = config.model;
@@ -143,5 +144,6 @@
     if (!text) throw new Error('El proveedor respondió, pero no devolvió texto utilizable.');
     return text;
   }
+  window.addEventListener('autoperitia:identity-ready', initialize);
   window.AutoPeritIAAI = { providers: PROVIDERS, getConfig, initialize, updateModels, saveConfig, generate };
 })();
