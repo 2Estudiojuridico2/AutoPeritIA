@@ -60,6 +60,7 @@ El Worker gratuito tiene un límite publicado de 100.000 solicitudes por día y 
 - La sincronización Drive parte de registros locales compactos. Las vistas optimizadas se hidratan por pericia; los originales permanecen como Blob en IndexedDB y se leen, verifican y suben de a una fotografía. No se convierten todos los originales a DataURL.
 - Los documentos Drive nuevos usan una huella documental v2 que incorpora el SHA-256 de cada original y verifica por separado el manifiesto. Los respaldos históricos con huella v1 siguen siendo compatibles.
 - Las cargas nuevas y actualizaciones de Drive usan sesiones reanudables en bloques de 5 MB; ante cortes se consulta el rango confirmado y se continúa desde el siguiente byte, con renovación del token OAuth si vence.
+- El respaldo integral JSON manual estima antes el peso de adjuntos y datos fotográficos históricos; si supera 48 MB, se detiene preventivamente para evitar un OOM. La sincronización automática por pericia y la exportación individual siguen disponibles.
 - Los cambios de preferencias locales quedan aislados por usuario.
 - El editor espera la apertura de la base de datos individual antes de habilitarse.
 
