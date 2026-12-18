@@ -256,7 +256,7 @@
     let reintentos = 0;
 
     const consultarEstado = async () => {
-      const estado = await fetch(urlCarga, {
+      let estado = await fetch(urlCarga, {
         method: 'PUT',
         headers: {
           Authorization: 'Bearer ' + accessToken,
@@ -264,6 +264,19 @@
         },
         body: new Blob([])
       });
+      if (estado.status === 401) {
+        token = null;
+        tokenExpira = 0;
+        accessToken = await obtenerToken();
+        estado = await fetch(urlCarga, {
+          method: 'PUT',
+          headers: {
+            Authorization: 'Bearer ' + accessToken,
+            'Content-Range': 'bytes */' + tamano
+          },
+          body: new Blob([])
+        });
+      }
       if (estado.status === 308) {
         const rango = estado.headers.get('Range') || '';
         const coincidencia = rango.match(/bytes=0-(\d+)/i);
