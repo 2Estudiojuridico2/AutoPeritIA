@@ -37,9 +37,9 @@ El panel ya incluye estas acciones, filtros por estado, ficha de usuario, activi
 ## Configuración pendiente
 
 1. En Firebase Console, abrir el proyecto **AutoPeritIA-Clientes** y registrar una aplicación web si todavía no existe.
-2. Copiar la configuración WEB pública de esa aplicación (apiKey, authDomain, projectId y appId) en `js/firebase-config.js`. Esa es la única fuente de configuración compartida por `clientes.html` y la aplicación principal. No incorporar claves privadas, credenciales de servicio ni contraseñas.
+2. Copiar la configuración WEB pública de esa aplicación (apiKey, authDomain, projectId y appId) en `js/firebase-config.js`. En el mismo archivo completar `googleDriveClientId` con el ID público OAuth de la aplicación Drive. Esa configuración es común a todos los usuarios; cada uno autoriza su propia cuenta Google y conserva sus propios archivos y token de sesión. No incorporar claves privadas, credenciales de servicio ni contraseñas.
 3. En Authentication, mantener habilitado el proveedor Correo electrónico/Contraseña y agregar el dominio GitHub Pages a los dominios autorizados.
-4. El acceso de la etapa gratuita se realiza con correo electrónico verificado y contraseña. No hace falta configurar App Check ni desplegar Cloud Functions para iniciar sesión por correo.
+4. El acceso de la etapa gratuita se realiza con correo electrónico verificado y contraseña. No hace falta desplegar Cloud Functions para iniciar sesión por correo. App Check puede habilitarse como protección adicional si se configura una site key válida.
 5. Verificar que Firestore conserva las reglas revisadas en `firebase/firestore.rules`. No publicar reglas hasta completar la revisión integral y autorizar expresamente el paso a pruebas conectadas.
 6. Para el primer administrador, registrar y verificar la cuenta y completar su perfil; obtener el UID directamente desde Authentication > Users; recién entonces crear manualmente `/roles/{UID}` con `{ role: 'admin', active: true }`. Si el perfil sigue en `pending`, cambiar `/users/{UID}.status` a `approved` desde la consola como parte del aprovisionamiento inicial. Nunca inferir ni adivinar ese UID.
 
