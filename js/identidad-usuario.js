@@ -2,7 +2,7 @@
 // Este módulo habilita espacios privados por UID después de validar identidad, aprobación y licencia.
 // El acceso al espacio de trabajo cliente queda condicionado al aislamiento por UID.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-import { firebaseConfig, googleDriveClientId } from './firebase-config.js?v=20261218-firebase-config-v1';
+import { firebaseConfig, googleDriveClientId } from './firebase-config.js?v=20261218-firebase-config-v2';
 window.AutoPeritIAConfig = Object.freeze({ googleDriveClientId });
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
