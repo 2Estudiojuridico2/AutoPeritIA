@@ -1242,7 +1242,7 @@ test('IndexedDB v3 prepara un almacén binario separado sin migrar ni borrar dat
   assert.match(db, /PericiasVialesCABA_DB/);
   assert.match(db, /createObjectStore\('adjuntos', \{ keyPath: 'clave' \}\)/);
   assert.match(db, /createIndex\('periciaId', 'periciaId'/);
-  assert.match(db, /no migra,[\s\S]*?elimina ni reescribe pericias existentes/);
+  assert.match(db, /La cuenta administradora conserva la base histórica sin migración destructiva/);
   assert.ok(html.indexOf('adjuntos-local.js') < html.indexOf('js/db.js'),
     'La capa binaria debe cargarse antes de inicializar IndexedDB.');
   assert.match(capa, /async function prepararRegistroParaPersistencia/);
