@@ -198,13 +198,19 @@ test('el guardado protege la identidad y evita expedientes vacíos o duplicados'
   assert.match(guardiaDB, /textoEditadoManualmente && textoFinalReal/);
 });
 
-test('el procesamiento fotográfico conserva originales y bloquea acciones durante la cola', () => {
+test('el procesamiento fotográfico conserva el original en el dispositivo y persiste solo la copia optimizada', () => {
   const source = fs.readFileSync('js/export.js', 'utf8');
-  assert.match(source, /dataUrlOriginal:\s*originalDataUrl/);
-  assert.match(source, /fotosPendientesProcesamiento\s*\+=\s*files\.length/);
+  const inicio = source.indexOf('function cargarFotos(event, sectorTomaForzado = null)');
+  const fin = source.indexOf('// Cámara desplegable', inicio);
+  assert.ok(inicio >= 0 && fin > inicio);
+  const carga = source.slice(inicio, fin);
+  assert.match(carga, /fotosPendientesProcesamiento\s*\+=\s*files\.length/);
+  assert.match(carga, /createImageBitmap\(file\)/);
+  assert.match(carga, /canvas\.toBlob/);
+  assert.match(carga, /dataUrl: dataUrlOptimizada/);
+  assert.doesNotMatch(carga, /dataUrlOriginal|readAsDataURL\(file\)/);
+  assert.match(carga, /El archivo original no se modifica/);
   assert.match(source, /bloqueadoPorColaFotos/);
-  assert.match(source, /reader\.onerror/);
-  assert.match(source, /img\.onerror/);
 });
 
 test('la restauración desde Drive valida el respaldo y aplica sus eliminaciones', () => {
