@@ -37,8 +37,8 @@ const DEFAULT_ADMIN_PROFILE = {
   superintendence: 'Superintendencia de Policía Científica',
   agency: 'Policía de la Ciudad',
   addressee: 'AL SEÑOR JEFE DE SECCION INVESTIGACION CIENTIFICA VIAL',
-  encabezado: 'POLICÍA DE LA CIUDAD\\nGOBIERNO DE LA CIUDAD AUTÓNOMA DE BUENOS AIRES\\nMINISTERIO DE SEGURIDAD\\n"2026 - Año del 30º Aniversario de la sanción de la Constitución de la Ciudad Autónoma de Buenos Aires."',
-  firma: 'Oficial Mayor Lionel Nicolás ZURITA\\nLegajo Nº 11500\\nTécnico Superior en Criminalística con especialización en Accidentología Vial\\nS.I.C.V. / División Ingeniería Vial\\nSuperintendencia de Policía Científica\\nPolicía de la Ciudad'
+  encabezado: 'POLICÍA DE LA CIUDAD\nGOBIERNO DE LA CIUDAD AUTÓNOMA DE BUENOS AIRES\nMINISTERIO DE SEGURIDAD\n"2026 - Año del 30º Aniversario de la sanción de la Constitución de la Ciudad Autónoma de Buenos Aires."',
+  firma: 'Oficial Mayor Lionel Nicolás ZURITA\nLegajo Nº 11500\nTécnico Superior en Criminalística con especialización en Accidentología Vial\nS.I.C.V. / División Ingeniería Vial\nSuperintendencia de Policía Científica\nPolicía de la Ciudad'
 };
 
 function setStatus(message, type='info') {
@@ -52,6 +52,12 @@ function showGate(show=true) {
 function setFormValues(profile) {
   const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
   fields.forEach(key => { $(key).value = profile?.[key] || ''; });
+}
+function updateActuanteLabel(profile) {
+  const target = document.getElementById('peritoActuanteLabel');
+  if (!target) return;
+  const parts = [profile?.rank, profile?.displayName, profile?.license ? '(LP ' + profile.license + ')' : ''].filter(Boolean);
+  target.textContent = 'Perito actuante: ' + (parts.join(' ') || 'cuenta activa');
 }
 function readForm() {
   const fields = ['displayName','rank','license','professionalTitle','specialty','section','division','superintendence','agency','addressee','encabezado','firma'];
@@ -138,6 +144,7 @@ async function handleUser(user) {
     }
     activeProfile = saved;
     cacheProfile(user.uid, saved);
+    updateActuanteLabel(saved);
     window.AutoPeritIAIdentity = { uid: user.uid, role: activeRole, getProfile: () => activeProfile };
     formPanel.hidden = false;
     setFormValues(saved);
@@ -191,6 +198,7 @@ form.addEventListener('submit', async event => {
     }, { merge: true });
     activeProfile = profile;
     cacheProfile(activeUid, profile);
+    updateActuanteLabel(profile);
     window.AutoPeritIAIdentity = { uid: activeUid, role: activeRole, getProfile: () => activeProfile };
     if (activeRole === 'admin') {
       showGate(false);
